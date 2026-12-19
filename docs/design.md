@@ -70,6 +70,12 @@ From the article "Rethinking Claude Code best practices": what is mandatory goes
 - `verify`: browser at 412 and 1280 px, console errors, 44 px touch targets, one case that must fail, the main flow end to end; evidence in the PR, no images in the repo.
 - `coordinate`: on demand; starts from the board summary, turns requests into tickets (What / Where / Done when / Depends on / Sensitive), publishes only when asked, never codes tickets.
 
+**Planning** (skill `plan`)
+- The coordinator defines *what* (What / Where / Done when / Depends on / Sensitive); the coding session decides *how*.
+- Right after `take`, before editing, the session comments its plan on the ticket: approach, files, risks, verification. The plan is part of the handover, like the PR, so any session can pick the ticket up.
+- Sensitive tickets (money, numbering, security, deleting data, or marked so by the coordinator): after the plan, the ticket is marked blocked until the user approves it. Other tickets don't wait.
+- A separate planning session was discarded: it would read the code that the coding session must read again anyway.
+
 **Token habit:** one session per ticket, closed when done. Measure token usage per ticket (`/usage` at start and end) to compare.
 
 ## Ideas discussed, not done yet

@@ -9,7 +9,8 @@ What it installs in a project:
 - **Branches:** ticket → branch from `develop` → PR against `develop` → the agent merges with green CI. Only when the user asks, one session opens a single `develop` → `main` release PR for every ticket marked `in-develop`.
 - **A check on stop** (`flow check <n>`): tests, formatter, build and `bash -n` on what the ticket changed, run by a Stop hook in Claude Code and Antigravity, with a 3-attempt cap so an agent never loops forever.
 - **Command blocks**: reading `.env`, `git reset --hard`, `git clean`, `git stash drop/clear`, force pushes and direct pushes to the protected branches (Claude Code permissions; an Antigravity PreToolUse hook).
-- **Shared rules and skills**: the flow rules in `AGENTS.md`/`CLAUDE.md` (or Laravel Boost guidelines), and the `coordinate` and `verify` skills for both agents.
+- **A written plan per ticket**: before coding, the agent comments its plan on the ticket (approach, files, risks, verification). Tickets marked **Sensitive** wait for the user's approval of the plan.
+- **Shared rules and skills**: the flow rules in `AGENTS.md`/`CLAUDE.md` (or Laravel Boost guidelines), and the `coordinate`, `plan` and `verify` skills for both agents.
 
 Why each piece exists: [docs/design.md](docs/design.md).
 
@@ -30,6 +31,8 @@ Plus a **board adapter** (`boards/`): where tickets live, chosen per project, in
 ## Install
 
 Requirements: bash 4+, git, python3, `flock` (util-linux); `gh` logged in for the GitHub boards; the stack's own tools (e.g. `forge` for `laravel-phpdevforge`).
+
+Platforms: Linux. On Windows use WSL. macOS is not supported yet: it ships bash 3.2 and lacks `flock`, `sha1sum` and GNU `stat` (small fixes, not done in v1).
 
 ```bash
 git clone git@github.com:zelti/agents-flow.git ~/Proyectos/agents-flow
@@ -57,7 +60,7 @@ cd ~/Proyectos/agents-flow && git pull
 |---|---|
 | `.agents-flow/` (scripts, `adapter.sh`, `board.sh`, `VERSION`, `MANIFEST`) | managed: never edit by hand |
 | `.claude/settings.json`, `.agents/hooks.json` | managed, generated from the template **deep-merged** with the project's `.agents-flow/extra-claude-settings.json` / `.agents-flow/extra-agents-hooks.json` (objects merge, lists concatenate, project values win). On first install an existing file is moved into the extra file |
-| `.claude/skills/{coordinate,verify}`, `.agents/skills/{coordinate,verify}` | managed (`verify` only when the adapter has a site) |
+| `.claude/skills/{coordinate,plan,verify}`, `.agents/skills/{coordinate,plan,verify}` | managed (`verify` only when the adapter has a site) |
 | `AGENTS.md` | mixed: the block between `<!-- agents-flow:start vX.Y.Z -->` and `<!-- agents-flow:end -->` is managed, the rest is the project's |
 | `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
 | `.ai/guidelines/agents-flow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |

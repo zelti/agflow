@@ -35,7 +35,7 @@ Each ticket (`.agents-flow/flow ticket new "<title>" "<body>"`) has:
 - **Where:** likely files or screens. Check them with a quick search; don't read them whole.
 - **Done when:** checkable criteria (tests, screens at 412 and 1280 px, cases that must fail).
 - **Depends on #n**, if any.
-- **Sensitive**, if it touches logic the project rules mark as delicate: ask for a cross review before the merge.
+- **Sensitive**, if it touches logic the project rules mark as delicate (money, numbering, security, deleting data): the coding session must get the user's approval of its plan before coding, and a cross review before the merge. Write the word **Sensitive** in the body so the `plan` skill sees it.
 
 Before creating one, check that a similar ticket doesn't already exist.
 

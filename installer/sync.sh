@@ -4,7 +4,7 @@
 #
 # Ownership:
 #   managed   .agents-flow/** (except extra-*.json), .claude/settings.json, .agents/hooks.json,
-#             .claude/skills/{verify,coordinate}, .agents/skills/{verify,coordinate},
+#             .claude/skills/{coordinate,plan,verify}, .agents/skills/{coordinate,plan,verify},
 #             the agents-flow block of AGENTS.md (or .ai/guidelines/agents-flow.md with Boost)
 #   project   .agents-flow.conf, everything in AGENTS.md outside the markers, CLAUDE.md when it is
 #             not just "@AGENTS.md", .agents-flow/extra-claude-settings.json,
@@ -189,7 +189,7 @@ sync_project() { # conf file
     put_generated .agents/hooks.json "$SYNC_TMP/agents-merged.json"
 
     # 3. Skills, identical for Claude Code and Antigravity. verify only when the stack has a site.
-    for skill in coordinate verify; do
+    for skill in coordinate plan verify; do
         [[ "$skill" == verify && "$HAS_SITE" != true ]] && continue
         render "$AF_SRC/templates/skills/$skill/SKILL.md" "$SYNC_TMP/$skill.md"
         for f in .claude .agents; do

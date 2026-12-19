@@ -36,15 +36,17 @@ All agents open in the main repo folder, which stays on `{{RELEASE_BRANCH}}` and
 
 1. `.agents-flow/flow ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
 2. `.agents-flow/flow ticket take <n> <session> <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
-3. Go into the folder (`cd .worktrees/t<n>`) and edit, commit and test **only there**: the stop hook recognizes the ticket by that folder. Tests: `.agents-flow/flow wt test <n> [args]`; other commands in the worktree's environment: `.agents-flow/flow wt run <n> <cmd…>`.
-4. If the ticket touches the UI, use the `verify` skill when it is installed. Open the PR **against `{{INTEGRATION_BRANCH}}`** from the worktree's branch (`gh pr create --base {{INTEGRATION_BRANCH}}`), with `Closes #<n>` and what changed, why and how it was verified. That's the handover to the other agents: don't leave context only in your chat.
-5. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agents-flow/flow ticket done <n> <session>`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
-6. After the merge: `.agents-flow/flow ticket finish <n>` deletes the worktree and everything it created. If the ticket is abandoned: `release`, then `finish`.
+3. **Plan before coding** with the `plan` skill: write the plan on the ticket (approach, files, risks, verification). If the ticket is **Sensitive**, mark it blocked and wait for the user's approval of the plan before editing anything; otherwise start right away.
+4. Go into the folder (`cd .worktrees/t<n>`) and edit, commit and test **only there**: the stop hook recognizes the ticket by that folder. Tests: `.agents-flow/flow wt test <n> [args]`; other commands in the worktree's environment: `.agents-flow/flow wt run <n> <cmd…>`.
+5. If the ticket touches the UI, use the `verify` skill when it is installed. Open the PR **against `{{INTEGRATION_BRANCH}}`** from the worktree's branch (`gh pr create --base {{INTEGRATION_BRANCH}}`), with `Closes #<n>` and what changed, why and how it was verified. That's the handover to the other agents: don't leave context only in your chat.
+6. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agents-flow/flow ticket done <n> <session>`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
+7. After the merge: `.agents-flow/flow ticket finish <n>` deletes the worktree and everything it created. If the ticket is abandoned: `release`, then `finish`.
 
 ### Check on stop, blocks and coordination
 
 - **Automatic check:** `.agents-flow/flow check <n>` checks what the ticket changed against `{{INTEGRATION_BRANCH}}` (tests, formatter, build, `bash -n`, depending on the files). The Stop hook runs it every time you're about to finish (Claude Code: `.claude/settings.json`; Antigravity: `.agents/hooks.json`). If it fails, keep working and fix it. After 3 attempts it lets you finish: comment on the ticket what fails and tell the user. Don't edit the hooks, `.agents-flow/` or `.agents-flow.conf` to make it pass; if they're wrong, tell the user.
 - **Blocks:** reading `.env`, `git reset --hard`, `git clean`, `git stash drop/clear`, `push --force` and pushing straight to `{{RELEASE_BRANCH}}` or `{{INTEGRATION_BRANCH}}` are blocked (Claude Code: permissions; Antigravity: a PreToolUse hook). Don't work around them.
+- **Plans are written on the ticket:** what you decided before coding is part of the handover, like the PR. Sensitive tickets need the user's approval of the plan.
 - **Coordinate:** with the `coordinate` skill, on the user's request, one session reviews the board, turns requests into well-defined tickets and publishes when asked. It doesn't code tickets.
 - **One session per ticket:** when the ticket is finished, close the session. Long conversations cost more tokens on every message.
 

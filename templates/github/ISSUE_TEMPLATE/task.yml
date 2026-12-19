@@ -25,3 +25,9 @@ body:
     attributes:
       label: Depends on
       description: Other tickets that must be merged first (Depends on #n).
+  - type: checkboxes
+    id: sensitive
+    attributes:
+      label: Sensitive
+      options:
+        - label: "Sensitive: the plan needs the user's approval before coding (money, numbering, security, deleting data…)"
