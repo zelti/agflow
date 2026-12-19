@@ -4,7 +4,7 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 
 **Language:** this section is in English, but the project's own rules decide the language of commits, PRs, ticket comments, UI text and your answers to the user. Follow them.
 
-**Session name:** every session uses its own name in `.agents-flow/flow`. If the user didn't give you one, use `claude` or `antigravity`; if they did (`claude-2`, `antigravity-1`…), always use it in that session. Two sessions never share a name.
+**Session name:** each session (one conversation, one ticket) has a name that marks its tickets on the board. If the user gave you one (usually the name of their terminal tab), pass it to the commands. Otherwise leave the session out: `.agents-flow/flow` builds `<agent>-<4 chars of the session id>-t<ticket>`, e.g. `claude-fd71-t12` (`.agents-flow/flow ticket whoami <n>` prints it). After `take`, tell the user the name so they can name their tab the same. Two sessions never share a name.
 
 ### Branches, PRs and deploys
 
@@ -12,7 +12,7 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 - One ticket = one new branch from `origin/{{INTEGRATION_BRANCH}}` = one PR **against `{{INTEGRATION_BRANCH}}`**. Prefixes: `feat/`, `fix/`, `chore/`. Changes that must ship together go in one PR.
 - Before opening or updating a PR, `.agents-flow/flow check <n>` must pass (the stop hook runs it anyway).
 - **Merge into `{{INTEGRATION_BRANCH}}`:** with green CI, merge the PR yourself (this publishes nothing).
-- **Deploy only on request:** after the merge **don't ask** whether to deploy; mark the ticket with `.agents-flow/flow ticket done <n> <session>`. The user decides when to publish and asks any session. That session checks `.agents-flow/flow ticket pending`, opens **one** PR `{{INTEGRATION_BRANCH}}` → `{{RELEASE_BRANCH}}` with `.agents-flow/flow ticket publish` (it lists the `{{LABEL_READY}}` tickets), waits for CI, merges, checks the deploy finished well and runs `.agents-flow/flow ticket published`.
+- **Deploy only on request:** after the merge **don't ask** whether to deploy; mark the ticket with `.agents-flow/flow ticket done <n> [<session>]`. The user decides when to publish and asks any session. That session checks `.agents-flow/flow ticket pending`, opens **one** PR `{{INTEGRATION_BRANCH}}` → `{{RELEASE_BRANCH}}` with `.agents-flow/flow ticket publish` (it lists the `{{LABEL_READY}}` tickets), waits for CI, merges, checks the deploy finished well and runs `.agents-flow/flow ticket published`.
 - Never commit `.env`, keys or passwords, and never ask for them in the chat.
 
 ### Ticket board
@@ -21,9 +21,9 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 - Labels: `{{LABEL_AGENT_PREFIX}}<session>` marks which session took a ticket; `{{LABEL_BLOCKED}}` means it waits for a user decision; `{{LABEL_READY}}` means it is merged into `{{INTEGRATION_BRANCH}}` and not yet published.
 - Use `.agents-flow/flow ticket` instead of editing the board by hand:
   - `available`: open tickets nobody took. `mine <session>`: yours. `show <n>`: read one.
-  - `take <n> <session> <branch>`: claims the ticket (race-safe), moves it to In Progress, comments the branch and creates the worktree. If another session has it, it fails: pick another one.
-  - `release <n> <session>`: back to Todo (only your own tickets).
-  - `done <n> <session>`: after the merge into `{{INTEGRATION_BRANCH}}`, marks it `{{LABEL_READY}}`.
+  - `take <n> [<session>] <branch>`: claims the ticket (race-safe), moves it to In Progress, comments the branch and creates the worktree. If another session has it, it fails: pick another one.
+  - `release <n> [<session>]`: back to Todo (only your own tickets).
+  - `done <n> [<session>]`: after the merge into `{{INTEGRATION_BRANCH}}`, marks it `{{LABEL_READY}}`.
   - `block <n> "<question>"`: comments the question and marks it `{{LABEL_BLOCKED}}`; then ask the user.
   - `board`: one-call summary (available, in progress, blocked, in `{{INTEGRATION_BRANCH}}`, open PRs).
   - `new "<title>" "<body>"`, `comment <n> "<text>"`, `pending`, `publish`, `published` (the last three only when the user asks to deploy).
@@ -35,11 +35,11 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 All agents open in the main repo folder, which stays on `{{RELEASE_BRANCH}}` and is never edited. Each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored).
 
 1. `.agents-flow/flow ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
-2. `.agents-flow/flow ticket take <n> <session> <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
+2. `.agents-flow/flow ticket take <n> [<session>] <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
 3. **Plan before coding** with the `plan` skill: write the plan on the ticket (approach, files, risks, verification). If the ticket is **Sensitive**, mark it blocked and wait for the user's approval of the plan before editing anything; otherwise start right away.
 4. Go into the folder (`cd .worktrees/t<n>`) and edit, commit and test **only there**: the stop hook recognizes the ticket by that folder. Tests: `.agents-flow/flow wt test <n> [args]`; other commands in the worktree's environment: `.agents-flow/flow wt run <n> <cmd…>`.
 5. If the ticket touches the UI, use the `verify` skill when it is installed. Open the PR **against `{{INTEGRATION_BRANCH}}`** from the worktree's branch (`gh pr create --base {{INTEGRATION_BRANCH}}`), with `Closes #<n>` and what changed, why and how it was verified. That's the handover to the other agents: don't leave context only in your chat.
-6. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agents-flow/flow ticket done <n> <session>`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
+6. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agents-flow/flow ticket done <n> [<session>]`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
 7. After the merge: `.agents-flow/flow ticket finish <n>` deletes the worktree and everything it created. If the ticket is abandoned: `release`, then `finish`.
 
 ### Check on stop, blocks and coordination

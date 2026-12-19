@@ -42,7 +42,7 @@ Two or more AI agents (several Claude Code and Antigravity sessions) work on the
 - CI tests run only on `pull_request` (not on push to develop).
 
 ### 5. Several sessions of the same kind
-- Each session has its own name: `claude`, `antigravity`, or `claude-2`, `antigravity-1`… The user gives it when opening the session. Valid names: `^(claude|antigravity)(-[a-z0-9]+)?$`.
+- Each session has its own name. First version: `claude`, `antigravity`, `claude-2`… given by the user, which didn't match the user's terminal tabs. Now: the name the user gives (typically the tab's name) or, by default, `<agent>-<4 chars of the session id>-t<ticket>` (e.g. `claude-fd71-t12`), built from the environment (`CLAUDE_CODE_SESSION_ID`; `AF_AGENT`/`AF_SESSION_ID` override). The agent can't read its own tab title, so it tells the user the name and the user can rename the tab.
 - `take` adds `agent:<session>`, waits 2 s and re-checks ownership, to cover two sessions grabbing the same ticket at the same second.
 - `release` only frees your own tickets.
 

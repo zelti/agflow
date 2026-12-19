@@ -135,7 +135,7 @@ optional_keys() { # file
 # LABEL_BLOCKED=blocked
 # LABEL_READY=in-develop
 # LABEL_IN_PROGRESS=in-progress
-# SESSION_REGEX='^(claude|antigravity)(-[a-z0-9]+)?$'
+# SESSION_REGEX='^[a-z0-9][a-z0-9._-]{0,47}$'
 
 # Optional overrides of adapter functions, e.g.:
 # af_test() { local n="$1" dir="$2"; shift 2; af_run "$n" "$dir" make test "$@"; }

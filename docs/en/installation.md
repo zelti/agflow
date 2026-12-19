@@ -1,0 +1,126 @@
+# Installation
+
+**English** · [Español](../es/installation.md) · [Back to README](../../README.md)
+
+## Step by step
+
+### 1. Get agents-flow once
+
+```bash
+git clone https://github.com/zelti/agents-flow.git ~/agents-flow
+```
+
+This folder is the **source**. You don't work inside it: you install from it into your projects.
+
+### 2. See what it would do, without touching anything
+
+```bash
+~/agents-flow/install.sh --dry-run ~/path/to/project
+```
+
+It lists every file it would create or change, with the differences. Review before anything is written.
+
+### 3. Install
+
+```bash
+~/agents-flow/install.sh ~/path/to/project
+```
+
+The first time it asks a few questions, most with a guessed answer:
+
+| Question | Example | How it guesses |
+|---|---|---|
+| GitHub repository | `acme/shop` | reads git's `origin` |
+| Ticket board | `github-projects` | GitHub Projects if there's a GitHub repo, `local` otherwise |
+| Project number | `4` | you give it (`gh project list --owner acme`) |
+| Stack adapter | `laravel-phpdevforge` | `artisan` present → Laravel, otherwise Node |
+| Site name | `shop` | the folder's name |
+| Branches | `develop` / `main` | defaults |
+
+The answers are saved in **`.agents-flow.conf`**. From then on that file belongs to the project: the installer never touches it again. To change an answer, edit it by hand.
+
+The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PROJECT`, `ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). With `--yes`, it takes the default for everything else and asks nothing.
+
+### 4. What it writes into the project
+
+```
+project/
+├── .agents-flow.conf          ← your answers (the project's)
+├── .agents-flow/              ← copy of the scripts (never edited by hand)
+│   ├── flow, ticket.sh, worktree.sh, check.sh, lib.sh
+│   ├── hooks/on-stop.sh, hooks/command-guard.sh
+│   ├── adapter.sh             ← the chosen stack adapter
+│   └── board.sh               ← the chosen board
+├── .claude/settings.json      ← blocks + stop hook for Claude Code
+├── .agents/hooks.json         ← the same for Antigravity
+├── .claude/skills/ and .agents/skills/   ← coordinate, plan, verify
+├── AGENTS.md / CLAUDE.md      ← the flow rules for the agents
+└── .gitignore                 ← adds .worktrees/ and temporary folders
+```
+
+Things worth knowing:
+
+- **`AGENTS.md`:** the installer only writes inside a block marked `<!-- agents-flow:start -->` … `<!-- agents-flow:end -->`. Whatever you wrote outside it stays.
+- **`CLAUDE.md`** becomes the single line `@AGENTS.md` (Claude Code imports it) only if it doesn't exist or already is that line.
+- **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agents-flow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
+- **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agents-flow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
+
+### 5. Commit to `main` and to `develop`
+
+Both, for a concrete reason:
+
+- **hooks are read from the main folder**, which stays on `main`;
+- **ticket rooms (worktrees) start from `develop`**, so they need the scripts too.
+
+### 6. Update later
+
+```bash
+cd ~/agents-flow && git pull
+./update.sh --dry-run ~/path/to/project
+./update.sh ~/path/to/project
+```
+
+It rewrites only agents-flow's files, and keeps a list (`.agents-flow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
+
+### Why copy the scripts instead of calling them from `~/agents-flow`?
+
+- **The project is self-contained:** any agent, another computer or a fresh clone has everything without installing anything else.
+- **Pinned version:** each project uses the version you installed. An agents-flow update can't break all your projects at once; you choose when to run `update.sh` in each.
+
+## What it needs, and why
+
+### Always
+
+| Tool | What for | Why this one |
+|---|---|---|
+| **bash 4+** | all the scripts | it's on every Linux and agents run it with nothing to install |
+| **git** | branches and, above all, **worktrees** | worktrees give several working copies, each on its branch, sharing one history: the basis of "one room per ticket" |
+| **python3** | reading and writing JSON, filling templates, the command guard, the local board | bash is bad at JSON and at splitting command lines correctly; python ships with almost every Linux and needs no extra libraries |
+| **flock** | only for the `local` board | if two agents take the same ticket in the same second, it makes one wait so only one wins |
+
+### Depending on the board
+
+| Board | Needs | Why |
+|---|---|---|
+| `github-projects` / `github-issues` | **`gh`** (GitHub CLI), logged in | creates and edits issues and labels, moves Project cards, opens PRs |
+| `local` | nothing extra | it's a JSON file on your machine |
+
+`gh` is also used for pull requests (`publish` and the board summary): in v1 the code always lives on GitHub.
+
+### Depending on the stack adapter
+
+| Adapter | Needs | Why |
+|---|---|---|
+| `laravel-phpdevforge` | **PHP DevForge (`forge`)** and **Docker** with Postgres | PHP, Composer and pnpm live inside DevForge's containers, not on your machine (`forge run`); `forge link` creates each ticket's site; the database is copied with `pg_dump \| psql` inside the Postgres container |
+| `node` | **node** + **pnpm, npm or yarn** | installs, tests and builds; each ticket gets its own port (3000 + ticket number) |
+
+### The agents
+
+| Agent | What it uses |
+|---|---|
+| **Claude Code** | `.claude/settings.json`: blocks and the stop hook |
+| **Antigravity** | `.agents/hooks.json`: the stop hook and the command guard (Antigravity has no repo-level blocks, so it's done with a hook) |
+
+### Operating system
+
+Built and tested on **Linux**. On Windows, use **WSL**. macOS isn't supported yet: it ships bash 3.2 and lacks `flock`, `sha1sum` and GNU `stat`. Those are small fixes, not done yet. See the [FAQ](faq.md).

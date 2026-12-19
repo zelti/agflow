@@ -33,7 +33,7 @@ SITE_NAME="$(basename "$AF_ROOT")"
 INTEGRATION_BRANCH="develop"
 RELEASE_BRANCH="main"
 REMOTE="origin"
-SESSION_REGEX='^(claude|antigravity)(-[a-z0-9]+)?$'
+SESSION_REGEX='^[a-z0-9][a-z0-9._-]{0,47}$'
 LABEL_AGENT_PREFIX="agent:"
 LABEL_BLOCKED="blocked"
 LABEL_READY="in-develop"
@@ -64,11 +64,45 @@ base_ref() {
     fi
 }
 
-# Validates a session name and prints it.
-check_session() {
+# Session names. A session is one agent conversation working on one ticket. Its name is either the
+# one the user gave it (e.g. their terminal tab's name) or, when none is given, an automatic one:
+#   <agent>-<first 4 chars of the session id>-t<ticket>      e.g. claude-fd71-t12
+# The agent kind and session id come from the environment (AF_AGENT / AF_SESSION_ID override them).
+
+session_kind() {
+    if [[ -n "${AF_AGENT:-}" ]]; then echo "$AF_AGENT"
+    elif [[ "${CLAUDECODE:-}" == 1 || "${AI_AGENT:-}" == claude* ]]; then echo claude
+    elif [[ "${AI_AGENT:-}" == *antigravity* ]] || env | grep -q '^ANTIGRAVITY'; then echo antigravity
+    elif [[ -n "${AI_AGENT:-}" ]]; then echo "${AI_AGENT%%[_-]*}"
+    fi
+}
+
+session_id() {
+    local id="${AF_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-${ANTIGRAVITY_SESSION_ID:-}}}"
+    id="$(tr -cd 'a-z0-9' <<< "${id,,}")"
+    echo "${id:0:4}"
+}
+
+# Automatic name for ticket <n>, or nothing if the environment doesn't tell who we are.
+session_auto() { # n
+    local kind id
+    kind="$(session_kind)"
+    id="$(session_id)"
+    [[ -n "$kind" && -n "$id" ]] || return 1
+    echo "$kind-$id-t$1"
+}
+
+# Normalizes and validates a session name (given, or automatic for ticket <n>) and prints it.
+check_session() { # given [n]
     local session="${1:-}"
+    if [[ -z "$session" ]]; then
+        [[ -n "${2:-}" ]] && session="$(session_auto "$2")"
+        [[ -n "$session" ]] || die "Can't tell which session this is: pass a session name (e.g. the name of the user's terminal tab), or set AF_AGENT and AF_SESSION_ID."
+    fi
+    session="${session,,}"
+    session="${session// /-}"
     if [[ ! "$session" =~ $SESSION_REGEX ]]; then
-        die "Invalid session '$session'. Use claude, antigravity, or claude-2, antigravity-1… (regex: $SESSION_REGEX)"
+        die "Invalid session name '$session': use lowercase letters, digits, '-', '.' or '_' (regex: $SESSION_REGEX)."
     fi
     echo "$session"
 }

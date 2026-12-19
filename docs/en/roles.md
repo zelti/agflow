@@ -1,0 +1,101 @@
+# Roles: coordinator, planning and skills
+
+**English** · [Español](../es/roles.md) · [Back to README](../../README.md)
+
+Each agent session plays a role, and skills tell it how. A **skill** is a folder with a `SKILL.md` file. The agent always sees its name and one-line description, and loads the full instructions only when the task matches or you ask for it by name. So long instructions don't travel with every message, which saves tokens.
+
+agents-flow installs three skills, the same for Claude Code (`.claude/skills/`) and Antigravity (`.agents/skills/`):
+
+| Skill | Role | When |
+|---|---|---|
+| `coordinate` | site manager: organizes, doesn't code | you say "coordinate", "split this work", "how's the board?", "prepare a deploy" |
+| `plan` | the coding session, before it codes | right after taking a ticket |
+| `verify` | the coding session, before the PR | the ticket touches screens, components or styles |
+
+Your project can have other skills too. For example, Laravel Boost installs `laravel-best-practices` or `tailwindcss-development`. Those teach agents **to code well in a stack**; agents-flow's skills teach them **to work as a team**. They live side by side.
+
+## Who plans what
+
+```mermaid
+flowchart LR
+    U([You]) -->|request| C["Coordinator<br/>(coordinate)"]
+    C -->|"WHAT: What / Where / Done when /<br/>Depends on / Sensitive"| T[(Ticket)]
+    T --> S["Coding session<br/>(plan)"]
+    S -->|"HOW: approach, files,<br/>risks, verification"| T
+    T -->|sensitive?| U
+    S -->|code + verify| PR[PR]
+```
+
+- **The coordinator defines *what*.** It doesn't read the code in depth, on purpose, so it stays light.
+- **The coding session decides *how*.** It writes the plan on the ticket before touching code.
+- **You approve** only when the ticket is sensitive.
+
+## The coordinator (`coordinate`)
+
+A session that **organizes instead of coding**. It runs on demand: you open a session and say "coordinate".
+
+**1. It looks at the state** with one command, `ticket board`, and reports the warning signs:
+
+- a ticket in progress for more than a day with no PR;
+- a blocked ticket (it repeats the open question to you);
+- two tickets in progress touching the same files;
+- a PR with red CI.
+
+**2. It turns your requests into tickets.** "I want to duplicate quotes and a new logo on the PDF" becomes tickets one session can finish alone in one PR, each with:
+
+- **What:** the result you'll see;
+- **Where:** likely files or screens, from a quick search;
+- **Done when:** criteria that can be checked;
+- **Depends on #n**, if any;
+- **Sensitive**, if it touches delicate logic: then the coding session needs your approval of its plan, and a cross review before merging.
+
+It checks no similar ticket exists, then `ticket new`.
+
+**3. It publishes, only if you ask:** `ticket pending` → confirms with you → `ticket publish` → waits for CI → merge → `ticket published`.
+
+**It doesn't** code tickets, review PRs in depth or publish on its own. It answers with a short summary: in progress, blocked, ready to publish, tickets created.
+
+**Why a skill and not a script:** splitting a request well, noticing two tasks collide or writing good acceptance criteria needs judgement. The commands are the tools; the skill tells the agent how to use them well.
+
+| How to run it | How | Cost | Recommended |
+|---|---|---|---|
+| **On demand** | open a session and say "coordinate" | low | ✅ yes |
+| **Periodic while you work** | in Claude Code, `/loop 30m coordinate` | medium | sometimes |
+| **Unattended timer** | `claude -p` from cron | high | ❌ risky, and it must never deploy |
+
+## Planning (`plan`)
+
+Right after `ticket take`, before editing anything:
+
+1. **Read and explore just enough:** the ticket, and only the files it points to. If it depends on an unmerged ticket, stop and tell you.
+2. **Write the plan on the ticket:**
+
+   ```
+   **Plan**
+   - Approach: …
+   - Files: …
+   - Risks: …
+   - Verification: tests, screens to check, the case that must fail
+   ```
+
+3. **Sensitive ticket?** That means the ticket says so, or the plan touches money, numbering, security or deleting data (when in doubt, it's sensitive). Then:
+   - `ticket block 12 "Plan ready, waiting for the user's approval"`;
+   - it shows you the plan and waits, without touching code;
+   - when you approve: `ticket unblock 12`, a comment "Plan approved by the user", and it starts.
+
+   Not sensitive: it comments the plan and starts right away.
+4. **If the plan changes** along the way, it comments the change. On a sensitive ticket, a change of approach needs approval again.
+
+Why it's written on the ticket: you can correct it before work starts, and any session that picks the ticket up later knows what was decided. Coordination lives in tickets and PRs, not in chats.
+
+## Browser check (`verify`)
+
+Installed when the stack has a local site (Laravel and Node do). Before opening the PR of a ticket that touches the UI:
+
+1. **Mobile, 412 px:** every changed screen; no horizontal scroll; touch targets of at least 44 px.
+2. **Desktop, 1280 px:** the same.
+3. **Console:** zero errors.
+4. **A case that must fail:** invalid form, empty list, no search results. A clear message, not a broken screen.
+5. **The main flow end to end**, not just opening the page.
+
+The evidence goes into the PR as text: screens, widths, console, the failing case. No images are committed.

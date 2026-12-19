@@ -1,0 +1,101 @@
+# Roles: coordinador, planificación y skills
+
+[English](../en/roles.md) · **Español** · [Volver al README](../../README.es.md)
+
+Cada sesión de agente cumple un rol, y las skills le dicen cómo. Una **skill** es una carpeta con un archivo `SKILL.md`. El agente siempre ve su nombre y su descripción de una línea, y carga las instrucciones completas solo cuando la tarea coincide o tú la pides por nombre. Así las instrucciones largas no viajan en cada mensaje, y se ahorran tokens.
+
+agents-flow instala tres skills, iguales para Claude Code (`.claude/skills/`) y Antigravity (`.agents/skills/`):
+
+| Skill | Rol | Cuándo |
+|---|---|---|
+| `coordinate` | jefe de obra: organiza, no programa | dices "coordina", "reparte este trabajo", "¿cómo va el tablero?", "prepara un despliegue" |
+| `plan` | la sesión que programa, antes de programar | apenas toma un ticket |
+| `verify` | la sesión que programa, antes del PR | el ticket toca pantallas, componentes o estilos |
+
+Tu proyecto puede tener otras skills. Por ejemplo, Laravel Boost instala `laravel-best-practices` o `tailwindcss-development`. Esas les enseñan a los agentes **a programar bien en un stack**; las de agents-flow les enseñan **a trabajar en equipo**. Conviven sin problema.
+
+## Quién planifica qué
+
+```mermaid
+flowchart LR
+    U([Tú]) -->|pedido| C["Coordinador<br/>(coordinate)"]
+    C -->|"QUÉ: Qué / Dónde / Terminado cuando /<br/>Depende de / Delicado"| T[(Ticket)]
+    T --> S["Sesión que programa<br/>(plan)"]
+    S -->|"CÓMO: enfoque, archivos,<br/>riesgos, verificación"| T
+    T -->|¿delicado?| U
+    S -->|programa + verify| PR[PR]
+```
+
+- **El coordinador define el *qué*.** No lee el código a fondo, a propósito, para quedar liviano.
+- **La sesión que programa decide el *cómo*.** Escribe el plan en el ticket antes de tocar código.
+- **Tú apruebas** solo cuando el ticket es delicado.
+
+## El coordinador (`coordinate`)
+
+Una sesión que **organiza en vez de programar**. Se usa a pedido: abres una sesión y le dices "coordina".
+
+**1. Revisa el estado** con un solo comando, `ticket board`, y te avisa de las señales de problema:
+
+- un ticket en curso hace más de un día y sin PR;
+- un ticket bloqueado (te repite la pregunta pendiente);
+- dos tickets en curso que tocan los mismos archivos;
+- un PR con el CI en rojo.
+
+**2. Convierte tus pedidos en tickets.** "Quiero duplicar presupuestos y el logo nuevo en el PDF" se vuelve tickets que una sesión puede terminar sola en un PR, cada uno con:
+
+- **Qué:** el resultado que vas a ver;
+- **Dónde:** archivos o pantallas probables, con una búsqueda rápida;
+- **Terminado cuando:** criterios que se puedan comprobar;
+- **Depende de #n**, si corresponde;
+- **Delicado**, si toca lógica sensible: entonces la sesión que programa necesita tu aprobación de su plan, y una revisión cruzada antes del merge.
+
+Revisa que no exista un ticket parecido y lo crea con `ticket new`.
+
+**3. Publica, solo si se lo pides:** `ticket pending` → te confirma qué sale → `ticket publish` → espera el CI → merge → `ticket published`.
+
+**No** programa tickets, no revisa PRs a fondo y no publica por su cuenta. Responde con un resumen corto: en curso, bloqueados, listo para publicar, tickets creados.
+
+**Por qué es una skill y no un script:** dividir bien un pedido, notar que dos tareas chocan o redactar buenos criterios de terminado requiere criterio. Los comandos son las herramientas; la skill le explica al agente cómo usarlas bien.
+
+| Cómo usarlo | Cómo | Costo | Recomendado |
+|---|---|---|---|
+| **A pedido** | abres una sesión y le dices "coordina" | bajo | ✅ sí |
+| **Periódico mientras trabajas** | en Claude Code, `/loop 30m coordina` | medio | a veces |
+| **Automático con temporizador** | `claude -p` lanzado por cron | alto | ❌ riesgoso, y nunca debe desplegar |
+
+## La planificación (`plan`)
+
+Apenas hace `ticket take`, antes de editar nada:
+
+1. **Lee y explora lo justo:** el ticket, y solo los archivos que menciona. Si depende de un ticket que no está juntado, se detiene y te avisa.
+2. **Escribe el plan en el ticket:**
+
+   ```
+   **Plan**
+   - Enfoque: …
+   - Archivos: …
+   - Riesgos: …
+   - Verificación: tests, pantallas a revisar, el caso que debe fallar
+   ```
+
+3. **¿Ticket delicado?** Lo es si el ticket lo dice o si el plan toca dinero, numeración, seguridad o borrado de datos (ante la duda, es delicado). Entonces:
+   - `ticket block 12 "Plan listo, esperando aprobación del usuario"`;
+   - te muestra el plan y espera, sin tocar código;
+   - cuando apruebas: `ticket unblock 12`, un comentario "Plan aprobado por el usuario", y empieza.
+
+   Si no es delicado, comenta el plan y empieza de inmediato.
+4. **Si el plan cambia** en el camino, comenta el cambio. En un ticket delicado, un cambio de enfoque necesita aprobación de nuevo.
+
+Por qué se escribe en el ticket: puedes corregirlo antes de que empiece, y cualquier sesión que retome el ticket sabe qué se decidió. La coordinación vive en tickets y PRs, no en chats.
+
+## Revisión en el navegador (`verify`)
+
+Se instala cuando el stack tiene sitio local (Laravel y Node lo tienen). Antes de abrir el PR de un ticket que toca la interfaz:
+
+1. **Celular, 412 px:** cada pantalla que cambió; sin desplazamiento horizontal; botones de al menos 44 px.
+2. **Escritorio, 1280 px:** lo mismo.
+3. **Consola:** cero errores.
+4. **Un caso que debe fallar:** formulario inválido, lista vacía, búsqueda sin resultados. Un mensaje claro, no una pantalla rota.
+5. **El flujo principal completo**, no solo abrir la página.
+
+La evidencia va en el PR como texto: pantallas, anchos, consola, el caso que falla. No se suben imágenes al repo.

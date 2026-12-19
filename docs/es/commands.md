@@ -1,0 +1,132 @@
+# Comandos
+
+[English](../en/commands.md) · **Español** · [Volver al README](../../README.es.md)
+
+Todos los comandos se escriben desde la carpeta del proyecto (o desde dentro de un cuarto) y empiezan con `.agents-flow/flow`. Hay tres grupos:
+
+- **`ticket`**: el tablero de tareas;
+- **`wt`**: los cuartos (worktrees);
+- **`check`**: el inspector.
+
+Los ejemplos usan el ticket **#12**.
+
+## Nombres de sesión
+
+Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuyo en el tablero. Hay dos formas:
+
+- **Le das un nombre**, normalmente el de la pestaña de tu terminal: `ticket take 12 logo-pdf feat/12-logo-pdf`. Mayúsculas y espacios se normalizan (`Logo PDF` → `logo-pdf`).
+- **No le das nombre**, y se arma solo con el tipo de agente, parte del id de la sesión y el ticket: `claude-fd71-t12`. Después de `take` el agente te dice el nombre, para que renombres tu pestaña igual.
+
+`ticket whoami 12` muestra el nombre automático. Más detalles en [preguntas](faq.md#nombres-de-sesión).
+
+## 1. `flow ticket`: el tablero
+
+### Para mirar (no cambian nada)
+
+| Comando | Qué hace | Ejemplo de salida |
+|---|---|---|
+| `ticket available` | tareas libres: sin dueño, no bloqueadas, no terminadas | `#12  Arreglar botón` |
+| `ticket mine <sesión>` | tareas que tiene esa sesión | `#12  Arreglar botón` |
+| `ticket show 12` | el ticket completo: título, estado, dueño, descripción y comentarios. Sirve sobre todo con el tablero `local`, que no tiene página web | |
+| `ticket pending` | lo que ya está en `develop` pero **no publicado** | `#12  Arreglar botón` |
+| `ticket board` | todo en una sola llamada: disponibles, en curso (con dueño y fecha), bloqueados, en develop y PRs abiertos con su CI | |
+| `ticket whoami [12]` | el nombre automático de la sesión | `claude-fd71-t12` |
+
+`board` existe para que el coordinador vea el panorama completo sin abrir ticket por ticket, y así gasta menos tokens.
+
+### Para trabajar en una tarea
+
+**`ticket take 12 [sesión] feat/12-arreglar-boton`** toma la tarea. Es el comando más importante:
+
+1. resuelve el nombre de la sesión (el tuyo o el automático);
+2. revisa que nadie más tenga el ticket; si lo tiene otro, se detiene con un error;
+3. pone la etiqueta `agent:<sesión>`, espera 2 segundos y **vuelve a revisar**. Si otra sesión lo tomó en el mismo segundo, la que llegó después se retira. El tablero local usa `flock` en vez de esto;
+4. mueve el ticket a **In Progress** y comenta qué rama se usará;
+5. **crea el cuarto** `.worktrees/t12` (es `wt create`, ver abajo).
+
+**`ticket release 12 [sesión]`** lo devuelve a **Todo** y quita tu etiqueta. Solo funciona si el ticket es tuyo: nadie puede soltar el de otro. No borra el cuarto; para eso está `finish`.
+
+**`ticket done 12 [sesión]`** se usa **después** de juntar el PR en `develop`. Pone la etiqueta `in-develop` y un comentario. El ticket sigue abierto hasta que se publique en `main`.
+
+**`ticket finish 12`** borra el cuarto, su sitio, sus bases de datos y la rama local (la rama en GitHub se mantiene). **Se niega si hay cambios sin commitear**, para no perder trabajo.
+
+### Para comunicarse
+
+| Comando | Qué hace |
+|---|---|
+| `ticket comment 12 "texto"` | comenta en el ticket. Así se escribe el plan |
+| `ticket block 12 "¿Precios con o sin IVA?"` | escribe la pregunta en el ticket y le pone la etiqueta `blocked`. Después el agente te hace la misma pregunta. Las otras sesiones ven que ese ticket te espera |
+| `ticket unblock 12` | quita `blocked` cuando ya respondiste |
+| `ticket new "Título" "Descripción"` | crea un ticket en **Todo** y devuelve su número. Lo usa sobre todo el coordinador para convertir tus pedidos en tareas |
+
+### Para publicar (solo cuando tú lo pides)
+
+**`ticket publish`** abre **un** PR de `develop` a `main` que lista todos los tickets `in-develop` como `Closes #12 — título`. **No hace el merge**: el agente espera el CI y después lo junta. Si no hay repo de GitHub configurado, te dice que hagas el merge a mano.
+
+**`ticket published`** se usa **después** de ese merge y cierra los tickets publicados. En GitHub normalmente ya se cerraron solos gracias a `Closes #12`, así que solo cierra los que hayan quedado abiertos. En el tablero local los marca como terminados.
+
+## 2. `flow wt`: los cuartos
+
+| Comando | Qué hace |
+|---|---|
+| `wt create 12 feat/12-boton` | crea `.worktrees/t12` desde `origin/develop` actualizado y lo prepara según el adaptador. **Laravel:** copia tu base, crea una base de pruebas vacía, arma su `.env`, instala Composer y pnpm, compila y publica `https://<sitio>-t12.phpforge.dev`. **Node:** instala, compila y le asigna el puerto 3012. Normalmente no se usa a mano: `take` lo llama |
+| `wt delete 12` | borra el cuarto y todo lo que creó. Lo usa `finish` |
+| `wt list` | qué cuartos existen y en qué rama está cada uno |
+| `wt test 12` | corre los tests **de ese cuarto** contra **su propia** base de pruebas. Acepta opciones extra: `wt test 12 --filter=Presupuesto` |
+| `wt run 12 <comando>` | ejecuta cualquier comando **en el entorno de ese cuarto**: `wt run 12 php artisan migrate`, `wt run 12 pnpm run build`. Con Laravel hace por ti `forge run -C .worktrees/t12 …` |
+| `wt url 12` | la dirección del sitio del ticket |
+
+**Por qué existen `wt test` y `wt run`:** si un agente corre `forge run php artisan test` a secas, lo ejecuta en la carpeta principal y contra la base compartida, y podría pisar los datos de otro. Estos comandos aseguran que siempre actúe sobre **su** cuarto.
+
+## 3. `flow check`: el inspector
+
+**`check 12`** revisa solo lo que cambió el ticket 12 respecto de `develop`, y decide qué correr según los archivos tocados. Con Laravel:
+
+| Si cambió… | Corre |
+|---|---|
+| archivos `.php`, rutas, config, migraciones, tests | tests + Pint (formato) |
+| vistas | tests + compilación |
+| JS, CSS, Vite | compilación |
+| scripts `.sh` | revisión de sintaxis (`bash -n`) |
+
+- **Si todo pasa:** dice OK y guarda una "huella" del estado. Si lo corres otra vez sin cambios, termina al instante.
+- **Si algo falla:** dice qué falló y muestra las últimas 40 líneas del registro.
+
+**`check 12 --force`** lo corre aunque la huella diga que ya pasó.
+
+Normalmente **nadie lo llama a mano**: el hook al terminar lo ejecuta cada vez que el agente intenta cerrar su respuesta.
+
+## 4. Otros
+
+| Comando | Qué hace |
+|---|---|
+| `flow version` | versión instalada |
+| `flow help`, `flow ticket help`, `flow wt help` | ayuda |
+
+Y los comandos de instalación, que viven en `~/agents-flow`, no dentro del proyecto:
+
+| Comando | Qué hace |
+|---|---|
+| `install.sh [--dry-run] [--yes] <proyecto>` | instala; `--dry-run` muestra lo que haría sin escribir; `--yes` usa los valores por defecto sin preguntar |
+| `update.sh [--dry-run] <proyecto>` | actualiza los archivos de agents-flow en un proyecto ya instalado |
+
+## Un ticket completo, de principio a fin
+
+```
+ticket available                         ¿qué hay libre?
+ticket take 12 feat/12-boton             lo tomo → se crea el cuarto, sesión claude-fd71-t12
+ticket comment 12 "**Plan** …"           plan en el ticket (delicado: bloquear y esperar aprobación)
+cd .worktrees/t12                        entro al cuarto
+  …programo, wt test 12, commits…
+  (al terminar, el hook corre check 12 solo)
+gh pr create --base develop              abro el PR
+  …CI en verde, merge a develop…
+ticket done 12                           queda "en develop"
+ticket finish 12                         se borra el cuarto
+
+── días después, tú dices "publica" ──
+ticket pending                           ¿qué sale?
+ticket publish                           un PR develop → main
+  …CI en verde, merge…
+ticket published                         se cierran los tickets
+```

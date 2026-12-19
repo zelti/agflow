@@ -16,7 +16,7 @@ Shipped boards:
 
 Same everywhere, configurable in `.agents-flow.conf`:
 
-- owner: `LABEL_AGENT_PREFIX` + session (`agent:claude-2`);
+- owner: `LABEL_AGENT_PREFIX` + session (`agent:claude-fd71-t12`);
 - `LABEL_BLOCKED` (`blocked`): waiting for a user decision;
 - `LABEL_READY` (`in-develop`): merged into the integration branch, not yet published;
 - states: Todo → In Progress → (in-develop) → Done.

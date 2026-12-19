@@ -1,0 +1,84 @@
+# Reference
+
+Technical reference for people (and agents) who maintain or extend agents-flow. For explanations, start with the [guide](en/how-it-works.md) ([español](es/how-it-works.md)).
+
+## Command summary
+
+```
+.agents-flow/flow ticket whoami [<n>] | available | mine <s> | show <n> | take <n> [<s>] <branch>
+                         release <n> [<s>] | done <n> [<s>] | finish <n> | block <n> "<q>" | unblock <n>
+                         comment <n> "<t>" | pending | board | publish | published | new "<title>" "<body>"
+.agents-flow/flow wt     create <n> <branch> | delete <n> | list | test <n> [args] | run <n> <cmd…> | url <n>
+.agents-flow/flow check  <n> [--force]
+.agents-flow/flow version
+```
+
+Explained one by one in [commands](en/commands.md).
+
+## Session names
+
+A session name marks the tickets of one agent conversation. It is the name the user gives (e.g. the terminal tab's), normalized to lowercase with spaces as `-`, or, when omitted, `<agent>-<first 4 chars of the session id>-t<n>`:
+
+| Part | Source |
+|---|---|
+| agent | `AF_AGENT`, else `claude` if `CLAUDECODE=1` or `AI_AGENT=claude*`, else `antigravity` if `AI_AGENT` mentions it or an `ANTIGRAVITY*` variable exists, else the first word of `AI_AGENT` |
+| session id | `AF_SESSION_ID`, else `CLAUDE_CODE_SESSION_ID`, else `ANTIGRAVITY_SESSION_ID` |
+
+If neither is known, commands that need a session ask for it explicitly.
+
+## What belongs to whom
+
+| Path | Owner |
+|---|---|
+| `.agents-flow/` (scripts, `adapter.sh`, `board.sh`, `VERSION`, `MANIFEST`) | managed: never edit by hand |
+| `.claude/settings.json`, `.agents/hooks.json` | managed, generated from the template **deep-merged** with the project's `.agents-flow/extra-claude-settings.json` / `.agents-flow/extra-agents-hooks.json` (objects merge, lists concatenate, project values win). On first install an existing file is moved into the extra file |
+| `.claude/skills/{coordinate,plan,verify}`, `.agents/skills/{coordinate,plan,verify}` | managed (`verify` only when the adapter has a site) |
+| `AGENTS.md` | mixed: the block between `<!-- agents-flow:start vX.Y.Z -->` and `<!-- agents-flow:end -->` is managed, the rest is the project's |
+| `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
+| `.ai/guidelines/agents-flow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
+| `.agents-flow.conf`, `.agents-flow/extra-*.json`, `.github/ISSUE_TEMPLATE/task.yml` | the project's (created once) |
+| `.gitignore` | the project's; `.worktrees/`, `.agents-flow/cache/` and `.agents-flow/board/` are appended if missing |
+
+## Conf keys
+
+`.agents-flow.conf` is a bash file, sourced before and after the adapters (so it can override `af_*` functions).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `REPO` | — | GitHub `owner/name`: issues for the GitHub boards, PRs for `publish` and `board` |
+| `BOARD` | `local` | `github-projects`, `github-issues`, `local` |
+| `BOARD_PROJECT` | — | Project number (`github-projects`) |
+| `BOARD_OWNER` | owner of `REPO` | Project owner (`github-projects`) |
+| `BOARD_STATUS_FIELD`, `BOARD_STATUS_TODO`, `BOARD_STATUS_IN_PROGRESS` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
+| `ADAPTER` | `node` | `laravel-phpdevforge`, `node` |
+| `SITE_NAME` | folder name | worktree sites are `<SITE_NAME>-t<n>` |
+| `INTEGRATION_BRANCH` | `develop` | where ticket PRs go |
+| `RELEASE_BRANCH` | `main` | what's published; one release PR on request |
+| `REMOTE` | `origin` | remote worktrees branch from |
+| `SESSION_REGEX` | `^[a-z0-9][a-z0-9._-]{0,47}$` | valid session names |
+| `LABEL_AGENT_PREFIX`, `LABEL_BLOCKED`, `LABEL_READY`, `LABEL_IN_PROGRESS` | `agent:`, `blocked`, `in-develop`, `in-progress` | board vocabulary |
+| `TAKE_RECHECK_SECONDS` | `2` | wait before the take double-check (GitHub boards) |
+| `PG_CONTAINER`, `FORGE_DOMAIN`, `LARAVEL_TEST_CMD` | `postgres18dev`, `phpforge.dev`, `php artisan test --compact` | `laravel-phpdevforge` |
+| `NODE_BASE_PORT`, `NODE_PM`, `NODE_TEST_SCRIPT`, `NODE_BUILD_SCRIPT` | `3000`, from lockfile, `test`, `build` | `node` |
+
+## Contracts
+
+- Stack adapters (`af_setup`, `af_teardown`, `af_run`, `af_test`, `af_check_plan`, optional `af_format_check`, `af_build`, `af_site_url`, `af_describe`): [adapters.md](adapters.md).
+- Board adapters (`bd_available`, `bd_take`, `bd_done`, `bd_summary`…), and how Linear, Jira or GitLab would plug in: [boards.md](boards.md).
+
+## Hooks
+
+| Agent | File | Hook |
+|---|---|---|
+| Claude Code | `.claude/settings.json` | `Stop`: `bash "$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh" claude` (timeout 900); exit 2 + stderr to keep working |
+| Antigravity | `.agents/hooks.json` | `Stop`: `bash "$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh" antigravity` (timeout 900); `{"decision":"continue"\|"stop"}` |
+| Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `run_command`: `command-guard.sh` answers `{"decision":"deny"\|"allow"}` |
+
+Antigravity runs hooks with cwd = `.agents/`, hence the absolute paths: a relative path fails with exit 127 and the hook silently fails open. The stop hook finds the ticket from the cwd (`/.worktrees/t<n>`) or, failing that, the last `.worktrees/t<n>` in the last 2 MB of the transcript.
+
+## Tests
+
+```bash
+bash tests/command-guard.sh   # 23 commands denied, 9 allowed, bad input fails open
+bash tests/e2e-local.sh       # node + local board in a throwaway repo: take, failing check, hooks, fix, finish
+```

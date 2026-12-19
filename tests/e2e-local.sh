@@ -51,12 +51,20 @@ expect "git tree clean after reinstall" "" "$(git status --porcelain)"
 
 F=.agents-flow/flow
 expect "new ticket" "Created ticket #1: Sum strings" "$($F ticket new "Sum strings" "What: sum('2','3') is 5")"
-$F ticket take 1 not-a-session feat/1-x >/dev/null 2>&1
+$F ticket take 1 'Bad name!' feat/1-x >/dev/null 2>&1
 expect "invalid session refused" 1 $?
 $F ticket take 1 claude feat/1-sum-strings >/dev/null
 expect "take creates the worktree" yes "$([[ -d .worktrees/t1 ]] && echo yes)"
 $F ticket take 1 antigravity feat/1-other >/dev/null 2>&1
 expect "another session cannot take it" 1 $?
+
+$F ticket new "Auto name" "" >/dev/null
+expect "automatic session name" "claude-abcd-t2" "$(AF_AGENT=claude AF_SESSION_ID=ABCD-1234 $F ticket whoami 2)"
+AF_AGENT=claude AF_SESSION_ID=abcd1234 $F ticket take 2 feat/2-auto >/dev/null
+expect "take without a session uses the automatic name" "claude-abcd-t2" "$(bash -c 'source .agents-flow/lib.sh; bd_owner 2')"
+expect "a free name is normalized" "#2	Auto name" "$($F ticket mine 'Claude-ABCD-t2')"
+AF_AGENT=claude AF_SESSION_ID=abcd1234 $F ticket release 2 >/dev/null
+$F ticket finish 2 >/dev/null
 
 W="$PWD/.worktrees/t1"
 echo "test('sum strings', () => assert.strictEqual(sum('2', '3'), 5));" >> "$W/test/sum.test.js"

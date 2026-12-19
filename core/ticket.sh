@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Tickets on the board (the board adapter decides where they live).
 #
-# <session> names the agent session: claude, antigravity or, with several of the same kind,
-# claude-2, antigravity-1… (the user gives it when opening the session).
+# <session> names the agent session. Give the name the user chose (e.g. their terminal tab's) or
+# leave it out: flow then uses <agent>-<4 chars of the session id>-t<n>, e.g. claude-fd71-t12.
 #
+#   flow ticket whoami [<n>]                the automatic session name (for ticket <n>)
 #   flow ticket available                  open tickets nobody took
 #   flow ticket mine <session>             open tickets taken by that session
 #   flow ticket show <n>                   title, state and body of a ticket
-#   flow ticket take <n> <session> <branch>  claim it, move it to In Progress, create .worktrees/t<n>
-#   flow ticket release <n> <session>      back to Todo (only your own tickets)
-#   flow ticket done <n> <session>         after the merge into the integration branch: mark it in-develop
+#   flow ticket take <n> [<session>] <branch>  claim it, move it to In Progress, create .worktrees/t<n>
+#   flow ticket release <n> [<session>]    back to Todo (only your own tickets)
+#   flow ticket done <n> [<session>]       after the merge into the integration branch: mark it in-develop
 #   flow ticket finish <n>                 delete the worktree, its site, its databases and local branch
 #   flow ticket block <n> "<question>"     comment the question and mark the ticket blocked
 #   flow ticket unblock <n>                remove the blocked mark once the user answered
@@ -30,11 +31,20 @@ pending_numbers() {
 cmd="${1:-}"
 [[ $# -gt 0 ]] && shift
 case "$cmd" in
+    whoami)
+        if [[ -n "${1:-}" ]]; then
+            session_auto "$(check_number "$1")" || die "Can't tell which session this is (no agent or session id in the environment)."
+        else
+            kind="$(session_kind)"; id="$(session_id)"
+            [[ -n "$kind" && -n "$id" ]] || die "Can't tell which session this is (no agent or session id in the environment)."
+            echo "$kind-$id-t<n>"
+        fi
+        ;;
     available)
         bd_available
         ;;
     mine)
-        bd_mine "$(check_session "${1:-}")"
+        bd_mine "$(check_session "${1:?Missing the session name}")"
         ;;
     show)
         number="$(check_number "${1:-}")"
@@ -43,8 +53,13 @@ case "$cmd" in
         ;;
     take)
         number="$(check_number "${1:-}")"
-        session="$(check_session "${2:-}")"
-        branch="${3:?Missing branch, e.g. feat/$number-short-description}"
+        if [[ $# -ge 3 ]]; then
+            session="$(check_session "$2" "$number")"
+            branch="$3"
+        else
+            session="$(check_session "" "$number")"
+            branch="${2:?Missing branch, e.g. feat/$number-short-description}"
+        fi
         owner="$(bd_owner "$number")"
         if [[ -n "$owner" && "$owner" != "$session" ]]; then
             die "Ticket #$number is already taken by: $owner. Pick another one."
@@ -52,11 +67,12 @@ case "$cmd" in
         # bd_take is race-safe: it fails if another session took the ticket at the same moment.
         bd_take "$number" "$session" "$branch"
         echo "Ticket #$number taken by $session and moved to In Progress."
+        echo "Session: $session (tell the user, so they can name their terminal tab the same)."
         bash "$AF_HOME/worktree.sh" create "$number" "$branch"
         ;;
     release)
         number="$(check_number "${1:-}")"
-        session="$(check_session "${2:-}")"
+        session="$(check_session "${2:-}" "$number")"
         if [[ "$(bd_owner "$number")" != "$session" ]]; then
             die "Ticket #$number does not belong to $session; not releasing it."
         fi
@@ -65,7 +81,7 @@ case "$cmd" in
         ;;
     done)
         number="$(check_number "${1:-}")"
-        session="$(check_session "${2:-}")"
+        session="$(check_session "${2:-}" "$number")"
         bd_done "$number" "$session"
         echo "Ticket #$number marked $LABEL_READY. It is published when the user asks to deploy."
         ;;
@@ -119,10 +135,10 @@ case "$cmd" in
         echo "Created ticket #$number: $title"
         ;;
     help | -h | --help)
-        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
         ;;
     *)
-        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
         exit 1
         ;;
 esac

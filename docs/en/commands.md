@@ -1,0 +1,132 @@
+# Commands
+
+**English** · [Español](../es/commands.md) · [Back to README](../../README.md)
+
+Every command is run from the project folder (or from inside a room) and starts with `.agents-flow/flow`. Three groups:
+
+- **`ticket`**: the task board;
+- **`wt`**: the rooms (worktrees);
+- **`check`**: the inspector.
+
+Examples use ticket **#12**.
+
+## Session names
+
+Some commands need to know **who you are**, so the board can mark the ticket as yours. Two ways:
+
+- **You give it a name**, typically the name of your terminal tab: `ticket take 12 pdf-logo feat/12-pdf-logo`. Uppercase and spaces are normalized (`PDF Logo` → `pdf-logo`).
+- **You leave it out**, and it's built automatically from the agent type, part of the session id and the ticket: `claude-fd71-t12`. After `take` the agent tells you the name, so you can name your tab the same.
+
+`ticket whoami 12` prints the automatic name. More in the [FAQ](faq.md#session-names).
+
+## 1. `flow ticket`: the board
+
+### To look (they change nothing)
+
+| Command | What it does | Example output |
+|---|---|---|
+| `ticket available` | free tasks: no owner, not blocked, not finished | `#12  Fix button` |
+| `ticket mine <session>` | tasks held by that session | `#12  Fix button` |
+| `ticket show 12` | a full ticket: title, state, owner, description and comments. Mainly for the `local` board, which has no web page | |
+| `ticket pending` | what's already in `develop` but **not published** | `#12  Fix button` |
+| `ticket board` | everything in one call: available, in progress (with owner and date), blocked, in develop, and open PRs with their CI | |
+| `ticket whoami [12]` | the automatic session name | `claude-fd71-t12` |
+
+`board` exists so the coordinator sees the whole picture without opening tickets one by one, which saves tokens.
+
+### To work on a task
+
+**`ticket take 12 [session] feat/12-fix-button`** takes the task. It's the most important command:
+
+1. works out the session name (yours, or the automatic one);
+2. checks nobody else has the ticket; if someone does, it stops with an error;
+3. puts the label `agent:<session>`, waits 2 seconds and **checks again**. If another session took it in the same second, the later one backs off. The local board uses `flock` instead;
+4. moves the ticket to **In Progress** and comments which branch will be used;
+5. **creates the room** `.worktrees/t12` (that's `wt create`, below).
+
+**`ticket release 12 [session]`** gives it back to **Todo** and removes your label. Only works if the ticket is yours: nobody can release someone else's. It doesn't delete the room; that's `finish`.
+
+**`ticket done 12 [session]`** is for **after** the PR is merged into `develop`. It adds the `in-develop` label and a comment. The ticket stays open until it's published to `main`.
+
+**`ticket finish 12`** deletes the room, its site, its databases and the local branch (the branch on GitHub stays). **It refuses if there are uncommitted changes**, so no work is lost.
+
+### To communicate
+
+| Command | What it does |
+|---|---|
+| `ticket comment 12 "text"` | comments on the ticket. The plan is written this way |
+| `ticket block 12 "Prices with or without tax?"` | writes the question on the ticket and labels it `blocked`. Then the agent asks you the same thing. Other sessions see the ticket is waiting for you |
+| `ticket unblock 12` | removes `blocked` once you answered |
+| `ticket new "Title" "Description"` | creates a ticket in **Todo** and prints its number. Mostly used by the coordinator to turn your requests into tasks |
+
+### To publish (only when you ask)
+
+**`ticket publish`** opens **one** PR from `develop` to `main`, listing every `in-develop` ticket as `Closes #12 — title`. **It doesn't merge**: the agent waits for CI and then merges. Without a GitHub repo configured, it tells you to merge by hand.
+
+**`ticket published`** is for **after** that merge. It closes the published tickets. On GitHub they're normally closed already thanks to `Closes #12`, so it only closes any that stayed open. On the local board it marks them done.
+
+## 2. `flow wt`: the rooms
+
+| Command | What it does |
+|---|---|
+| `wt create 12 feat/12-button` | creates `.worktrees/t12` from an up-to-date `origin/develop` and sets it up through the adapter. **Laravel:** copies your database, creates an empty test database, writes its `.env`, installs Composer and pnpm, builds and publishes `https://<site>-t12.phpforge.dev`. **Node:** installs, builds and assigns port 3012. Usually not run by hand: `take` calls it |
+| `wt delete 12` | deletes the room and everything it created. `finish` uses it |
+| `wt list` | which rooms exist and on which branch |
+| `wt test 12` | runs the tests **of that room** against **its own** test database. Accepts extra options: `wt test 12 --filter=Invoice` |
+| `wt run 12 <command>` | runs any command **in that room's environment**: `wt run 12 php artisan migrate`, `wt run 12 pnpm run build`. With Laravel it runs `forge run -C .worktrees/t12 …` for you |
+| `wt url 12` | the ticket's site address |
+
+**Why `wt test` and `wt run` exist:** if an agent runs a plain `forge run php artisan test`, it runs in the main folder against the shared database and could trample someone else's data. These commands make sure it always acts on **its own** room.
+
+## 3. `flow check`: the inspector
+
+**`check 12`** checks only what ticket 12 changed compared to `develop`, and decides what to run from the files touched. With Laravel:
+
+| If it changed… | It runs |
+|---|---|
+| `.php` files, routes, config, migrations, tests | tests + Pint (formatting) |
+| views | tests + build |
+| JS, CSS, Vite | build |
+| `.sh` scripts | syntax check (`bash -n`) |
+
+- **If everything passes:** it says OK and saves a "fingerprint" of the state. Running it again with no changes finishes instantly.
+- **If something fails:** it says what and shows the last 40 log lines.
+
+**`check 12 --force`** runs it even if the fingerprint says it already passed.
+
+Normally **nobody calls it by hand**: the stop hook runs it every time the agent tries to finish its answer.
+
+## 4. Others
+
+| Command | What it does |
+|---|---|
+| `flow version` | installed version |
+| `flow help`, `flow ticket help`, `flow wt help` | help |
+
+And the installation commands, which live in `~/agents-flow`, not in the project:
+
+| Command | What it does |
+|---|---|
+| `install.sh [--dry-run] [--yes] <project>` | installs; `--dry-run` shows what it would do without writing; `--yes` takes defaults without asking |
+| `update.sh [--dry-run] <project>` | updates agents-flow's files in an installed project |
+
+## A whole ticket, start to finish
+
+```
+ticket available                         what's free?
+ticket take 12 feat/12-button            take it → room created, session claude-fd71-t12
+ticket comment 12 "**Plan** …"           plan on the ticket (sensitive: block and wait for approval)
+cd .worktrees/t12                        into the room
+  …code, wt test 12, commits…
+  (when finishing, the hook runs check 12 by itself)
+gh pr create --base develop              open the PR
+  …green CI, merge into develop…
+ticket done 12                           marked "in develop"
+ticket finish 12                         room removed
+
+── days later, you say "publish" ──
+ticket pending                           what ships?
+ticket publish                           one PR develop → main
+  …green CI, merge…
+ticket published                         tickets closed
+```
