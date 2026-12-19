@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# End-to-end test with ADAPTER=node and BOARD=local in a throwaway repo (needs git, node, pnpm or
+# npm, python3, flock). Installs agents-flow, takes a ticket, breaks a test, checks that
+# `flow check` and both stop hooks fail, fixes it and checks that everything passes.
+#
+#   bash tests/e2e-local.sh [work-dir]     (default: a new mktemp -d folder, removed at the end)
+set -uo pipefail
+
+AF_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="${1:-}"
+if [[ -z "$WORK" ]]; then
+    WORK="$(mktemp -d)"
+    trap 'rm -rf "$WORK"' EXIT
+fi
+pass=0
+fail=0
+ok() { pass=$((pass + 1)); echo "ok    $*"; }
+ko() { fail=$((fail + 1)); echo "FAIL  $*"; }
+expect() { # description expected actual
+    if [[ "$2" == "$3" ]]; then ok "$1"; else ko "$1 (expected '$2', got '$3')"; fi
+}
+decision() { python3 -c 'import json, sys; print(json.load(sys.stdin)["decision"])'; }
+
+set -e
+git init -q --bare -b main "$WORK/remote.git"
+git init -q -b main "$WORK/demo"
+cd "$WORK/demo"
+git config user.email test@example.test
+git config user.name Test
+echo '{ "name": "demo", "private": true, "scripts": { "test": "node --test" } }' > package.json
+mkdir test
+echo 'module.exports = (a, b) => a + b;' > sum.js
+cat > test/sum.test.js <<'EOF'
+const test = require('node:test');
+const assert = require('node:assert');
+const sum = require('../sum');
+test('sum', () => assert.strictEqual(sum(2, 3), 5));
+EOF
+echo node_modules/ > .gitignore
+git add -A && git commit -qm init
+git remote add origin "$WORK/remote.git"
+git push -q origin main && git push -q origin main:develop
+
+ADAPTER=node BOARD=local REPO='' SITE_NAME=demo "$AF_SRC/install.sh" --yes . >/dev/null
+git add -A && git commit -qm "install agents-flow"
+git push -q origin main && git push -q origin main:develop
+set +e
+
+expect "install twice changes nothing" "agents-flow $(cat "$AF_SRC/VERSION"): everything is up to date." "$("$AF_SRC/install.sh" --yes . | tail -n 1)"
+expect "git tree clean after reinstall" "" "$(git status --porcelain)"
+
+F=.agents-flow/flow
+expect "new ticket" "Created ticket #1: Sum strings" "$($F ticket new "Sum strings" "What: sum('2','3') is 5")"
+$F ticket take 1 not-a-session feat/1-x >/dev/null 2>&1
+expect "invalid session refused" 1 $?
+$F ticket take 1 claude feat/1-sum-strings >/dev/null
+expect "take creates the worktree" yes "$([[ -d .worktrees/t1 ]] && echo yes)"
+$F ticket take 1 antigravity feat/1-other >/dev/null 2>&1
+expect "another session cannot take it" 1 $?
+
+W="$PWD/.worktrees/t1"
+echo "test('sum strings', () => assert.strictEqual(sum('2', '3'), 5));" >> "$W/test/sum.test.js"
+$F check 1 >/dev/null 2>&1
+expect "check fails with a broken test" 1 $?
+
+python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "hook_event_name": "Stop"}))' "$W" \
+    | bash .agents-flow/hooks/on-stop.sh claude >/dev/null 2>&1
+expect "claude hook exits 2" 2 $?
+
+echo "cd .worktrees/t1 && edit" > "$WORK/transcript.jsonl"
+got="$(cd .agents && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "transcriptPath": sys.argv[2]}))' "$WORK/demo" "$WORK/transcript.jsonl" \
+    | bash "$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh" antigravity | decision)"
+expect "antigravity hook from .agents/ (ticket from transcript) continues" continue "$got"
+
+echo 'module.exports = (a, b) => Number(a) + Number(b);' > "$W/sum.js"
+$F check 1 >/dev/null 2>&1
+expect "check passes after the fix" 0 $?
+python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" | bash .agents-flow/hooks/on-stop.sh claude >/dev/null 2>&1
+expect "claude hook exits 0" 0 $?
+got="$(cd .agents && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" \
+    | bash "$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh" antigravity | decision)"
+expect "antigravity hook stops" stop "$got"
+
+(cd "$W" && git add -A && git commit -qm "feat: sum strings")
+$F ticket done 1 claude >/dev/null
+expect "done → pending" "#1	Sum strings" "$($F ticket pending)"
+$F ticket finish 1 >/dev/null
+expect "finish removes the worktree" no "$([[ -d .worktrees/t1 ]] && echo yes || echo no)"
+$F ticket published >/dev/null
+expect "published empties pending" "" "$($F ticket pending)"
+
+echo "e2e-local: $pass passed, $fail failed"
+((fail == 0))
