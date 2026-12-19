@@ -1,0 +1,1 @@
+- Start the worktree's dev server on its own port: `.agents-flow/flow wt run <n> <pnpm|npm> run dev` (the port is in `PORT`; `.agents-flow/flow wt url <n>` prints the URL). Stop it when done.

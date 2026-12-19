@@ -1,0 +1,48 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "permissions": {
+        "deny": [
+            "Read(./.env)",
+            "Read(./.worktrees/*/.env)",
+            "Bash(cat .env*)",
+            "Bash(git reset --hard*)",
+            "Bash(git * reset --hard*)",
+            "Bash(git clean *)",
+            "Bash(git * clean *)",
+            "Bash(git stash drop*)",
+            "Bash(git stash clear*)",
+            "Bash(git push --force*)",
+            "Bash(git push -f *)",
+            "Bash(git push * --force*)",
+            "Bash(git push origin {{RELEASE_BRANCH}}*)",
+            "Bash(git push origin {{INTEGRATION_BRANCH}}*)",
+            "Bash(git push * HEAD:{{RELEASE_BRANCH}}*)",
+            "Bash(git push * HEAD:{{INTEGRATION_BRANCH}}*)"
+        ],
+        "ask": [
+            "Bash(git checkout -- *)",
+            "Bash(git restore *)",
+            "Edit(./.agents-flow/**)",
+            "Edit(./.agents-flow.conf)",
+            "Edit(./.claude/settings.json)",
+            "Edit(./.agents/hooks.json)",
+            "Edit(./.worktrees/*/.agents-flow/**)",
+            "Edit(./.worktrees/*/.agents-flow.conf)",
+            "Edit(./.worktrees/*/.claude/settings.json)",
+            "Edit(./.worktrees/*/.agents/hooks.json)"
+        ]
+    },
+    "hooks": {
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "bash \"$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh\" claude",
+                        "timeout": 900
+                    }
+                ]
+            }
+        ]
+    }
+}

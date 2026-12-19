@@ -1,0 +1,27 @@
+{
+    "agents-flow-on-stop": {
+        "enabled": true,
+        "Stop": [
+            {
+                "type": "command",
+                "command": "bash \"$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh\" antigravity",
+                "timeout": 900
+            }
+        ]
+    },
+    "agents-flow-command-guard": {
+        "enabled": true,
+        "PreToolUse": [
+            {
+                "matcher": "run_command",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "bash \"$(git rev-parse --show-toplevel)/.agents-flow/hooks/command-guard.sh\"",
+                        "timeout": 10
+                    }
+                ]
+            }
+        ]
+    }
+}

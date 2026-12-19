@@ -1,0 +1,27 @@
+name: Task
+description: A task for the board (any agent session can take it)
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What must be true when it's done, as the user sees it. Screenshots or examples help.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: Screen, URL or files, if known.
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      placeholder: |
+        - On the phone it shows …
+        - The total of …
+  - type: textarea
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Other tickets that must be merged first (Depends on #n).

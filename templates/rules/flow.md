@@ -1,0 +1,54 @@
+## Working between agents (agents-flow {{AF_VERSION}})
+
+Several AI agents (Claude Code, Antigravity, one or more sessions of each) work on this repository. Tasks come from a ticket board and each ticket is worked in its own folder. This section is managed by agents-flow: don't edit it by hand, it is rewritten by `update.sh`.
+
+**Language:** this section is in English, but the project's own rules decide the language of commits, PRs, ticket comments, UI text and your answers to the user. Follow them.
+
+**Session name:** every session uses its own name in `.agents-flow/flow`. If the user didn't give you one, use `claude` or `antigravity`; if they did (`claude-2`, `antigravity-1`…), always use it in that session. Two sessions never share a name.
+
+### Branches, PRs and deploys
+
+- `{{INTEGRATION_BRANCH}}` integrates, `{{RELEASE_BRANCH}}` is what's published. Never push straight to `{{RELEASE_BRANCH}}` or `{{INTEGRATION_BRANCH}}`.
+- One ticket = one new branch from `origin/{{INTEGRATION_BRANCH}}` = one PR **against `{{INTEGRATION_BRANCH}}`**. Prefixes: `feat/`, `fix/`, `chore/`. Changes that must ship together go in one PR.
+- Before opening or updating a PR, `.agents-flow/flow check <n>` must pass (the stop hook runs it anyway).
+- **Merge into `{{INTEGRATION_BRANCH}}`:** with green CI, merge the PR yourself (this publishes nothing).
+- **Deploy only on request:** after the merge **don't ask** whether to deploy; mark the ticket with `.agents-flow/flow ticket done <n> <session>`. The user decides when to publish and asks any session. That session checks `.agents-flow/flow ticket pending`, opens **one** PR `{{INTEGRATION_BRANCH}}` → `{{RELEASE_BRANCH}}` with `.agents-flow/flow ticket publish` (it lists the `{{LABEL_READY}}` tickets), waits for CI, merges, checks the deploy finished well and runs `.agents-flow/flow ticket published`.
+- Never commit `.env`, keys or passwords, and never ask for them in the chat.
+
+### Ticket board
+
+- Board: {{BOARD_DESCRIPTION}}.
+- Labels: `{{LABEL_AGENT_PREFIX}}<session>` marks which session took a ticket; `{{LABEL_BLOCKED}}` means it waits for a user decision; `{{LABEL_READY}}` means it is merged into `{{INTEGRATION_BRANCH}}` and not yet published.
+- Use `.agents-flow/flow ticket` instead of editing the board by hand:
+  - `available`: open tickets nobody took. `mine <session>`: yours. `show <n>`: read one.
+  - `take <n> <session> <branch>`: claims the ticket (race-safe), moves it to In Progress, comments the branch and creates the worktree. If another session has it, it fails: pick another one.
+  - `release <n> <session>`: back to Todo (only your own tickets).
+  - `done <n> <session>`: after the merge into `{{INTEGRATION_BRANCH}}`, marks it `{{LABEL_READY}}`.
+  - `block <n> "<question>"`: comments the question and marks it `{{LABEL_BLOCKED}}`; then ask the user.
+  - `board`: one-call summary (available, in progress, blocked, in `{{INTEGRATION_BRANCH}}`, open PRs).
+  - `new "<title>" "<body>"`, `comment <n> "<text>"`, `pending`, `publish`, `published` (the last three only when the user asks to deploy).
+- Work only on tickets you took, or on what the user asks you directly. If the user asks for something without a ticket and it's more than a small tweak, create the ticket and take it, so the other agents see it.
+- Coordination is written in tickets and PRs, not in chats: it's the only thing every agent reads and it survives closing sessions.
+
+### A ticket's flow
+
+All agents open in the main repo folder, which stays on `{{RELEASE_BRANCH}}` and is never edited. Each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored).
+
+1. `.agents-flow/flow ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
+2. `.agents-flow/flow ticket take <n> <session> <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
+3. Go into the folder (`cd .worktrees/t<n>`) and edit, commit and test **only there**: the stop hook recognizes the ticket by that folder. Tests: `.agents-flow/flow wt test <n> [args]`; other commands in the worktree's environment: `.agents-flow/flow wt run <n> <cmd…>`.
+4. If the ticket touches the UI, use the `verify` skill when it is installed. Open the PR **against `{{INTEGRATION_BRANCH}}`** from the worktree's branch (`gh pr create --base {{INTEGRATION_BRANCH}}`), with `Closes #<n>` and what changed, why and how it was verified. That's the handover to the other agents: don't leave context only in your chat.
+5. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agents-flow/flow ticket done <n> <session>`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
+6. After the merge: `.agents-flow/flow ticket finish <n>` deletes the worktree and everything it created. If the ticket is abandoned: `release`, then `finish`.
+
+### Check on stop, blocks and coordination
+
+- **Automatic check:** `.agents-flow/flow check <n>` checks what the ticket changed against `{{INTEGRATION_BRANCH}}` (tests, formatter, build, `bash -n`, depending on the files). The Stop hook runs it every time you're about to finish (Claude Code: `.claude/settings.json`; Antigravity: `.agents/hooks.json`). If it fails, keep working and fix it. After 3 attempts it lets you finish: comment on the ticket what fails and tell the user. Don't edit the hooks, `.agents-flow/` or `.agents-flow.conf` to make it pass; if they're wrong, tell the user.
+- **Blocks:** reading `.env`, `git reset --hard`, `git clean`, `git stash drop/clear`, `push --force` and pushing straight to `{{RELEASE_BRANCH}}` or `{{INTEGRATION_BRANCH}}` are blocked (Claude Code: permissions; Antigravity: a PreToolUse hook). Don't work around them.
+- **Coordinate:** with the `coordinate` skill, on the user's request, one session reviews the board, turns requests into well-defined tickets and publishes when asked. It doesn't code tickets.
+- **One session per ticket:** when the ticket is finished, close the session. Long conversations cost more tokens on every message.
+
+### Rules to not step on each other
+
+- Don't switch branches or run `git stash`, `reset` or `checkout` in the main folder or in a worktree that isn't yours (`.agents-flow/flow wt list` shows them).
+- A branch can be checked out in only one worktree at a time.
