@@ -57,7 +57,7 @@ From the article "Rethinking Claude Code best practices": what is mandatory goes
 **`hooks/on-stop.sh <claude|antigravity>`**: one script, one output mode per agent.
 - Claude Code: in `.claude/settings.json` → `hooks.Stop`; on failure exits 2 with the message on stderr.
 - Antigravity: in `.agents/hooks.json` (object keyed by hook name → `{enabled, Stop:[{type,command,timeout}]}`); always exits 0 and prints `{"decision":"continue","reason":…}` or `{"decision":"stop"}`. A hook error equals no hook (fails open).
-- **Antigravity runs hook commands with cwd = `.agents/`**, not the repo root. Use `bash "$(git rev-parse --show-toplevel)/<path>"` so it works from any cwd.
+- **Antigravity runs hook commands with cwd = `.agents/`**, not the repo root. Use `bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/<path>"` so it works from any cwd and always runs the main folder's copy (v1.3.0; before, `--show-toplevel` resolved to the worktree when the agent was started inside one).
 - Finds the ticket from `cwd` (`/.worktrees/t<n>`). Otherwise, the last mention of `.worktrees/t<n>` in the last 2 MB of the transcript (`transcript_path` in Claude, `transcriptPath` in Antigravity). So it works even if the agent was opened in the main folder.
 - Cap of 3 attempts: the 4th tells the agent to stop fixing, comment on the ticket and tell the user; the 5th lets it stop. Antigravity documents no cap, and a Google forum reports an agent stuck 6 hours on a Stop hook.
 - Antigravity's default hook timeout is 30 s; raise it (900 used).

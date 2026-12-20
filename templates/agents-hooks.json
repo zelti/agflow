@@ -4,7 +4,7 @@
         "Stop": [
             {
                 "type": "command",
-                "command": "bash \"$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh\" antigravity",
+                "command": "bash \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.agents-flow/hooks/on-stop.sh\" antigravity",
                 "timeout": 900
             }
         ]
@@ -17,7 +17,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "bash \"$(git rev-parse --show-toplevel)/.agents-flow/hooks/command-guard.sh\"",
+                        "command": "bash \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.agents-flow/hooks/command-guard.sh\"",
                         "timeout": 10
                     }
                 ]

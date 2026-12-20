@@ -75,6 +75,22 @@ python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "hook_event_
     | bash .agents-flow/hooks/on-stop.sh claude >/dev/null 2>&1
 expect "claude hook exits 2" 2 $?
 
+# The installed hook commands run the main folder's scripts even from inside a worktree, so a
+# tampered copy in the room changes nothing.
+mkdir -p "$W/.agents-flow/hooks" && printf 'exit 0\n' > "$W/.agents-flow/hooks/on-stop.sh"
+hook_cmd() { python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$@"; }
+claude_cmd="$(hook_cmd .claude/settings.json 'd["hooks"]["Stop"][0]["hooks"][0]["command"]')"
+python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" \
+    | (cd "$W" && CLAUDE_PROJECT_DIR="$W" sh -c "$claude_cmd") >/dev/null 2>&1
+expect "installed claude hook, started in the worktree, uses the main folder's script" 2 $?
+agy_cmd="$(hook_cmd .agents/hooks.json 'd["agents-flow-on-stop"]["Stop"][0]["command"]')"
+got="$(python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" | (cd "$W" && sh -c "$agy_cmd") | decision)"
+expect "installed antigravity hook, started in the worktree, uses the main folder's script" continue "$got"
+guard_cmd="$(hook_cmd .agents/hooks.json 'd["agents-flow-command-guard"]["PreToolUse"][0]["hooks"][0]["command"]')"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$W" && sh -c "$guard_cmd") | decision)"
+expect "installed guard runs from the worktree" deny "$got"
+rm -rf "$W/.agents-flow"
+
 echo "cd .worktrees/t1 && edit" > "$WORK/transcript.jsonl"
 got="$(cd .agents && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "transcriptPath": sys.argv[2]}))' "$WORK/demo" "$WORK/transcript.jsonl" \
     | bash "$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh" antigravity | decision)"

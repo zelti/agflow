@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for core/hooks/command-guard.sh: 23 commands that must be denied and 9 that must pass,
-# the 32 cases the original implementation was validated with. Run from any folder, also from .agents/:
+# Tests for core/hooks/command-guard.sh: 23 commands that must be denied and 9 that must pass
+# (the 32 cases the original implementation was validated with), plus 7 cases of unreadable input,
+# where the guard must fail closed. Run from any folder, also from .agents/:
 #
 #   bash tests/command-guard.sh
 set -uo pipefail
@@ -67,8 +68,25 @@ check() { # expected command
 for c in "${deny_cases[@]}"; do check deny "$c"; done
 for c in "${allow_cases[@]}"; do check allow "$c"; done
 
-# Bad input fails open.
-if [[ "$(echo 'not json' | bash "$guard")" == '{"decision": "allow"}' ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: bad input must fail open"; fi
+# The guard fails closed: input it can't read is denied, an empty command is allowed.
+raw() { # expected description json
+    local got
+    got="$(printf '%s' "$3" | bash "$guard" | python3 -c 'import json, sys; print(json.load(sys.stdin)["decision"])' 2>/dev/null)"
+    if [[ "$got" == "$1" ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'FAIL: expected %-5s got %-5s  %s\n' "$1" "${got:-?}" "$2"; fi
+}
+raw deny  'not JSON'                'not json'
+raw deny  'no toolCall'             '{}'
+raw deny  'no CommandLine'          '{"toolCall":{"args":{}}}'
+raw deny  'CommandLine not a string' '{"toolCall":{"args":{"CommandLine":["git","status"]}}}'
+raw allow 'empty command'           '{"toolCall":{"args":{"CommandLine":"  "}}}'
+raw allow 'commandLine (lowercase)' '{"toolCall":{"args":{"commandLine":"git status"}}}'
 
-echo "command-guard: $pass passed, $fail failed ($(( ${#deny_cases[@]} )) deny + $(( ${#allow_cases[@]} )) allow + 1 bad input)"
+# Without python3 every command is denied.
+nopy="$(mktemp -d)"
+for tool in bash cat dirname sed tail; do ln -s "$(command -v "$tool")" "$nopy/$tool"; done
+got="$(printf '%s' '{"toolCall":{"args":{"CommandLine":"git status"}}}' | PATH="$nopy" "$nopy/bash" "$guard")"
+rm -rf "$nopy"
+if [[ "$got" == '{"decision": "deny"'* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: without python3 the guard must deny (got: $got)"; fi
+
+echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 7 bad input)"
 (( fail == 0 ))

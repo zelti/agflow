@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Stop hook for Claude Code and Antigravity.
 #
-#   bash "$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh" claude                   → .claude/settings.json
-#   bash "$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh" antigravity → .agents/hooks.json
+#   bash "$(dirname "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" claude
+#                                                                         → .claude/settings.json
+#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" antigravity
+#                                                                         → .agents/hooks.json
 #
-# Antigravity runs hook commands with cwd = .agents/, so the path must be absolute (a relative
-# path fails with exit 127 and the hook silently fails open).
+# Both paths point at the main folder's copy, also when the agent was started inside a worktree
+# (where the agent loads the worktree's own settings and hooks): an agent can't switch off its
+# inspector by editing the copy in its room. Antigravity runs hook commands with cwd = .agents/,
+# so the path must be absolute (a relative path fails with exit 127 and the hook fails open).
 #
 # Reads the event JSON on stdin. Works out which ticket the conversation is on (from the cwd or,
 # failing that, from the last mention of .worktrees/t<n> in the transcript) and runs

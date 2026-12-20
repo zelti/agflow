@@ -59,9 +59,11 @@ El contador se guarda por cuarto, en la carpeta privada de git (`git rev-parse -
 | Dónde se configura | `.claude/settings.json` → `hooks.Stop` | `.agents/hooks.json` → `agents-flow-on-stop` |
 | Cómo dice "sigue trabajando" | código de salida 2, mensaje por stderr | siempre sale con 0, JSON `{"decision":"continue","reason":"…"}` |
 | Cómo dice "puedes terminar" | código de salida 0 | JSON `{"decision":"stop"}` |
-| Ruta del script | `$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh` | `$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh` |
+| Ruta del script | `.agents-flow/hooks/on-stop.sh` de la carpeta principal, encontrada a partir de `$CLAUDE_PROJECT_DIR` | `.agents-flow/hooks/on-stop.sh` de la carpeta principal, encontrada con `git rev-parse --git-common-dir` |
 
 Antigravity ejecuta los hooks desde dentro de la carpeta `.agents/`. Con una ruta relativa el script "no existe" y el hook se salta sin avisar; por eso la ruta siempre es absoluta.
+
+La ruta siempre lleva a la **carpeta principal**, aunque el agente se haya abierto dentro de un cuarto. Eso importa: un agente abierto en `.worktrees/t12` carga la configuración y los hooks de ese cuarto, que son una copia que vino con la rama. Si el hook ejecutara el script del cuarto, el agente podría apagarse su propio inspector editando esa copia.
 
 El tiempo máximo es de 15 minutos, porque una suite de tests puede ser lenta.
 
@@ -94,6 +96,10 @@ Separa la línea como lo haría la terminal. Así detecta casos escondidos:
 
 Claude Code ya trae esto de fábrica: la lista `permissions.deny` de `.claude/settings.json`. Antigravity no tiene una lista así por repositorio, y el hook llena ese hueco. Las dos listas bloquean lo mismo, y `tests/command-guard.sh` lo comprueba con 32 comandos.
 
+### Si el propio guardia falla, bloquea
+
+Antigravity deja pasar el comando cuando un hook se cae, se demora más que su tiempo límite, termina con error o responde algo que no es JSON, y no hay ninguna opción para cambiarlo. Por eso el guardia lo resuelve él mismo: si no puede leer el comando, tiene un error interno o falta python3, responde **deny**, con un mensaje que le pide al agente que te avise. Un guardia roto frena los comandos del agente hasta que lo arregles, en vez de dejar pasar todo sin avisar. (Un comando vacío se permite: no hay nada que ejecutar.)
+
 ## 3. Los permisos de Claude Code
 
 No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos listas:
@@ -105,9 +111,9 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 
 ## Conviene saber
 
-- **Si un hook se rompe, deja pasar.** Si falta python o la entrada viene mal, el guardia permite el comando en vez de bloquear todo tu trabajo. Es una red de seguridad contra errores del agente, no una barrera contra alguien malicioso: un agente decidido podría escribir un script que haga el `reset --hard` por dentro.
+- **Es una red de seguridad, no un muro.** El guardia protege contra errores del agente, no contra alguien malicioso: un agente decidido podría escribir un script que haga el `reset --hard` por dentro. Y si el guardia se demora más de sus 10 segundos, Antigravity deja pasar el comando; eso no se puede evitar desde el script.
 - **El inspector solo conoce los tests que conoce el adaptador.** Si un ticket no tiene tests, el check pasa igual. Comprobar que la funcionalidad realmente funcione es trabajo de la skill `verify`.
-- **Los hooks se leen desde la carpeta principal**, que se queda en `main`. Un agente no puede cambiar su inspector editando archivos dentro de su cuarto.
+- **Los scripts siempre se ejecutan desde la carpeta principal**, que se queda en `main`. Editar la copia dentro de un cuarto no cambia nada. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. En Claude Code esa edición te pide confirmación; en Antigravity todavía no se bloquea.
 - **Tus propios hooks y permisos se conservan.** Ponlos en `.agents-flow/extra-claude-settings.json` y `.agents-flow/extra-agents-hooks.json`. `update.sh` los combina con los de agents-flow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
 
 ## Probarlos a mano

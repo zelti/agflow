@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: run_command) for Antigravity.
 #
-#   bash "$(git rev-parse --show-toplevel)/.agents-flow/hooks/command-guard.sh"   → .agents/hooks.json
+#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/command-guard.sh"
+#                                                                                → .agents/hooks.json
+# The path points at the main folder's copy, also when the agent works inside a worktree.
 #
 # Denies the same destructive or forbidden commands that .claude/settings.json blocks for Claude:
 #   - reading .env with cat (except .env.example)
@@ -12,8 +14,11 @@
 #   - git push straight to the release or integration branch (main / develop by default)
 #
 # Reads the PreToolUse event JSON on stdin (toolCall.args.CommandLine) and answers on stdout with
-# {"decision": "allow"} or {"decision": "deny", "reason": "..."}, always with exit 0. Any error
-# fails open, as Antigravity does with a broken hook.
+# {"decision": "allow"} or {"decision": "deny", "reason": "..."}, always with exit 0.
+#
+# Fails closed: Antigravity lets a command through when a hook crashes, times out, exits non-zero
+# or prints something that isn't JSON, so this script answers "deny" itself on any internal error,
+# on input it can't read, or when python3 is missing. An empty command is allowed.
 set -uo pipefail
 
 conf="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/.agents-flow.conf"
@@ -23,7 +28,15 @@ conf_value() { # key default
     echo "${value:-$2}"
 }
 
-exec python3 -c '
+deny_json() { # reason
+    printf '{"decision": "deny", "reason": "%s"}\n' "$1"
+    exit 0
+}
+
+command -v python3 >/dev/null 2>&1 || deny_json "Blocked: the agents-flow command guard needs python3, which is not installed. Tell the user."
+
+input="$(cat)"
+output="$(printf '%s' "$input" | python3 -c '
 import json
 import re
 import shlex
@@ -42,15 +55,20 @@ def deny(reason: str) -> None:
     sys.exit(0)
 
 
+UNREADABLE = "Blocked: the agents-flow command guard could not read this command, so it denies it to be safe. Tell the user (the hook input format may have changed)."
+
 try:
     payload = json.load(sys.stdin)
+    args = payload["toolCall"]["args"]
+    if "CommandLine" in args:
+        command = args["CommandLine"]
+    else:
+        command = args["commandLine"]
 except Exception:
-    allow()
-
-tool_call = payload.get("toolCall") or {}
-args = tool_call.get("args") or {}
-command = args.get("CommandLine") or args.get("commandLine") or ""
-if not isinstance(command, str) or not command.strip():
+    deny(UNREADABLE)
+if not isinstance(command, str):
+    deny(UNREADABLE)
+if not command.strip():
     allow()
 
 
@@ -149,10 +167,21 @@ def inspect_segment(tokens: list[str]) -> str | None:
     return None
 
 
-for segment in split_segments(command):
-    reason = inspect_segment(segment)
-    if reason:
-        deny(reason)
+try:
+    for segment in split_segments(command):
+        reason = inspect_segment(segment)
+        if reason:
+            deny(reason)
+except SystemExit:
+    raise
+except Exception as error:
+    deny(f"Blocked: the agents-flow command guard failed ({type(error).__name__}), so it denies the command to be safe. Tell the user.")
 
 allow()
-' "$(conf_value RELEASE_BRANCH main)" "$(conf_value INTEGRATION_BRANCH develop)"
+' "$(conf_value RELEASE_BRANCH main)" "$(conf_value INTEGRATION_BRANCH develop)" 2>/dev/null)"
+status=$?
+
+if (( status != 0 )) || [[ "$output" != \{* ]]; then
+    deny_json "Blocked: the agents-flow command guard failed, so it denies the command to be safe. Tell the user."
+fi
+printf '%s\n' "$output"

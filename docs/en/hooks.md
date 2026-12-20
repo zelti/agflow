@@ -59,9 +59,11 @@ The counter is kept per room, in git's private folder (`git rev-parse --git-path
 | Configured in | `.claude/settings.json` → `hooks.Stop` | `.agents/hooks.json` → `agents-flow-on-stop` |
 | How it says "keep working" | exit code 2, message on stderr | always exit 0, JSON `{"decision":"continue","reason":"…"}` |
 | How it says "you may finish" | exit code 0 | JSON `{"decision":"stop"}` |
-| Script path | `$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh` | `$(git rev-parse --show-toplevel)/.agents-flow/hooks/on-stop.sh` |
+| Script path | the main folder's `.agents-flow/hooks/on-stop.sh`, found from `$CLAUDE_PROJECT_DIR` | the main folder's `.agents-flow/hooks/on-stop.sh`, found with `git rev-parse --git-common-dir` |
 
 Antigravity runs hooks from inside the `.agents/` folder, so a relative path would fail with "not found" and the hook would be skipped silently. That's why the path is always absolute.
+
+The path always leads to the **main folder**, even when the agent was started inside a room. That matters: an agent started in `.worktrees/t12` loads the settings and hooks of that room, which are a copy that came with the branch. If the hook ran the room's script, the agent could switch off its own inspector by editing that copy.
 
 The timeout is 15 minutes, because a test suite can be slow.
 
@@ -94,6 +96,10 @@ It splits the line the way the shell would. That catches hidden cases:
 
 Claude Code already has this built in: the `permissions.deny` list in `.claude/settings.json`. Antigravity has no per-repository list like that, so the hook fills the gap. Both lists block the same things, and `tests/command-guard.sh` checks it with 32 commands.
 
+### If the guard itself fails, it blocks
+
+Antigravity lets a command through when a hook crashes, takes longer than its time limit, exits with an error or answers something that isn't JSON. There's no setting to change that. So the guard handles it itself: if it can't read the command, hits an internal error or python3 is missing, it answers **deny**, with a message telling the agent to warn you. A broken guard stops the agent's commands until you fix it, instead of silently letting everything through. (An empty command is allowed: there's nothing to run.)
+
 ## 3. Claude Code's permissions
 
 They aren't a hook, but they do the same job. `.claude/settings.json` has two lists:
@@ -105,9 +111,9 @@ They aren't a hook, but they do the same job. `.claude/settings.json` has two li
 
 ## Good to know
 
-- **A broken hook lets things through.** If python is missing or the input is malformed, the guard allows the command rather than blocking all your work. It's a safety net against an agent's mistakes, not a wall against someone malicious: a determined agent could write a script that does the `reset --hard` inside it.
+- **It's a safety net, not a wall.** The guard protects against an agent's mistakes, not against someone malicious: a determined agent could write a script that does the `reset --hard` inside it. And if the guard takes longer than its 10-second limit, Antigravity lets the command through; nothing can be done about that from inside the script.
 - **The inspector only knows the tests the adapter knows.** If a ticket has no tests, the check passes anyway. Checking that the feature really works is the job of the `verify` skill.
-- **Hooks are read from the main folder**, which stays on `main`. An agent can't change its own inspector by editing files inside its room.
+- **The scripts always run from the main folder**, which stays on `main`. Editing the copy inside a room changes nothing. What an agent in a room *could* still do is edit the room's `.agents/hooks.json` or `.claude/settings.json` to remove the hook entry. In Claude Code that edit asks for your confirmation; in Antigravity it isn't blocked yet.
 - **Your own hooks and permissions are kept.** Put them in `.agents-flow/extra-claude-settings.json` and `.agents-flow/extra-agents-hooks.json`. `update.sh` merges them with agents-flow's instead of overwriting them. If the project already had a `.claude/settings.json` or `.agents/hooks.json` before the install, it's moved into those files automatically.
 
 ## Trying them by hand

@@ -38,7 +38,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "bash \"$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh\" claude",
+                        "command": "bash \"$(dirname \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)\")/.agents-flow/hooks/on-stop.sh\" claude",
                         "timeout": 900
                     }
                 ]
