@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse hook (matcher: run_command) for Antigravity.
+# PreToolUse hook for Antigravity: matcher run_command, plus a second entry for the file-writing
+# tools (write_file|edit_file and the older IDE names).
 #
 #   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/command-guard.sh"
 #                                                                                → .agents/hooks.json
@@ -13,8 +14,14 @@
 #   - git push --force / -f
 #   - git push straight to the release or integration branch (main / develop by default)
 #
-# Reads the PreToolUse event JSON on stdin (toolCall.args.CommandLine) and answers on stdout with
-# {"decision": "allow"} or {"decision": "deny", "reason": "..."}, always with exit 0.
+# For the file-writing tools it answers "force_ask" when the target is one of agents-flow's own
+# files (.agents-flow/**, .agents-flow.conf, .agents/hooks.json, .claude/settings.json), the same
+# files Claude Code's settings put under "ask": an agent can't quietly remove its hooks, also not
+# the copy inside its worktree.
+#
+# Reads the PreToolUse event JSON on stdin (toolCall.name, toolCall.args.CommandLine or .Path) and
+# answers on stdout with {"decision": "allow"}, {"decision": "deny", "reason": "..."} or
+# {"decision": "force_ask", "reason": "..."}, always with exit 0.
 #
 # Fails closed: Antigravity lets a command through when a hook crashes, times out, exits non-zero
 # or prints something that isn't JSON, so this script answers "deny" itself on any internal error,
@@ -57,9 +64,37 @@ def deny(reason: str) -> None:
 
 UNREADABLE = "Blocked: the agents-flow command guard could not read this command, so it denies it to be safe. Tell the user (the hook input format may have changed)."
 
+WRITE_TOOLS = {"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}
+FLOW_FILES = (".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json")
+
+
+def ask(reason: str) -> None:
+    print(json.dumps({"decision": "force_ask", "reason": reason}, ensure_ascii=False))
+    sys.exit(0)
+
+
+def is_flow_file(path: str) -> bool:
+    norm = "/" + path.replace("\\", "/").lstrip("/")
+    return "/.agents-flow/" in norm or any(norm.endswith("/" + name) for name in FLOW_FILES)
+
+
 try:
     payload = json.load(sys.stdin)
-    args = payload["toolCall"]["args"]
+    tool_call = payload["toolCall"]
+    name = tool_call.get("name") or "run_command"
+    args = tool_call["args"]
+except Exception:
+    deny(UNREADABLE)
+
+if name in WRITE_TOOLS:
+    path = args.get("Path") or args.get("TargetFile") if isinstance(args, dict) else None
+    if not isinstance(path, str) or not path.strip():
+        deny("Blocked: the agents-flow guard could not read which file this edit targets, so it denies it to be safe. Tell the user.")
+    if is_flow_file(path):
+        ask(f"`{path}` belongs to agents-flow (its scripts, settings or hooks). Editing it needs approval from the user.")
+    allow()
+
+try:
     if "CommandLine" in args:
         command = args["CommandLine"]
     else:

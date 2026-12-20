@@ -96,6 +96,10 @@ It splits the line the way the shell would. That catches hidden cases:
 
 Claude Code already has this built in: the `permissions.deny` list in `.claude/settings.json`. Antigravity has no per-repository list like that, so the hook fills the gap. Both lists block the same things, and `tests/command-guard.sh` checks it with 32 commands.
 
+### It also watches edits to the flow's own files
+
+The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writing tools (`write_file`, `edit_file` and the older IDE names). If the file is one of agents-flow's own (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, also the copies inside a room), it answers `force_ask`: Antigravity asks you before the edit. It's the same list that Claude Code puts under `ask`. Any other file passes.
+
 ### If the guard itself fails, it blocks
 
 Antigravity lets a command through when a hook crashes, takes longer than its time limit, exits with an error or answers something that isn't JSON. There's no setting to change that. So the guard handles it itself: if it can't read the command, hits an internal error or python3 is missing, it answers **deny**, with a message telling the agent to warn you. A broken guard stops the agent's commands until you fix it, instead of silently letting everything through. (An empty command is allowed: there's nothing to run.)
@@ -113,7 +117,7 @@ They aren't a hook, but they do the same job. `.claude/settings.json` has two li
 
 - **It's a safety net, not a wall.** The guard protects against an agent's mistakes, not against someone malicious: a determined agent could write a script that does the `reset --hard` inside it. And if the guard takes longer than its 10-second limit, Antigravity lets the command through; nothing can be done about that from inside the script.
 - **The inspector only knows the tests the adapter knows.** If a ticket has no tests, the check passes anyway. Checking that the feature really works is the job of the `verify` skill.
-- **The scripts always run from the main folder**, which stays on `main`. Editing the copy inside a room changes nothing. What an agent in a room *could* still do is edit the room's `.agents/hooks.json` or `.claude/settings.json` to remove the hook entry. In Claude Code that edit asks for your confirmation; in Antigravity it isn't blocked yet.
+- **The scripts always run from the main folder**, which stays on `main`. Editing the copy inside a room changes nothing. What an agent in a room *could* still do is edit the room's `.agents/hooks.json` or `.claude/settings.json` to remove the hook entry. Both agents ask for your confirmation first: Claude Code through its `ask` permissions, Antigravity through the guard (below). A shell command like `sed -i` on those files isn't caught; the guard is a safety net, not a wall.
 - **Your own hooks and permissions are kept.** Put them in `.agents-flow/extra-claude-settings.json` and `.agents-flow/extra-agents-hooks.json`. `update.sh` merges them with agents-flow's instead of overwriting them. If the project already had a `.claude/settings.json` or `.agents/hooks.json` before the install, it's moved into those files automatically.
 
 ## Trying them by hand

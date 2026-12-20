@@ -21,6 +21,16 @@
                         "timeout": 10
                     }
                 ]
+            },
+            {
+                "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "bash \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.agents-flow/hooks/command-guard.sh\"",
+                        "timeout": 10
+                    }
+                ]
             }
         ]
     }

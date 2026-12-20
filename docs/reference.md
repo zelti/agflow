@@ -74,6 +74,7 @@ A plain-language guide: [hooks](en/hooks.md) ([español](es/hooks.md)).
 |---|---|---|
 | Claude Code | `.claude/settings.json` | `Stop`: `bash "$(dirname "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" claude` (timeout 900); exit 2 + stderr to keep working |
 | Antigravity | `.agents/hooks.json` | `Stop`: `bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" antigravity` (timeout 900); `{"decision":"continue"\|"stop"}` |
+| Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `write_file\|edit_file\|write_to_file\|replace_file_content\|multi_replace_file_content`: the same `command-guard.sh` answers `force_ask` for agents-flow's own files (`toolCall.args.Path`, or `TargetFile` in the older IDE tools), `allow` otherwise |
 | Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `run_command`: `command-guard.sh` (same path scheme) answers `{"decision":"deny"\|"allow"}`; fails closed |
 
 Antigravity runs hooks with cwd = `.agents/`, hence the absolute paths: a relative path fails with exit 127 and the hook silently fails open. The paths resolve to the **main folder** through `--git-common-dir`: an agent started inside a worktree loads that worktree's settings and hooks (Antigravity checked with agy 1.6.1), and with `--show-toplevel` it would run the worktree's copy of the scripts, which it can edit. The guard fails closed (deny on unreadable input, internal errors or missing python3) because Antigravity lets a command through on any hook failure. The stop hook finds the ticket from the cwd (`/.worktrees/t<n>`) or, failing that, the last `.worktrees/t<n>` in the last 2 MB of the transcript.
@@ -81,6 +82,6 @@ Antigravity runs hooks with cwd = `.agents/`, hence the absolute paths: a relati
 ## Tests
 
 ```bash
-bash tests/command-guard.sh   # 23 commands denied, 9 allowed, 7 unreadable inputs (fails closed)
+bash tests/command-guard.sh   # 23 commands denied, 9 allowed, 7 unreadable inputs (fails closed), 7 file edits
 bash tests/e2e-local.sh       # node + local board in a throwaway repo: take, failing check, hooks, fix, finish
 ```

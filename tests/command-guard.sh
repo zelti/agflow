@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for core/hooks/command-guard.sh: 23 commands that must be denied and 9 that must pass
 # (the 32 cases the original implementation was validated with), plus 7 cases of unreadable input,
-# where the guard must fail closed. Run from any folder, also from .agents/:
+# where the guard must fail closed, and 7 file-edit cases. Run from any folder, also from .agents/:
 #
 #   bash tests/command-guard.sh
 set -uo pipefail
@@ -81,6 +81,15 @@ raw deny  'CommandLine not a string' '{"toolCall":{"args":{"CommandLine":["git",
 raw allow 'empty command'           '{"toolCall":{"args":{"CommandLine":"  "}}}'
 raw allow 'commandLine (lowercase)' '{"toolCall":{"args":{"commandLine":"git status"}}}'
 
+# File-writing tools: agents-flow's own files need the user's approval, other files pass.
+raw force_ask 'edit_file on the worktree hooks'  '{"toolCall":{"name":"edit_file","args":{"Path":"/p/.worktrees/t1/.agents/hooks.json","Target":"a","Replacement":"b"}}}'
+raw force_ask 'write_file on a flow script'      '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow/hooks/on-stop.sh","Content":"exit 0"}}}'
+raw force_ask 'write_file on the conf'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow.conf","Content":""}}}'
+raw force_ask 'old IDE tool on claude settings'  '{"toolCall":{"name":"replace_file_content","args":{"TargetFile":"/p/.claude/settings.json"}}}'
+raw allow     'write_file on app code'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.worktrees/t1/src/app.js","Content":"x"}}}'
+raw allow     'edit_file on a look-alike name'   '{"toolCall":{"name":"edit_file","args":{"Path":"/p/docs/agents-flow.md"}}}'
+raw deny      'write_file without a path'        '{"toolCall":{"name":"write_file","args":{"Content":"x"}}}'
+
 # Without python3 every command is denied.
 nopy="$(mktemp -d)"
 for tool in bash cat dirname sed tail; do ln -s "$(command -v "$tool")" "$nopy/$tool"; done
@@ -88,5 +97,5 @@ got="$(printf '%s' '{"toolCall":{"args":{"CommandLine":"git status"}}}' | PATH="
 rm -rf "$nopy"
 if [[ "$got" == '{"decision": "deny"'* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: without python3 the guard must deny (got: $got)"; fi
 
-echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 7 bad input)"
+echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 7 bad input + 7 file edits)"
 (( fail == 0 ))

@@ -96,6 +96,10 @@ Separa la línea como lo haría la terminal. Así detecta casos escondidos:
 
 Claude Code ya trae esto de fábrica: la lista `permissions.deny` de `.claude/settings.json`. Antigravity no tiene una lista así por repositorio, y el hook llena ese hueco. Las dos listas bloquean lo mismo, y `tests/command-guard.sh` lo comprueba con 32 comandos.
 
+### También vigila las ediciones a los archivos del flujo
+
+El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agents-flow (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
+
 ### Si el propio guardia falla, bloquea
 
 Antigravity deja pasar el comando cuando un hook se cae, se demora más que su tiempo límite, termina con error o responde algo que no es JSON, y no hay ninguna opción para cambiarlo. Por eso el guardia lo resuelve él mismo: si no puede leer el comando, tiene un error interno o falta python3, responde **deny**, con un mensaje que le pide al agente que te avise. Un guardia roto frena los comandos del agente hasta que lo arregles, en vez de dejar pasar todo sin avisar. (Un comando vacío se permite: no hay nada que ejecutar.)
@@ -113,7 +117,7 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 
 - **Es una red de seguridad, no un muro.** El guardia protege contra errores del agente, no contra alguien malicioso: un agente decidido podría escribir un script que haga el `reset --hard` por dentro. Y si el guardia se demora más de sus 10 segundos, Antigravity deja pasar el comando; eso no se puede evitar desde el script.
 - **El inspector solo conoce los tests que conoce el adaptador.** Si un ticket no tiene tests, el check pasa igual. Comprobar que la funcionalidad realmente funcione es trabajo de la skill `verify`.
-- **Los scripts siempre se ejecutan desde la carpeta principal**, que se queda en `main`. Editar la copia dentro de un cuarto no cambia nada. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. En Claude Code esa edición te pide confirmación; en Antigravity todavía no se bloquea.
+- **Los scripts siempre se ejecutan desde la carpeta principal**, que se queda en `main`. Editar la copia dentro de un cuarto no cambia nada. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. Los dos agentes te piden confirmación antes: Claude Code con sus permisos `ask` y Antigravity con el guardia (más abajo). Un comando de terminal como `sed -i` sobre esos archivos no se detecta; el guardia es una red de seguridad, no un muro.
 - **Tus propios hooks y permisos se conservan.** Ponlos en `.agents-flow/extra-claude-settings.json` y `.agents-flow/extra-agents-hooks.json`. `update.sh` los combina con los de agents-flow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
 
 ## Probarlos a mano
