@@ -78,7 +78,7 @@ session_kind() {
 }
 
 session_id() {
-    local id="${AF_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-${ANTIGRAVITY_SESSION_ID:-}}}"
+    local id="${AF_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-${ANTIGRAVITY_ROOT_CONVERSATION_ID:-${ANTIGRAVITY_CONVERSATION_ID:-}}}}"
     id="$(tr -cd 'a-z0-9' <<< "${id,,}")"
     echo "${id:0:4}"
 }

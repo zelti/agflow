@@ -22,7 +22,7 @@ A session name marks the tickets of one agent conversation. It is the name the u
 | Part | Source |
 |---|---|
 | agent | `AF_AGENT`, else `claude` if `CLAUDECODE=1` or `AI_AGENT=claude*`, else `antigravity` if `AI_AGENT` mentions it or an `ANTIGRAVITY*` variable exists, else the first word of `AI_AGENT` |
-| session id | `AF_SESSION_ID`, else `CLAUDE_CODE_SESSION_ID`, else `ANTIGRAVITY_SESSION_ID` |
+| session id | `AF_SESSION_ID`, else `CLAUDE_CODE_SESSION_ID`, else `ANTIGRAVITY_ROOT_CONVERSATION_ID`, else `ANTIGRAVITY_CONVERSATION_ID` (Antigravity sets these, with `ANTIGRAVITY_AGENT=1`, for every command it runs; the root id keeps subagents under the same name) |
 
 If neither is known, commands that need a session ask for it explicitly.
 

@@ -16,7 +16,7 @@
 
 **¿Por qué incluye el ticket?** Hay una sesión por ticket, así que `claude-fd71-t12` te dice de un vistazo qué pestaña trabaja en qué.
 
-**¿Y Antigravity?** Se detecta si se identifica en el entorno (`AI_AGENT` o alguna variable `ANTIGRAVITY*`). Eso todavía no está verificado. Si no se detecta, el agente tiene que pasar un nombre explícito, o puedes definir `AF_AGENT` y `AF_SESSION_ID`.
+**¿Y Antigravity?** Funciona igual: Antigravity define `ANTIGRAVITY_AGENT=1` y `ANTIGRAVITY_CONVERSATION_ID` en cada comando que ejecuta (comprobado con `agy` 1.6.1), así que sus nombres son como `antigravity-8d12-t12`. Igual puedes cambiarlos con `AF_AGENT` y `AF_SESSION_ID`.
 
 ## Sistemas: Linux, macOS, Windows
 

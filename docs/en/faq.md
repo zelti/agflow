@@ -16,7 +16,7 @@
 
 **Why include the ticket?** There's one session per ticket, so `claude-fd71-t12` tells you at a glance which tab is working on what.
 
-**And Antigravity?** It's detected if it identifies itself in the environment (`AI_AGENT` or an `ANTIGRAVITY*` variable). That hasn't been verified yet. If it isn't detected, the agent must pass a name explicitly, or you can set `AF_AGENT` and `AF_SESSION_ID`.
+**And Antigravity?** It works the same way: Antigravity sets `ANTIGRAVITY_AGENT=1` and `ANTIGRAVITY_CONVERSATION_ID` for every command it runs (checked with `agy` 1.6.1), so its names look like `antigravity-8d12-t12`. You can still override them with `AF_AGENT` and `AF_SESSION_ID`.
 
 ## Platforms: Linux, macOS, Windows
 
