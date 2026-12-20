@@ -97,6 +97,8 @@ Dangerous commands are **forbidden**: reading passwords (`.env`), throwing work 
 - In Claude Code they're blocked with the permissions in `.claude/settings.json`.
 - In Antigravity, which has no repo-level permissions, a hook inspects every command before it runs.
 
+Both hooks, step by step: [hooks](hooks.md).
+
 ### 6. Nothing ships without your yes
 
 - Each finished task is merged into the integration branch (`develop`). That **publishes nothing**.

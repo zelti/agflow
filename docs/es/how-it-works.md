@@ -97,6 +97,8 @@ Los comandos peligrosos están **prohibidos**: leer contraseñas (`.env`), tirar
 - En Claude Code se bloquean con los permisos de `.claude/settings.json`.
 - En Antigravity, que no admite permisos dentro del repo, un hook revisa cada comando antes de que corra.
 
+Los dos hooks, paso a paso: [hooks](hooks.md).
+
 ### 6. Nada sale sin tu sí
 
 - Cada tarea terminada se junta en la rama de integración (`develop`). Eso **no publica nada**.

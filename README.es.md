@@ -106,6 +106,7 @@ Haz commit de los archivos nuevos en `main` y en `develop`, abre una sesión de 
 | Instalación y requisitos | [instalación](docs/es/installation.md) | [installation](docs/en/installation.md) |
 | Cada comando, con ejemplos | [comandos](docs/es/commands.md) | [commands](docs/en/commands.md) |
 | Roles: coordinador, planificación, skills | [roles](docs/es/roles.md) | [roles](docs/en/roles.md) |
+| Hooks: el inspector y el guardia | [hooks](docs/es/hooks.md) | [hooks](docs/en/hooks.md) |
 | Preguntas: nombres de sesión, sistemas, por qué bash | [preguntas](docs/es/faq.md) | [faq](docs/en/faq.md) |
 
 Para quien mantiene o extiende el proyecto (en inglés): [referencia](docs/reference.md) (claves de configuración, dueño de cada archivo, hooks), [escribir un adaptador de stack](docs/adapters.md), [escribir un tablero](docs/boards.md), [notas de diseño](docs/design.md).

@@ -106,6 +106,7 @@ Commit the new files to both `main` and `develop`, open an agent session in the 
 | Installation and requirements | [installation](docs/en/installation.md) | [instalación](docs/es/installation.md) |
 | Every command, with examples | [commands](docs/en/commands.md) | [comandos](docs/es/commands.md) |
 | Roles: coordinator, planning, skills | [roles](docs/en/roles.md) | [roles](docs/es/roles.md) |
+| Hooks: the inspector and the guard | [hooks](docs/en/hooks.md) | [hooks](docs/es/hooks.md) |
 | FAQ: session names, platforms, why bash | [faq](docs/en/faq.md) | [preguntas](docs/es/faq.md) |
 
 For maintainers: [reference](docs/reference.md) (conf keys, file ownership, hooks), [writing a stack adapter](docs/adapters.md), [writing a board](docs/boards.md), [design notes](docs/design.md).

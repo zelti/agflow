@@ -68,6 +68,8 @@ If neither is known, commands that need a session ask for it explicitly.
 
 ## Hooks
 
+A plain-language guide: [hooks](en/hooks.md) ([español](es/hooks.md)).
+
 | Agent | File | Hook |
 |---|---|---|
 | Claude Code | `.claude/settings.json` | `Stop`: `bash "$CLAUDE_PROJECT_DIR/.agents-flow/hooks/on-stop.sh" claude` (timeout 900); exit 2 + stderr to keep working |
