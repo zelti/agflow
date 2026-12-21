@@ -2,6 +2,10 @@
 // Antigravity's "plan" mode does not stop edits, so these sessions run in "default" mode (the agent asks before
 // edits and commands) and the daemon answers here: edits are refused, reads pass, other commands go to the user.
 
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { kitGuard } from "../shared/kit.ts";
+
 export type GateDecision = "allow" | "reject" | "ask-user";
 
 // switch_mode: leaving plan mode (Claude asks "Approve Plan") would end the read-only session.
@@ -35,4 +39,47 @@ export function gate(kind: string | undefined, command: string | undefined): Gat
   if (kind && READ_KINDS.has(kind)) return "allow";
   if (kind === "execute" && command !== undefined && readOnlyCommand(command)) return "allow";
   return "ask-user";
+}
+
+/**
+ * The gate, plus the project's own command guard for commands: the guard (kit 2.0.3+) knows the
+ * read-only commands in more detail (chained reads, 2>&1, the kit's own read commands). A command
+ * the guard allows in read-only mode passes without asking; anything else keeps the plain gate's
+ * answer, so the guard can only let more read-only commands through, never refuse on its own here.
+ */
+export async function gateWithGuard(
+  kind: string | undefined,
+  command: string | undefined,
+  projectPath: string,
+  askGuard: (guard: string, command: string) => Promise<string | undefined> = runGuard,
+): Promise<GateDecision> {
+  const plain = gate(kind, command);
+  if (plain !== "ask-user" || kind !== "execute" || command === undefined) return plain;
+  const guard = kitGuard(projectPath);
+  if (!existsSync(guard)) return plain;
+  return (await askGuard(guard, command)) === "allow" ? "allow" : plain;
+}
+
+/** Runs the guard in read-only mode on one command and returns its decision (undefined on any failure). */
+function runGuard(guard: string, command: string): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const child = spawn("bash", [guard], {
+      env: { ...process.env, AGFLOW_READ_ONLY: "1" },
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let out = "";
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+    child.on("error", () => resolve(undefined));
+    child.on("close", () => {
+      clearTimeout(timer);
+      try {
+        const decision = (JSON.parse(out) as { decision?: unknown }).decision;
+        resolve(typeof decision === "string" ? decision : undefined);
+      } catch {
+        resolve(undefined);
+      }
+    });
+    child.stdin.end(JSON.stringify({ toolCall: { name: "run_command", args: { CommandLine: command } } }));
+  });
 }

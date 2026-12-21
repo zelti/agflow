@@ -24,3 +24,12 @@ export function kitCrew(projectPath: string): string {
 export function kitVersionFile(projectPath: string): string {
   return first(projectPath, join(".agflow", "VERSION"), join(".agents-flow", "VERSION"));
 }
+
+/** The project's command guard: .agflow/hooks/command-guard.sh (or the 1.x path). */
+export function kitGuard(projectPath: string): string {
+  return first(
+    projectPath,
+    join(".agflow", "hooks", "command-guard.sh"),
+    join(".agents-flow", "hooks", "command-guard.sh"),
+  );
+}

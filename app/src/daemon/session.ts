@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { AgentConnection, isObject, str, type Json, type JsonObject } from "./acp.ts";
 import { agentProfile } from "./agents.ts";
-import { gate } from "./gate.ts";
+import { gateWithGuard } from "./gate.ts";
 import type { Store } from "./store.ts";
 import {
   READ_ONLY_ROLES,
@@ -219,7 +219,7 @@ export class Session {
     const pick = (kinds: PermissionOption["kind"][]) => options.find((o) => kinds.includes(o.kind))?.optionId;
 
     if (this.readOnly) {
-      const decision = gate(kind, command);
+      const decision = await gateWithGuard(kind, command, this.info.cwd);
       if (decision === "reject") {
         this.emit({ type: "error", message: `read-only session: refused "${title}"` });
         const reject = pick(["reject_once", "reject_always"]);
