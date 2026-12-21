@@ -57,7 +57,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 | `ticket comment 12 "text"` | comments on the ticket. The plan is written this way |
 | `ticket block 12 "Prices with or without tax?"` | writes the question on the ticket and labels it `blocked`. Then the agent asks you the same thing. Other sessions see the ticket is waiting for you |
 | `ticket unblock 12` | removes `blocked` once you answered |
-| `ticket new "Title" "Description"` | creates a ticket in **Todo** and prints its number. Mostly used by the coordinator to turn your requests into tasks |
+| `ticket new "Title" "Description"` | creates a ticket in **Todo** and prints its number. Mostly used by the coordinator to turn your requests into tasks. With `--number` (before the title) it prints only the number, for scripts |
 
 ### To publish (only when you ask)
 

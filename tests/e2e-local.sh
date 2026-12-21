@@ -37,6 +37,8 @@ const sum = require('../sum');
 test('sum', () => assert.strictEqual(sum(2, 3), 5));
 EOF
 echo node_modules/ > .gitignore
+echo node_modules > .dockerignore
+echo '* text=auto' > .gitattributes
 git add -A && git commit -qm init
 git remote add origin "$WORK/remote.git"
 git push -q origin main && git push -q origin main:develop
@@ -50,6 +52,11 @@ expect "install twice changes nothing" "agflow $(cat "$AF_SRC/VERSION"): everyth
 expect "git tree clean after reinstall" "" "$(git status --porcelain)"
 
 F=.agents-flow/flow
+expect "dockerignore keeps the project's lines" node_modules "$(head -n 1 .dockerignore)"
+expect "dockerignore leaves out the kit" yes "$(grep -qx '.agents-flow' .dockerignore && grep -qx '.worktrees' .dockerignore && echo yes)"
+expect "gitattributes export-ignore" yes "$(grep -qx '/.agents-flow export-ignore' .gitattributes && echo yes)"
+expect "git archive leaves out the kit" "" "$(git archive HEAD | tar -t | grep -E '^(\.agents-flow|\.claude|AGENTS\.md)' || true)"
+
 expect "new ticket" "Created ticket #1: Sum strings" "$($F ticket new "Sum strings" "What: sum('2','3') is 5")"
 $F ticket take 1 'Bad name!' feat/1-x >/dev/null 2>&1
 expect "invalid session refused" 1 $?
@@ -112,6 +119,26 @@ $F ticket finish 1 >/dev/null
 expect "finish removes the worktree" no "$([[ -d .worktrees/t1 ]] && echo yes || echo no)"
 $F ticket published >/dev/null
 expect "published empties pending" "" "$($F ticket pending)"
+
+# ticket new --number prints only the number.
+n="$($F ticket new --number "Only the number" "")"
+[[ "$n" =~ ^[0-9]+$ ]] && ok "ticket new --number" || ko "ticket new --number (got '$n')"
+
+# Install into a worktree of a fresh repo: allowed, defaults come from the main folder.
+git init -q -b main "$WORK/other"
+git -C "$WORK/other" -c user.email=t@e.test -c user.name=T commit -q --allow-empty -m init
+git -C "$WORK/other" worktree add -q "$WORK/other-wt" -b install-agflow
+out="$(ADAPTER=node BOARD=local REPO='' "$AF_SRC/install.sh" --yes "$WORK/other-wt" 2>&1)"
+expect "install into a worktree" yes "$([[ -f "$WORK/other-wt/.agents-flow.conf" ]] && echo yes)"
+expect "site name from the main folder" "SITE_NAME=other" "$(grep '^SITE_NAME=' "$WORK/other-wt/.agents-flow.conf")"
+expect "main folder untouched" "" "$(ls -A "$WORK/other" | grep -v '^\.git$' || true)"
+
+# A project with its own issue template does not get a second one.
+mkdir -p "$WORK/other-wt/.github/ISSUE_TEMPLATE" && echo 'name: Tarea' > "$WORK/other-wt/.github/ISSUE_TEMPLATE/tarea.yml"
+sed -i 's/^BOARD=.*/BOARD=github-issues/; s#^REPO=.*#REPO=owner/other#' "$WORK/other-wt/.agents-flow.conf"
+out="$("$AF_SRC/update.sh" "$WORK/other-wt" 2>&1)"
+expect "no duplicate issue template" no "$([[ -f "$WORK/other-wt/.github/ISSUE_TEMPLATE/task.yml" ]] && echo yes || echo no)"
+expect "note about the existing template" yes "$(grep -q 'already has issue templates' <<< "$out" && echo yes)"
 
 echo "e2e-local: $pass passed, $fail failed"
 ((fail == 0))

@@ -29,9 +29,12 @@ done
 PROJECT="$(cd "$PROJECT" && pwd)"
 top="$(git -C "$PROJECT" rev-parse --show-toplevel 2>/dev/null)" || { echo "$PROJECT is not a git repository." >&2; exit 1; }
 [[ "$top" == "$PROJECT" ]] || { echo "Give the repository's top folder ($top), not a subfolder." >&2; exit 1; }
-if [[ "$(git -C "$PROJECT" rev-parse --git-dir)" != "$(git -C "$PROJECT" rev-parse --git-common-dir)" ]]; then
-    echo "$PROJECT is a worktree; install into the main folder." >&2
-    exit 1
+# A worktree is fine (install on a ticket's branch, commit, merge); defaults come from the main folder.
+MAIN_FOLDER="$PROJECT"
+common="$(cd "$PROJECT" && cd "$(git rev-parse --git-common-dir)" && pwd)"
+if [[ "$(cd "$PROJECT" && cd "$(git rev-parse --git-dir)" && pwd)" != "$common" ]]; then
+    MAIN_FOLDER="$(dirname "$common")"
+    echo "Installing into a worktree of $MAIN_FOLDER: commit the files on its branch and merge them."
 fi
 
 # Answers given in the environment, captured before anything else sets these names.
@@ -104,7 +107,7 @@ if [[ "$BOARD" == github-* && -z "$REPO" ]]; then
 fi
 # shellcheck disable=SC2046
 ask ADAPTER "Stack adapter" "$default_adapter" $(list_names "$AF_SRC/adapters")
-ask SITE_NAME "Site name (worktree sites are <name>-t<n>)" "$(basename "$PROJECT")"
+ask SITE_NAME "Site name (worktree sites are <name>-t<n>)" "$(basename "$MAIN_FOLDER")"
 ask INTEGRATION_BRANCH "Integration branch" develop
 ask RELEASE_BRANCH "Release branch" main
 

@@ -34,7 +34,7 @@ La primera vez hace unas preguntas, casi todas con la respuesta adivinada:
 | Tablero | `github-projects` | GitHub Projects si hay repo en GitHub; `local` si no |
 | Número del Project | `4` | lo das tú (`gh project list --owner acme`) |
 | Adaptador de stack | `laravel-phpdevforge` | si existe `artisan`, es Laravel; si no, Node |
-| Nombre del sitio | `tienda` | el nombre de la carpeta |
+| Nombre del sitio | `tienda` | el nombre de la carpeta principal |
 | Ramas | `develop` / `main` | valores por defecto |
 
 Las respuestas quedan en **`.agents-flow.conf`**. Desde ese momento ese archivo es del proyecto: el instalador no lo vuelve a tocar. Para cambiar una respuesta, lo editas a mano.
@@ -55,7 +55,8 @@ proyecto/
 ├── .agents/hooks.json         ← lo mismo para Antigravity
 ├── .claude/skills/ y .agents/skills/   ← coordinate, plan, verify
 ├── AGENTS.md / CLAUDE.md      ← las reglas del flujo para los agentes
-└── .gitignore                 ← agrega .worktrees/ y carpetas temporales
+├── .gitignore                 ← agrega .worktrees/ y carpetas temporales
+└── .dockerignore / .gitattributes   ← solo si el proyecto los tiene: dejan los archivos de agentes fuera de producción
 ```
 
 Detalles importantes:
@@ -64,6 +65,12 @@ Detalles importantes:
 - **`CLAUDE.md`** pasa a ser la línea `@AGENTS.md` (Claude Code la importa) solo si no existe o si ya es esa línea.
 - **Proyectos con Laravel Boost** (`boost.json`): no toca `AGENTS.md`/`CLAUDE.md`. Escribe `.ai/guidelines/agents-flow.md` y te avisa que corras `php artisan boost:update`, porque Boost es quien genera esos archivos.
 - **Si ya tenías un `.claude/settings.json` propio**, no se pierde: queda en `.agents-flow/extra-claude-settings.json` y se combina con el administrado. Lo mismo con `.agents/hooks.json`.
+- **Producción:** ninguno de estos archivos hace falta para que la app funcione. Si el proyecto tiene `.dockerignore`, el instalador agrega un bloque (`# agents-flow:start` … `# agents-flow:end`) que los deja fuera de la imagen Docker; si tiene `.gitattributes`, pone la misma lista con `export-ignore`, para los despliegues con `git archive`. Tus líneas fuera del bloque se quedan. Un despliegue que hace `git pull` en el servidor no puede saltarse archivos versionados; están fuera de `public/`, así que la web nunca los sirve.
+- **Plantilla de issues:** con un tablero de GitHub agrega `.github/ISSUE_TEMPLATE/task.yml`, salvo que el proyecto ya tenga plantillas propias.
+
+### Instalar en la rama de un ticket
+
+A `install.sh` o `update.sh` les puedes dar un worktree en vez de la carpeta principal, por ejemplo para instalar o actualizar agflow con un ticket y mergearlo como cualquier otro cambio. Los valores por defecto (nombre del sitio) salen de la carpeta principal; haces commit de los archivos en la rama del worktree.
 
 ### 5. Commit en `main` y en `develop`
 

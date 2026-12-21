@@ -36,7 +36,9 @@ If neither is known, commands that need a session ask for it explicitly.
 | `AGENTS.md` | mixed: the block between `<!-- agents-flow:start vX.Y.Z -->` and `<!-- agents-flow:end -->` is managed, the rest is the project's |
 | `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
 | `.ai/guidelines/agents-flow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
-| `.agents-flow.conf`, `.agents-flow/extra-*.json`, `.github/ISSUE_TEMPLATE/task.yml` | the project's (created once) |
+| `.agents-flow.conf`, `.agents-flow/extra-*.json` | the project's (created once) |
+| `.github/ISSUE_TEMPLATE/task.yml` | the project's: created once with a GitHub board, and only if the project has no issue templates of its own |
+| `.dockerignore`, `.gitattributes` | mixed, only when the project has the file: the block between `# agents-flow:start` and `# agents-flow:end` is managed (the agents' files, so they stay out of the Docker image and of `git archive`), the rest is the project's |
 | `.gitignore` | the project's; `.worktrees/`, `.agents-flow/cache/` and `.agents-flow/board/` are appended if missing |
 
 ## Conf keys

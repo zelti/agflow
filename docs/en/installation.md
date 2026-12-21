@@ -34,7 +34,7 @@ The first time it asks a few questions, most with a guessed answer:
 | Ticket board | `github-projects` | GitHub Projects if there's a GitHub repo, `local` otherwise |
 | Project number | `4` | you give it (`gh project list --owner acme`) |
 | Stack adapter | `laravel-phpdevforge` | `artisan` present → Laravel, otherwise Node |
-| Site name | `shop` | the folder's name |
+| Site name | `shop` | the main folder's name |
 | Branches | `develop` / `main` | defaults |
 
 The answers are saved in **`.agents-flow.conf`**. From then on that file belongs to the project: the installer never touches it again. To change an answer, edit it by hand.
@@ -55,7 +55,8 @@ project/
 ├── .agents/hooks.json         ← the same for Antigravity
 ├── .claude/skills/ and .agents/skills/   ← coordinate, plan, verify
 ├── AGENTS.md / CLAUDE.md      ← the flow rules for the agents
-└── .gitignore                 ← adds .worktrees/ and temporary folders
+├── .gitignore                 ← adds .worktrees/ and temporary folders
+└── .dockerignore / .gitattributes   ← only if the project has them: keep the agents' files out of what ships
 ```
 
 Things worth knowing:
@@ -64,6 +65,12 @@ Things worth knowing:
 - **`CLAUDE.md`** becomes the single line `@AGENTS.md` (Claude Code imports it) only if it doesn't exist or already is that line.
 - **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agents-flow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
 - **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agents-flow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
+- **Production:** none of these files are needed to run the app. If the project has a `.dockerignore`, the installer adds a block (`# agents-flow:start` … `# agents-flow:end`) that leaves them out of the Docker image; if it has a `.gitattributes`, the same list goes there with `export-ignore`, for deploys made with `git archive`. Your own lines outside the block stay. A deploy that does `git pull` on the server can't skip committed files; they are outside `public/`, so the web never serves them.
+- **Issue template:** with a GitHub board it adds `.github/ISSUE_TEMPLATE/task.yml`, unless the project already has templates of its own.
+
+### Installing on a ticket's branch
+
+You can give `install.sh` or `update.sh` a worktree instead of the main folder, for example to install or update agflow through a ticket and merge it like any other change. The defaults (site name) come from the main folder; commit the files on the worktree's branch.
 
 ### 5. Commit to `main` and to `develop`
 

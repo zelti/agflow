@@ -19,7 +19,7 @@
 #   flow ticket board                      summary: available, in progress, blocked, in-develop, open PRs
 #   flow ticket publish                    ONLY when the user asked to deploy: open the release PR
 #   flow ticket published                  after the release PR is merged: close the published tickets
-#   flow ticket new "<title>" "<body>"     create a ticket, print its number
+#   flow ticket new [--number] "<title>" "<body>"  create a ticket; --number prints only its number
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -130,9 +130,11 @@ case "$cmd" in
         echo "Published tickets closed: ${numbers[*]:-none}."
         ;;
     new)
+        only_number=false
+        [[ "${1:-}" == --number ]] && { only_number=true; shift; }
         title="${1:?Missing the title}"
         number="$(bd_new "$title" "${2:-}")"
-        echo "Created ticket #$number: $title"
+        if [[ "$only_number" == true ]]; then echo "$number"; else echo "Created ticket #$number: $title"; fi
         ;;
     help | -h | --help)
         sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'

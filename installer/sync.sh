@@ -5,10 +5,12 @@
 # Ownership:
 #   managed   .agents-flow/** (except extra-*.json), .claude/settings.json, .agents/hooks.json,
 #             .claude/skills/{coordinate,plan,verify}, .agents/skills/{coordinate,plan,verify},
-#             the agflow block of AGENTS.md (or .ai/guidelines/agents-flow.md with Boost)
+#             the agflow block of AGENTS.md (or .ai/guidelines/agents-flow.md with Boost),
+#             the agflow block of .dockerignore and .gitattributes (only when the project has them)
 #   project   .agents-flow.conf, everything in AGENTS.md outside the markers, CLAUDE.md when it is
 #             not just "@AGENTS.md", .agents-flow/extra-claude-settings.json,
-#             .agents-flow/extra-agents-hooks.json, .github/ISSUE_TEMPLATE/task.yml (created once)
+#             .agents-flow/extra-agents-hooks.json, everything outside the agflow blocks,
+#             .github/ISSUE_TEMPLATE/task.yml (created once, and only if the project has no templates)
 
 AF_VERSION="$(cat "$AF_SRC/VERSION")"
 SYNC_TMP="$(mktemp -d)"
@@ -107,12 +109,31 @@ with open(sys.argv[3], "w") as fh:
 PY
 }
 
+# put_block <file relative to PROJECT> <lines>: writes the lines between "# agents-flow:start" and
+# "# agents-flow:end" in that file, replacing an earlier block; the rest of the file is the project's.
+put_block() {
+    python3 - "$PROJECT/$1" "$2" "$SYNC_TMP/block-out" <<'PY'
+import re, sys
+path, lines, out = sys.argv[1:]
+block = ("# agents-flow:start (managed by agflow; write your own lines outside this block)\n"
+         + open(lines).read() + "# agents-flow:end\n")
+text = open(path).read()
+pattern = re.compile(r"^# agents-flow:start.*?^# agents-flow:end\n?", re.S | re.M)
+if pattern.search(text):
+    text = pattern.sub(lambda m: block, text, count=1)
+else:
+    text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + block
+open(out, "w").write(text)
+PY
+    put_generated "$1" "$SYNC_TMP/block-out"
+}
+
 # Loads the project's conf (and the adapter and board, to know what they offer) into this shell.
 load_conf() { # conf file
     REPO=""
     BOARD="local"
     ADAPTER="node"
-    SITE_NAME="$(basename "$PROJECT")"
+    SITE_NAME="$(basename "$(dirname "$(git -C "$PROJECT" rev-parse --path-format=absolute --git-common-dir)")")"
     INTEGRATION_BRANCH="develop"
     RELEASE_BRANCH="main"
     LABEL_AGENT_PREFIX="agent:"
@@ -260,9 +281,30 @@ PY
         put_generated .gitignore "$SYNC_TMP/gitignore"
     fi
 
-    # 6. GitHub issue template: project-owned, created once.
+    # 6. Keep the agents' files out of what ships: an agflow block in .dockerignore (Docker builds)
+    #    and in .gitattributes (export-ignore, for git archive), when the project has those files.
+    local shipped=(.agents-flow .agents-flow.conf .worktrees .agents .claude AGENTS.md CLAUDE.md)
+    [[ -f "$PROJECT/boost.json" ]] && shipped+=(.ai/guidelines/agents-flow.md)
+    if [[ -f "$PROJECT/.dockerignore" ]]; then
+        printf '%s\n' "${shipped[@]}" > "$SYNC_TMP/block"
+        put_block .dockerignore "$SYNC_TMP/block"
+    fi
+    if [[ -f "$PROJECT/.gitattributes" ]]; then
+        printf '/%s export-ignore\n' "${shipped[@]}" > "$SYNC_TMP/block"
+        put_block .gitattributes "$SYNC_TMP/block"
+    fi
+
+    # 7. GitHub issue template: project-owned, created once, and only if the project has none of its own.
     if [[ "$BOARD" == github-* && ! -f "$PROJECT/.github/ISSUE_TEMPLATE/task.yml" ]]; then
-        put .github/ISSUE_TEMPLATE/task.yml "$AF_SRC/templates/github/ISSUE_TEMPLATE/task.yml"
+        local own=()
+        for f in "$PROJECT"/.github/ISSUE_TEMPLATE/*.{yml,yaml,md}; do
+            [[ -f "$f" && "$(basename "$f")" != config.yml ]] && own+=("${f#"$PROJECT/"}")
+        done
+        if ((${#own[@]})); then
+            note "The project already has issue templates (${own[*]}), so agflow's task.yml was not added. Its fields are in $AF_SRC/templates/github/ISSUE_TEMPLATE/task.yml if you want them."
+        else
+            put .github/ISSUE_TEMPLATE/task.yml "$AF_SRC/templates/github/ISSUE_TEMPLATE/task.yml"
+        fi
     fi
 
     if [[ "$DRY_RUN" == true ]]; then
