@@ -138,13 +138,21 @@ async function main(argv: string[]): Promise<void> {
       const projectName = need(args[0], "project");
       const ticket = Number.parseInt(need(args[1], "ticket number"), 10);
       if (!Number.isInteger(ticket) || ticket <= 0) throw new DaemonError("the ticket must be a number");
+      // Run from inside an agflow session (a coordinator): that session is told when this one ends its turn,
+      // so the command returns at once instead of following the turn.
+      const parent = process.env.AF_SESSION_ID;
       const info = await call<SessionInfo>("POST", "/sessions", {
         project: projectName,
         role: command === "plan" ? "planner" : "worker",
         ticket,
         ...modelFlags,
+        ...(parent ? { parent } : {}),
       });
       announce(info);
+      if (parent) {
+        console.log(`Started ${info.role} session ${info.id} for ticket #${ticket}. agflow will tell you here when its turn ends.`);
+        return;
+      }
       return showTurn(info.id, 0);
     }
     case "sessions": {

@@ -102,7 +102,7 @@ The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writ
 
 ### Read-only sessions (agflow)
 
-When the agflow service opens a free chat or a planner session, it puts `AGFLOW_READ_ONLY=1` in the agent's environment. The guard then denies every file-writing tool, and allows a command only when every part of it only reads: `ls`, `cat`, `grep`, `find` without `-delete` or `-exec`, `git status`, `git log`, `git diff` and the like. Redirections (`>`) and command substitution (`$(…)`) are denied. This matters because Antigravity in auto mode may edit without asking, so agflow can't rely on answering permission requests. Outside agflow the variable isn't set and nothing changes.
+When the agflow service opens a read-only question ("Only ask") or a planner session, it puts `AGFLOW_READ_ONLY=1` in the agent's environment. The guard then denies every file-writing tool, and allows a command only when every part of it only reads: `ls`, `cat`, `grep`, `find` without `-delete` or `-exec`, `git status`, `git log`, `git diff` and the like. Redirections (`>`) and command substitution (`$(…)`) are denied. This matters because Antigravity in auto mode may edit without asking, so agflow can't rely on answering permission requests. Outside agflow the variable isn't set and nothing changes.
 
 ### If the guard itself fails, it blocks
 

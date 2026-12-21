@@ -63,6 +63,15 @@ Revisa que no exista un ticket parecido y lo crea con `ticket new`.
 | **Periódico mientras trabajas** | en Claude Code, `/loop 30m coordina` | medio | a veces |
 | **Automático con temporizador** | `claude -p` lanzado por cron | alto | ❌ riesgoso, y nunca debe desplegar |
 
+**Desde el panel de agflow:** en la página de un proyecto eliges **Coordinar** y le cuentas lo que necesitas. Va paso a paso y te pregunta antes de cada uno:
+
+1. Crea el ticket y te pregunta si lo planifica.
+2. Lanza una sesión de planificación (`agflow plan`) y, cuando el plan queda guardado en el ticket, te lo resume y te pregunta quién lo ejecuta: su propio modelo u otro.
+3. Lanza una ejecución con ese modelo (`agflow run … --agent … --model …`), que trabaja el ticket en su propio worktree y abre un PR.
+4. Cuando la ejecución termina su turno, agflow le avisa al coordinador y él te cuenta qué pasó. En la conversación queda una nota con el enlace a cada sesión que lanzó.
+
+El coordinador nunca escribe el código él mismo: ejecutar siempre pasa por una sesión de ejecución y un PR. En el panel también están **Solo consultar** (preguntas, solo lectura) y **Puede hacer cambios** (una conversación normal en la carpeta principal, para cosas rápidas como un despliegue). En una carpeta trabaja solo una sesión que puede cambiar archivos a la vez; las consultas y los planes conviven con ella.
+
 ## La planificación (`plan`)
 
 Apenas hace `ticket take`, antes de editar nada:

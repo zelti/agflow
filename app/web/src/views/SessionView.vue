@@ -227,6 +227,13 @@ function toolSign(status?: string) {
           <SignIcon sign="warn" :size="22" /> {{ t("session.nowFree") }}
         </div>
 
+        <!-- A session this one started (a coordinator's planner or worker) has news -->
+        <div v-else-if="item.kind === 'child'" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-2 border-ink bg-white px-3 py-2 text-[0.92rem]" role="note">
+          <SignIcon :sign="item.what === 'failed' ? 'stop' : 'safe'" :size="22" />
+          <span class="min-w-0 flex-1 font-bold">{{ t(`child.${item.what}`, { ticket: item.ticket ?? "?", role: t(`role.${item.role}`).toLowerCase() }) }}</span>
+          <RouterLink :to="`/sessions/${item.sessionId}`" class="font-bold underline underline-offset-2">{{ t("child.open") }}</RouterLink>
+        </div>
+
         <!-- End of turn -->
         <div v-else-if="item.kind === 'turn'" class="flex items-center gap-3 text-[0.8rem] text-ink-2" role="separator">
           <span class="h-0.5 flex-1 bg-rule" />

@@ -63,6 +63,15 @@ It checks no similar ticket exists, then `ticket new`.
 | **Periodic while you work** | in Claude Code, `/loop 30m coordinate` | medium | sometimes |
 | **Unattended timer** | `claude -p` from cron | high | ❌ risky, and it must never deploy |
 
+**From the agflow panel:** on a project's page, pick **Coordinate** and tell it what you need. It goes step by step and asks before each one:
+
+1. It creates the ticket and asks whether to plan it.
+2. It starts a planner session (`agflow plan`) and, when the plan is saved on the ticket, summarizes it and asks who should build it: its own model or another one.
+3. It starts a worker with that model (`agflow run … --agent … --model …`), which builds the ticket in its own worktree and opens a PR.
+4. When the worker ends its turn, agflow tells the coordinator, which tells you what happened. The conversation shows a note with a link to each session it started.
+
+The coordinator never writes the code itself: building always goes through a worker and a PR. In the panel there are also **Only ask** (read-only questions) and **May make changes** (a normal conversation in the main folder, for quick jobs such as a deploy). Only one session that may change files works in a folder at a time; questions and plans run beside it.
+
 ## Planning (`plan`)
 
 Right after `ticket take`, before editing anything:

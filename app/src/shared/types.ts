@@ -69,6 +69,8 @@ export interface SessionInfo {
   role: Role;
   /** Ticket number, when the session works on a ticket. */
   ticket?: number;
+  /** The session that started this one (a coordinator running agflow plan/run); it hears when this one ends a turn. */
+  parent?: string;
   /** Absolute path the agent runs in: the main checkout or a ticket worktree. */
   cwd: string;
   choice: ModelChoice;
@@ -107,6 +109,8 @@ export type SessionEvent =
   | { type: "permission"; requestId: string; title: string }
   | { type: "permission-resolved"; requestId: string; outcome: string }
   | { type: "turn-end"; stopReason: string }
+  /** A session this one started ended its turn, saved its plan, or stopped. */
+  | { type: "child"; sessionId: string; role: Role; ticket?: number; what: "plan-saved" | "turn-end" | "closed" | "failed" }
   /** The session's role changed, e.g. a read-only chat allowed to make changes. */
   | { type: "role"; role: Role }
   | { type: "state"; state: SessionState }

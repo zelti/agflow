@@ -7,7 +7,7 @@ import KitBadge from "../components/KitBadge.vue";
 import SignIcon from "../components/SignIcon.vue";
 import SessionPlate from "../components/SessionPlate.vue";
 import { api } from "../api.ts";
-import { t } from "../i18n.ts";
+import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
 import type { FolderState, SessionInfo, Ticket } from "../types.ts";
@@ -22,8 +22,15 @@ const tickets = ref<Ticket[]>([]);
 const ticketsLoaded = ref(false);
 const ticketsError = ref("");
 const question = ref("");
-/** chat: read-only question; free: a normal conversation that may change files. */
-const mode = ref<"chat" | "free">("chat");
+/** chat: read-only question; free: a normal conversation that may change files; coordinator: tickets, plans, workers. */
+type Mode = "chat" | "free" | "coordinator";
+const mode = ref<Mode>("chat");
+const MODES: { value: Mode; label: Key; hint: Key; action: Key }[] = [
+  { value: "chat", label: "project.modeAsk", hint: "project.askHint", action: "project.ask" },
+  { value: "free", label: "project.modeFree", hint: "project.freeHint", action: "project.talk" },
+  { value: "coordinator", label: "project.modeCoordinate", hint: "project.coordinateHint", action: "project.coordinate" },
+];
+const current = computed(() => MODES.find((m) => m.value === mode.value) ?? MODES[0]!);
 const folder = ref<FolderState>();
 const folderOff = computed(() => !!folder.value && folder.value.branch !== folder.value.expected);
 const preset = ref("");
@@ -52,16 +59,19 @@ async function loadFolder() {
 onMounted(() => void Promise.all([loadTickets(), loadFolder()]));
 watch(() => props.name, () => void Promise.all([loadTickets(), loadFolder()]));
 
-async function start(role: "chat" | "free" | "planner" | "worker", ticket?: number) {
+async function start(role: Mode | "planner" | "worker", ticket?: number) {
   busy.value = true;
   error.value = "";
   try {
     // A conversation already open on the main folder takes the new message instead of a second session;
     // asking for changes in an open read-only chat lets it make changes first, keeping its context.
-    const talking = role === "chat" || role === "free";
-    const open = talking
-      ? panel.status.sessions.find((s) => s.project === props.name && (s.role === "chat" || s.role === "free") && !s.ticket && (s.state === "idle" || s.state === "running"))
-      : undefined;
+    const talking = role === "chat" || role === "free" || role === "coordinator";
+    const live = (s: SessionInfo) => s.project === props.name && !s.ticket && (s.state === "idle" || s.state === "running");
+    const open = !talking
+      ? undefined
+      : role === "coordinator"
+        ? panel.status.sessions.find((s) => live(s) && s.role === "coordinator")
+        : panel.status.sessions.find((s) => live(s) && (s.role === "chat" || s.role === "free"));
     if (open) {
       if (role === "free" && open.role === "chat") await api.post(`/sessions/${open.id}/allow-changes`);
       await api.post(`/sessions/${open.id}/prompt`, { text: question.value });
@@ -116,29 +126,29 @@ function run(ticket: number) {
             </span>
           </div>
           <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="start(mode)">
-            <label for="question" class="sign block px-3 pt-3 text-[1.35rem]">{{ mode === "chat" ? t("project.ask") : t("project.talk") }}</label>
-            <div class="grid grid-cols-2 gap-0 px-3 pb-2 pt-1" role="radiogroup" :aria-label="t('project.ask')">
+            <label for="question" class="sign block px-3 pt-3 text-[1.35rem]">{{ t(current.action) }}</label>
+            <div class="grid grid-cols-3 px-3 pb-2 pt-1" role="radiogroup" :aria-label="t('project.ask')">
               <button
-                v-for="m in (['chat', 'free'] as const)"
-                :key="m"
+                v-for="m in MODES"
+                :key="m.value"
                 type="button"
                 role="radio"
-                :aria-checked="mode === m"
-                class="min-h-11 border-2 border-ink px-2 text-[0.92rem] font-bold first:border-r-0"
-                :class="mode === m ? 'bg-ink text-plate' : 'bg-white text-ink'"
-                @click="mode = m"
+                :aria-checked="mode === m.value"
+                class="min-h-11 border-2 border-ink px-1.5 text-[0.88rem] font-bold leading-tight [&:not(:last-child)]:border-r-0"
+                :class="mode === m.value ? 'bg-ink text-plate' : 'bg-white text-ink'"
+                @click="mode = m.value"
               >
-                {{ m === "chat" ? t("project.modeAsk") : t("project.modeFree") }}
+                {{ t(m.label) }}
               </button>
             </div>
-            <p class="px-3 pb-2 text-[0.88rem] text-ink-2">{{ mode === "chat" ? t("project.askHint") : t("project.freeHint") }}</p>
+            <p class="px-3 pb-2 text-[0.88rem] text-ink-2">{{ t(current.hint) }}</p>
             <textarea id="question" v-model="question" rows="3" class="block w-full resize-y border-y-2 border-ink bg-white px-3 py-2 text-[1rem] focus-visible:outline-offset-[-3px]" @keydown.enter.ctrl.prevent="start(mode)" @keydown.enter.meta.prevent="start(mode)" />
             <div class="flex flex-wrap items-center gap-2 p-2">
               <label for="model" class="sr-only">{{ t("project.model") }}</label>
               <select id="model" v-model="preset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
                 <option v-for="p in MODEL_PRESETS" :key="p.value" :value="p.value">{{ p.value ? p.label : `${t("project.model")}: ${t("project.modelDefault")}` }}</option>
               </select>
-              <button type="submit" class="btn btn-ink" :disabled="busy || !question.trim()"><Icon name="chat" /> {{ mode === "chat" ? t("project.ask") : t("project.talk") }}</button>
+              <button type="submit" class="btn btn-ink" :disabled="busy || !question.trim()"><Icon name="chat" /> {{ t(current.action) }}</button>
             </div>
           </form>
 

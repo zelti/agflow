@@ -33,6 +33,8 @@ const StartBody = z.object({
   model: z.string().optional(),
   effort: z.string().optional(),
   prompt: z.string().optional(),
+  /** The session that asks for this one (agflow plan/run run by a coordinator, from AF_SESSION_ID). */
+  parent: z.string().optional(),
 });
 const PromptBody = z.object({ text: z.string().min(1) });
 const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
@@ -45,6 +47,28 @@ export function createApp(deps: ServerDeps): Hono {
   const app = new Hono();
 
   app.onError((error, c) => c.json({ error: error.message }, 400));
+
+  /** Tells the session that started `child` what happened to it, as a message to its agent. */
+  const tellParent = (child: SessionInfo, what: "plan-saved" | "turn-end" | "closed" | "failed") => {
+    const parent = child.parent ? manager.get(child.parent) : undefined;
+    if (!parent) return;
+    const name = `${child.role} session ${child.id}${child.ticket ? ` for ticket #${child.ticket}` : ""}`;
+    const text = {
+      "plan-saved": `[agflow: the ${name} finished; its plan is saved as a comment on the ticket. Read it, summarize it for the user and ask who should build it.]`,
+      "turn-end": `[agflow: the ${name} ended its turn: it may have finished (look for its PR in .agflow/crew ticket show ${child.ticket ?? "<n>"}) or be waiting for an answer in its own session. Tell the user briefly.]`,
+      closed: `[agflow: the ${name} was closed. Tell the user briefly.]`,
+      failed: `[agflow: the ${name} failed. Tell the user briefly; its session in the panel shows the error.]`,
+    }[what];
+    parent.notify(text, { type: "child", sessionId: child.id, role: child.role, ...(child.ticket ? { ticket: child.ticket } : {}), what });
+  };
+  manager.subscribe(({ sessionId, event }) => {
+    // The closed/failed state is emitted before the manager forgets the session, so it is still found here.
+    const child = manager.get(sessionId)?.info;
+    if (!child?.parent) return;
+    // A planner's end is told once its plan is saved on the ticket.
+    if (event.type === "turn-end" && child.role === "worker") tellParent(child, "turn-end");
+    if (event.type === "state" && (event.state === "closed" || event.state === "failed")) tellParent(child, event.state);
+  });
 
   // Each project with the kit version of its main folder; kitLatest is the version of the agflow
   // checkout that update.sh would install.
@@ -103,7 +127,8 @@ export function createApp(deps: ServerDeps): Hono {
     }
 
     const ticket = body.ticket;
-    const info = await manager.start({ id, project: project.name, role: body.role, cwd, choice, ...(ticket ? { ticket } : {}) });
+    const parent = body.parent && manager.get(body.parent) ? body.parent : undefined;
+    const info = await manager.start({ id, project: project.name, role: body.role, cwd, choice, ...(ticket ? { ticket } : {}), ...(parent ? { parent } : {}) });
     const session = manager.require(info.id);
     if (prompt) {
       void session
@@ -114,7 +139,8 @@ export function createApp(deps: ServerDeps): Hono {
           if (body.role === "planner" && ticket && reply) {
             await board.comment(project, ticket, reply);
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
-          }
+            tellParent(session.info, "plan-saved");
+          } else if (body.role === "planner") tellParent(session.info, "turn-end");
         })
         .catch((error: unknown) => session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) }));
     }
@@ -143,9 +169,7 @@ export function createApp(deps: ServerDeps): Hono {
   /** Closes the session, so the conversation can be opened in the agent's own app. */
   /** A read-only chat may make changes from now on; the conversation goes on in the same session. */
   app.post("/sessions/:id/allow-changes", async (c) => {
-    const session = manager.require(c.req.param("id"));
-    await session.allowChanges();
-    return c.json(session.info);
+    return c.json(await manager.allowChanges(c.req.param("id")));
   });
 
   app.post("/sessions/:id/release", async (c) => {

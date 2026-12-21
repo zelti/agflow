@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "../src/daemon/manager.ts";
+import { agflowLaunch } from "../src/daemon/session.ts";
 import { Store } from "../src/daemon/store.ts";
 import type { ModelChoice, StoredEvent } from "../src/shared/types.ts";
 
@@ -40,10 +41,20 @@ test("starts, sets mode and model, and streams a turn", async () => {
   expect(manager.require(info.id).lastReply()).toBe("echo: hello");
 });
 
-test("one live session per folder", async () => {
+test("one session that may change files per folder; read-only sessions run beside it", async () => {
   const { manager } = setup();
-  await manager.start({ project: "p", role: "chat", cwd: dir, choice });
-  expect(manager.start({ project: "p", role: "chat", cwd: dir, choice })).rejects.toThrow(/already working/);
+  const coordinator = await manager.start({ project: "p", role: "coordinator", cwd: dir, choice });
+  expect(manager.start({ project: "p", role: "free", cwd: dir, choice })).rejects.toThrow(/may already change files/);
+  // A planner and a question share the main folder with the coordinator.
+  await manager.start({ project: "p", role: "planner", cwd: dir, choice });
+  const chat = await manager.start({ project: "p", role: "chat", cwd: dir, choice });
+  // A chat cannot be allowed to make changes while another session holds the folder.
+  expect(manager.allowChanges(chat.id)).rejects.toThrow(/may already change files/);
+  expect(manager.require(chat.id).info.role).toBe("chat");
+  await manager.require(coordinator.id).close();
+  await manager.allowChanges(chat.id);
+  expect(manager.require(chat.id).info.role).toBe("free");
+  expect(manager.start({ project: "p", role: "worker", cwd: dir, choice })).rejects.toThrow(/may already change files/);
 });
 
 test("read-only sessions refuse edits without asking the user, and set AGFLOW mode default", async () => {
@@ -124,4 +135,47 @@ test("only an idle read-only chat can be allowed to make changes", async () => {
   const { manager } = setup();
   const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
   await expect(manager.require(info.id).allowChanges()).rejects.toThrow("only a read-only chat");
+});
+
+test("the coordinator learns the flow on its first prompt and hears from the sessions it started", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "shop", role: "coordinator", cwd: dir, choice });
+  const coordinator = manager.require(info.id);
+  await coordinator.prompt("hello");
+  const first = readFileSync(log, "utf8");
+  expect(first).toContain("you are the coordinator of project shop");
+  expect(first).toContain("plan shop <n>");
+  expect(first).toContain('session/set_mode {"sessionId":"fake-1","modeId":"auto"}');
+
+  // A message from agflow while idle is sent at once, and shown as a child event, not as the user's.
+  coordinator.notify("[agflow: the planner finished]", { type: "child", sessionId: "abcd1234", role: "planner", ticket: 7, what: "plan-saved" });
+  await Bun.sleep(150);
+  expect(readFileSync(log, "utf8")).toContain("the planner finished");
+  expect(events.some((e) => e.event.type === "child" && e.event.ticket === 7)).toBe(true);
+  expect(events.filter((e) => e.event.type === "user").length).toBe(1);
+  expect(readFileSync(log, "utf8").match(/you are the coordinator/g)?.length).toBe(1);
+});
+
+test("a message from agflow waits until the agent's turn ends", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "shop", role: "coordinator", cwd: dir, choice });
+  const coordinator = manager.require(info.id);
+  const slow = coordinator.prompt("slow");
+  coordinator.notify("[agflow: later]", { type: "child", sessionId: "x", role: "worker", what: "turn-end" });
+  await Bun.sleep(100);
+  expect(readFileSync(log, "utf8")).not.toContain("later");
+  coordinator.cancel();
+  await slow;
+  await Bun.sleep(150);
+  expect(readFileSync(log, "utf8")).toContain("[agflow: later]");
+});
+
+test("the coordinator may start planners and workers without a permission card", () => {
+  expect(agflowLaunch("agflow plan shop 57")).toBe(true);
+  expect(agflowLaunch("agflow run shop 57 --agent claude --model opus")).toBe(true);
+  expect(agflowLaunch("/home/u/agflow/app/dist/agflow tickets shop")).toBe(true);
+  expect(agflowLaunch("agflow run shop 57; rm -rf /")).toBe(false);
+  expect(agflowLaunch("agflow password")).toBe(false);
+  expect(agflowLaunch("agflow run shop $(whoami)")).toBe(false);
+  expect(agflowLaunch("notagflow run shop 1")).toBe(false);
 });

@@ -102,7 +102,7 @@ El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramient
 
 ### Sesiones de solo lectura (agflow)
 
-Cuando el servicio agflow abre un chat libre o una sesión de planificación, le pone `AGFLOW_READ_ONLY=1` al entorno del agente. El guardia entonces niega todas las herramientas que escriben archivos, y deja pasar un comando solo si todas sus partes solo leen: `ls`, `cat`, `grep`, `find` sin `-delete` ni `-exec`, `git status`, `git log`, `git diff` y similares. Las redirecciones (`>`) y la sustitución de comandos (`$(…)`) se niegan. Esto importa porque Antigravity en modo auto puede editar sin preguntar, así que agflow no puede depender de responder los pedidos de permiso. Fuera de agflow la variable no existe y nada cambia.
+Cuando el servicio agflow abre una consulta de solo lectura ("Solo consultar") o una sesión de planificación, le pone `AGFLOW_READ_ONLY=1` al entorno del agente. El guardia entonces niega todas las herramientas que escriben archivos, y deja pasar un comando solo si todas sus partes solo leen: `ls`, `cat`, `grep`, `find` sin `-delete` ni `-exec`, `git status`, `git log`, `git diff` y similares. Las redirecciones (`>`) y la sustitución de comandos (`$(…)`) se niegan. Esto importa porque Antigravity en modo auto puede editar sin preguntar, así que agflow no puede depender de responder los pedidos de permiso. Fuera de agflow la variable no existe y nada cambia.
 
 ### Si el propio guardia falla, bloquea
 

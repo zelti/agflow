@@ -1,6 +1,7 @@
 // One agent session: its process, its ACP session, its events and its pending permission requests.
 
 import { randomUUID } from "node:crypto";
+import { basename } from "node:path";
 import { AgentConnection, isObject, str, type Json, type JsonObject } from "./acp.ts";
 import { agentProfile } from "./agents.ts";
 import { gateWithGuard } from "./gate.ts";
@@ -25,6 +26,7 @@ export interface SessionSpec {
   cwd: string;
   choice: ModelChoice;
   ticket?: number;
+  parent?: string;
 }
 
 export interface SessionHooks {
@@ -50,6 +52,28 @@ const NOTE_NOW_FREE =
   "[agflow: the user allowed changes in this conversation. From now on you may edit files and run commands in " +
   "this folder (the project's main folder); risky actions still ask the user. Read-only no longer applies.]";
 
+/** The agflow command, as the agent should type it: the service's own binary when compiled. */
+const AGFLOW = basename(process.execPath) === "agflow" ? process.execPath : "agflow";
+
+/** agflow commands a coordinator runs without a permission card: start a planner or worker, list things. */
+export function agflowLaunch(command: string): boolean {
+  const match = /^(\S+)\s+(plan|run|tickets|sessions|status)(\s[^;&|<>`$()\\]*)?$/.exec(command.trim());
+  return !!match && (match[1] === "agflow" || match[1] === AGFLOW || match[1]?.endsWith("/agflow") === true);
+}
+
+function coordinatorNote(info: SessionInfo): string {
+  const me = `${info.choice.agent} ${info.choice.model}`;
+  return [
+    `[agflow: you are the coordinator of project ${info.project}, in its main folder, talking to the user in the agflow panel.`,
+    "Use the coordinate skill. For each request the user brings, follow this flow and ask before every step:",
+    '1. Create the ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user its number and ask whether to plan it.',
+    `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
+    `3. Offer: you yourself (${me}), or another model: agy gemini-4-hydrogen-medium, agy gemini-4-neon-medium, agy claude-opus-5-5-medium, claude sonnet, claude opus. Then run: ${AGFLOW} run ${info.project} <n> --agent <agy|claude> --model <id>. A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure).`,
+    "Never plan or run without the user's yes, and do not write the code yourself: building always goes through a worker and a PR. The user may also skip steps (e.g. run without a plan).",
+    "Write to the user in the project's language.]",
+  ].join("\n");
+}
+
 const OPTION_KINDS = new Set<PermissionOption["kind"]>(["allow_once", "allow_always", "reject_once", "reject_always"]);
 
 export class Session {
@@ -64,6 +88,8 @@ export class Session {
   private canLoad = false;
   /** A note for the agent, sent before the next prompt's text and not shown to the user. */
   private note?: string;
+  /** agflow messages for the agent that arrived while it was busy, sent when its turn ends. */
+  private readonly notices: { text: string; shown: SessionEvent }[] = [];
 
   constructor(
     spec: SessionSpec,
@@ -186,15 +212,26 @@ export class Session {
     if (effort) await connection.request("session/set_config_option", { sessionId, configId: "effort", value: effort });
   }
 
-  /** Sends a prompt. Resolves when the turn ends. One turn at a time. */
-  prompt(text: string): Promise<void> {
+  /**
+   * A message from agflow to the agent (a session it started ended its turn, for example). Sent now when the
+   * agent is idle, or when its turn ends. `shown` is what the timeline shows in place of the prompt text.
+   */
+  notify(text: string, shown: SessionEvent): void {
+    if (this.busy || this.info.state !== "idle") return void this.notices.push({ text, shown });
+    this.prompt(text, shown).catch(() => {});
+  }
+
+  /** Sends a prompt. Resolves when the turn ends. One turn at a time. `shown` replaces the stored user event. */
+  prompt(text: string, shown: SessionEvent = { type: "user", text }): Promise<void> {
     const connection = this.connection;
     const sessionId = this.info.acpSessionId;
     if (!connection?.alive || !sessionId) return Promise.reject(new Error(`session ${this.info.id} is not running`));
     if (this.turn) return Promise.reject(new Error(`session ${this.info.id} is busy; wait for the turn to end or cancel it`));
-    this.emit({ type: "user", text });
+    const first = !this.store.events(this.info.id).some((e) => e.event.type === "turn-end");
+    this.emit(shown);
     this.setState("running");
-    if (this.info.role === "chat" && !this.store.events(this.info.id).some((e) => e.event.type === "turn-end")) this.note ??= NOTE_CHAT;
+    if (first && this.info.role === "chat") this.note ??= NOTE_CHAT;
+    if (first && this.info.role === "coordinator") this.note ??= coordinatorNote(this.info);
     const sent = this.note ? `${this.note}\n\n${text}` : text;
     this.note = undefined;
     this.turn = connection
@@ -210,6 +247,8 @@ export class Session {
       })
       .finally(() => {
         this.turn = undefined;
+        const next = this.notices.shift();
+        if (next && this.connection?.alive && this.info.state === "idle") this.prompt(next.text, next.shown).catch(() => {});
       });
     return this.turn;
   }
@@ -298,6 +337,12 @@ export class Session {
         const allow = pick(["allow_once"]);
         if (allow) return selected(allow);
       }
+    }
+
+    // The coordinator starts planner and worker sessions after asking the user in the conversation.
+    if (this.info.role === "coordinator" && kind === "execute" && command && agflowLaunch(command)) {
+      const allow = pick(["allow_once"]);
+      if (allow) return selected(allow);
     }
 
     const request: PermissionRequest = {

@@ -1,11 +1,12 @@
-// Owns every live session. At most one live session per folder (main checkout or ticket worktree):
-// two agents in one folder would step on each other's files.
+// Owns every live session. At most one session that may change files per folder (main checkout or ticket
+// worktree): two such agents in one folder would step on each other's files. Read-only sessions (questions,
+// plans) take no lock, so they can run beside a coordinator or a free conversation.
 
 import { realpathSync } from "node:fs";
 import type { JsonObject } from "./acp.ts";
 import { Session, type SessionSpec } from "./session.ts";
 import type { Store } from "./store.ts";
-import type { PermissionRequest, SessionInfo, StoredEvent } from "../shared/types.ts";
+import { READ_ONLY_ROLES, type PermissionRequest, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 
 export type EventListener = (event: StoredEvent) => void;
 export type AgentNotificationListener = (session: SessionInfo, method: string, params: JsonObject) => void;
@@ -35,18 +36,18 @@ export class SessionManager {
     }
   }
 
-  /** Starts a session. Fails if another live session already works in the same folder. */
+  /** Starts a session. Fails if it may change files and another such session already works in the same folder. */
   async start(spec: SessionSpec): Promise<SessionInfo> {
     const folder = realpathSync(spec.cwd);
-    const holder = this.locks.get(folder);
-    if (holder) throw new Error(`session ${holder} is already working in ${folder}; release it first`);
+    const writes = !READ_ONLY_ROLES.includes(spec.role);
+    if (writes) this.checkFree(folder);
     const session = new Session({ ...spec, cwd: folder }, this.store, {
       onEvent: (event) => this.broadcast(event),
       onAgentNotification: (s, method, params) => this.onAgentNotification(s.info, method, params),
       onClosed: (s) => this.forget(s),
     });
     this.live.set(session.info.id, session);
-    this.locks.set(folder, session.info.id);
+    if (writes) this.locks.set(folder, session.info.id);
     try {
       await session.start();
     } catch (error) {
@@ -54,6 +55,26 @@ export class SessionManager {
       throw error;
     }
     return session.info;
+  }
+
+  /** Lets a read-only chat make changes: it takes its folder's lock first. */
+  async allowChanges(id: string): Promise<SessionInfo> {
+    const session = this.require(id);
+    const folder = session.info.cwd;
+    this.checkFree(folder);
+    this.locks.set(folder, id);
+    try {
+      await session.allowChanges();
+    } catch (error) {
+      if (this.locks.get(folder) === id && session.info.role === "chat") this.locks.delete(folder);
+      throw error;
+    }
+    return session.info;
+  }
+
+  private checkFree(folder: string): void {
+    const holder = this.locks.get(folder);
+    if (holder) throw new Error(`session ${holder} may already change files in ${folder}; release it first`);
   }
 
   get(id: string): Session | undefined {
