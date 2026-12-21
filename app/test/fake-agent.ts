@@ -49,6 +49,31 @@ async function handle(m: Msg): Promise<void> {
         update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `answer: ${answer.outcome.optionId ?? answer.outcome.outcome}` } });
         return send({ id: m.id, result: { stopReason: "end_turn" } });
       }
+      if (text.startsWith("demo")) {
+        // A realistic turn for looking at the web panel: reasoning, tool steps, streamed text and one permission.
+        const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const say = async (chunk: string) => (update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } }), pause(40));
+        update(sid, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "The ticket asks for a sum helper. I should read sum.js and the tests first." } });
+        update(sid, { sessionUpdate: "tool_call", toolCallId: "r1", title: "Read sum.js", kind: "read", status: "completed" });
+        update(sid, { sessionUpdate: "tool_call", toolCallId: "r2", title: "Read test/sum.test.js", kind: "read", status: "completed" });
+        for (const chunk of ["I read ", "`sum.js`: it adds ", "two numbers but ", "ignores strings. ", "I'll change it like this:\n\n"]) await say(chunk);
+        await say("```js\nexport function sum(a, b) {\n  return Number(a) + Number(b);\n}\n```\n\nNow I run the tests.");
+        const title = "pnpm test -- --run test/sum.test.js";
+        update(sid, { sessionUpdate: "tool_call", toolCallId: "x1", title, kind: "execute", status: "pending" });
+        const answer = (await ask("session/request_permission", {
+          sessionId: sid,
+          toolCall: { toolCallId: "x1", title, kind: "execute" },
+          options: [
+            { optionId: "allow", name: "Allow", kind: "allow_once" },
+            { optionId: "allow_always", name: "Always allow", kind: "allow_always" },
+            { optionId: "reject", name: "Reject", kind: "reject_once" },
+          ],
+        })) as { outcome: { optionId?: string } };
+        const ok = answer.outcome.optionId?.startsWith("allow");
+        update(sid, { sessionUpdate: "tool_call_update", toolCallId: "x1", status: ok ? "completed" : "failed" });
+        await say(ok ? "\n\nThe 4 tests pass. Ready for review." : "\n\nYou denied the test run, so I stopped here.");
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      }
       if (text === "slow") {
         await new Promise<void>((resolve) => (cancelTurn = resolve));
         return send({ id: m.id, result: { stopReason: "cancelled" } });

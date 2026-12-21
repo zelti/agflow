@@ -1,0 +1,260 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+import TopBar from "../components/TopBar.vue";
+import Icon from "../components/Icon.vue";
+import SignIcon from "../components/SignIcon.vue";
+import PermissionCard from "../components/PermissionCard.vue";
+import { api, ApiError, followEvents } from "../api.ts";
+import { t, kindLabel } from "../i18n.ts";
+import { usePanel } from "../stores/panel.ts";
+import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
+import { Timeline, blocks, inline, toolTitle } from "../timeline.ts";
+import type { LiveSession, SessionInfo, SessionState } from "../types.ts";
+
+const props = defineProps<{ id: string }>();
+const panel = usePanel();
+
+const live = ref<LiveSession>();
+const timeline = reactive(new Timeline());
+const draft = ref("");
+const sending = ref(false);
+const error = ref("");
+const released = ref("");
+const ended = ref(false);
+const scroller = ref<HTMLElement>();
+let stop = () => {};
+
+const info = computed<SessionInfo | undefined>(() => live.value ?? panel.sessionById(props.id));
+const state = computed<SessionState | undefined>(() => timeline.state ?? info.value?.state);
+const pending = computed(() => live.value?.permissions ?? []);
+const working = computed(() => state.value === "running" || state.value === "waiting-permission" || state.value === "starting");
+const open = computed(() => !ended.value && state.value !== "closed" && state.value !== "failed");
+
+async function loadLive() {
+  try {
+    live.value = await api.get<LiveSession>(`/sessions/${encodeURIComponent(props.id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      live.value = undefined;
+      ended.value = true;
+    }
+  }
+}
+
+function nearBottom(): boolean {
+  const el = document.scrollingElement;
+  return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+}
+async function toBottom(force = false) {
+  if (!force && !nearBottom()) return;
+  await nextTick();
+  window.scrollTo({ top: document.body.scrollHeight });
+}
+
+function connect() {
+  stop();
+  Object.assign(timeline, new Timeline());
+  ended.value = false;
+  released.value = "";
+  void loadLive().then(() => toBottom(true));
+  stop = followEvents(
+    props.id,
+    (event) => {
+      const stick = nearBottom();
+      timeline.add(event);
+      // A new or answered permission changes the cards; the daemon has the options.
+      if (event.event.type === "permission" || event.event.type === "permission-resolved" || event.event.type === "state") void loadLive().then(() => panel.refresh());
+      if (stick) void toBottom(true);
+    },
+    () => {
+      ended.value = true;
+      void panel.refresh();
+    },
+  );
+}
+watch(() => props.id, connect, { immediate: true });
+onBeforeUnmount(() => stop());
+
+async function send() {
+  const text = draft.value.trim();
+  if (!text || sending.value) return;
+  sending.value = true;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/prompt`, { text });
+    draft.value = "";
+    void toBottom(true);
+  } catch (e) {
+    error.value = e instanceof Error && /busy/.test(e.message) ? t("session.busy") : t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    sending.value = false;
+  }
+}
+
+/** Enter sends on a keyboard; on a touch screen Enter is a new line and the button sends. */
+const touch = matchMedia("(pointer: coarse)").matches;
+function enterToSend(event: KeyboardEvent) {
+  if (touch) return;
+  event.preventDefault();
+  void send();
+}
+
+async function cancel() {
+  await api.post(`/sessions/${encodeURIComponent(props.id)}/cancel`).catch(() => {});
+}
+
+async function release() {
+  try {
+    const result = await api.post<{ agent: string; acpSessionId?: string; cwd: string }>(`/sessions/${encodeURIComponent(props.id)}/release`);
+    released.value = t("session.released", { agent: result.agent === "agy" ? "Antigravity" : "Claude Code", id: result.acpSessionId ?? "?", cwd: result.cwd });
+    ended.value = true;
+    await panel.refresh();
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+function outcomeLabel(outcome: string): string {
+  if (outcome === "cancelled") return t("perm.cancelled");
+  return /reject|deny/i.test(outcome) ? t("perm.denied") : t("perm.approved");
+}
+/** Tool steps that asked for permission are shown by their permission card instead. */
+const askedTitles = computed(() => new Set(timeline.items.flatMap((item) => (item.kind === "permission" ? [item.title] : []))));
+
+const shown = computed(() => timeline.items.filter((item) => item.kind !== "tool" || !askedTitles.value.has(item.title)));
+
+function toolSign(status?: string) {
+  return status === "failed" ? "text-stop" : status === "completed" ? "text-safe-ink" : "text-ink-2";
+}
+</script>
+
+<template>
+  <TopBar back="/" :title="info ? where(info) : id" :sub="info ? `${t(`role.${info.role}`)} · ${info.choice.agent === 'agy' ? 'Antigravity' : 'Claude'} ${modelLabel(info.choice.model)}` : undefined">
+    <button v-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" @click="release">
+      <Icon name="release" />
+    </button>
+  </TopBar>
+
+  <!-- State strip: the sign the session wears now. -->
+  <div
+    v-if="state"
+    class="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 border-b-2 border-ink"
+    :class="{
+      'bg-must text-white': state === 'waiting-permission',
+      'bg-safe-ink text-white': state === 'running',
+      'bg-plate-2': state === 'idle' || state === 'starting' || state === 'closed',
+      'bg-stop text-white': state === 'failed',
+    }"
+  >
+    <div v-if="state === 'failed'" class="hazard h-1.5" aria-hidden="true" />
+    <div class="mx-auto flex h-11 max-w-3xl items-center gap-2.5 px-3" role="status" aria-live="polite">
+      <span :class="{ 'bg-white p-0.5': state === 'running' || state === 'waiting-permission' || state === 'failed' }"><SignIcon :sign="SIGN_OF[state]" :size="22" /></span>
+      <span class="sign text-[1.15rem]">{{ stateLabel(state) }}</span>
+      <span v-if="state === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
+        <span v-for="n in 3" :key="n" class="pulse size-1.5 bg-white" :style="{ animationDelay: `${n * 160}ms` }" />
+      </span>
+    </div>
+  </div>
+
+  <main ref="scroller" class="mx-auto max-w-3xl px-3 pb-44 pt-4">
+    <p v-if="!timeline.items.length && !pending.length" class="text-ink-2">{{ t("session.empty") }}</p>
+
+    <ol class="flex flex-col gap-3">
+      <li v-for="item in shown" :key="item.key">
+        <!-- You -->
+        <div v-if="item.kind === 'user'" class="ml-auto max-w-[88%] border-2 border-ink bg-ink px-3 py-2 text-plate sm:max-w-[75%]">
+          <span class="sr-only">{{ t("session.you") }}: </span>
+          <p class="whitespace-pre-wrap break-words">{{ item.text }}</p>
+        </div>
+
+        <!-- Agent -->
+        <div v-else-if="item.kind === 'agent'" class="max-w-[68ch]">
+          <template v-for="(block, i) in blocks(item.text)" :key="i">
+            <pre v-if="block.code" class="my-2 overflow-x-auto border-2 border-ink bg-white p-3 font-mono text-[0.85rem] leading-relaxed">{{ block.text }}</pre>
+            <p v-else class="my-2 whitespace-pre-wrap break-words text-[1.02rem] leading-relaxed">
+              <template v-for="(run, j) in inline(block.text)" :key="j"><code v-if="run.code" class="bg-plate-2 px-1 py-px font-mono text-[0.9em]">{{ run.text }}</code><template v-else>{{ run.text }}</template></template>
+            </p>
+          </template>
+        </div>
+
+        <!-- Reasoning, folded -->
+        <details v-else-if="item.kind === 'thought'" class="max-w-[68ch] text-ink-2">
+          <summary class="sign cursor-pointer text-[0.95rem] hover:text-ink">{{ t("session.thinking") }}</summary>
+          <p class="mt-1 whitespace-pre-wrap break-words border-l-0 text-[0.92rem]">{{ item.text }}</p>
+        </details>
+
+        <!-- Tool step -->
+        <div v-else-if="item.kind === 'tool'" class="flex items-baseline gap-2.5 text-[0.86rem]">
+          <span class="size-2.5 shrink-0 translate-y-[0.05rem]" :class="item.status === 'completed' ? 'bg-safe' : item.status === 'failed' ? 'bg-stop' : 'border-2 border-ink-2'" aria-hidden="true" />
+          <span v-if="item.toolKind" class="sign w-[4.75rem] shrink-0 text-[0.9rem]" :class="toolSign(item.status)">{{ kindLabel(item.toolKind) }}</span>
+          <span class="min-w-0 break-words font-mono">{{ toolTitle(item.title, item.toolKind) }}</span>
+        </div>
+
+        <!-- Permission -->
+        <template v-else-if="item.kind === 'permission'">
+          <PermissionCard v-if="!item.outcome && pending.find((r) => r.id === item.requestId)" :request="pending.find((r) => r.id === item.requestId)!" @answered="loadLive" />
+          <div v-else class="flex items-start gap-2.5 border-2 bg-white px-3 py-2" :class="item.outcome ? 'border-ink' : 'border-must'">
+            <SignIcon :sign="!item.outcome ? 'must' : /reject|deny|cancel/i.test(item.outcome) ? 'stop' : 'ok'" :size="22" />
+            <span class="min-w-0 flex-1">
+              <span class="block break-words font-mono text-[0.84rem]">{{ item.title }}</span>
+              <span v-if="item.outcome" class="sign text-[0.95rem]" :class="/reject|deny|cancel/i.test(item.outcome) ? 'text-stop' : 'text-safe-ink'">{{ outcomeLabel(item.outcome) }}</span>
+            </span>
+          </div>
+        </template>
+
+        <!-- End of turn -->
+        <div v-else-if="item.kind === 'turn'" class="flex items-center gap-3 text-[0.8rem] text-ink-2" role="separator">
+          <span class="h-0.5 flex-1 bg-rule" />
+          <span class="sign">{{ t("session.turnEnd") }}{{ item.stopReason !== "end_turn" ? ` · ${item.stopReason}` : "" }}</span>
+          <span class="h-0.5 flex-1 bg-rule" />
+        </div>
+
+        <!-- Error -->
+        <div v-else-if="item.kind === 'error'" class="flex items-start gap-2.5 border-2 border-stop bg-white p-3">
+          <SignIcon sign="stop" :size="22" />
+          <span class="break-words">{{ item.message }}</span>
+        </div>
+      </li>
+    </ol>
+
+    <p v-if="released" class="mt-4 border-2 border-ink bg-white p-3 text-[0.95rem]">{{ released }}</p>
+    <p v-else-if="!open" class="mt-4 flex items-center gap-2.5 text-ink-2"><SignIcon sign="off" :size="22" /> {{ t("session.ended") }}</p>
+  </main>
+
+  <!-- Composer -->
+  <form v-if="open" class="fixed inset-x-0 bottom-0 z-20 border-t-2 border-ink bg-plate" style="padding-bottom: env(safe-area-inset-bottom)" @submit.prevent="send">
+    <p v-if="error" role="alert" class="mx-auto max-w-3xl px-3 pt-2 text-[0.9rem] font-bold text-stop">{{ error }}</p>
+    <div class="mx-auto flex max-w-3xl items-end gap-2 p-2">
+      <label for="draft" class="sr-only">{{ t("session.placeholder") }}</label>
+      <textarea
+        id="draft"
+        v-model="draft"
+        rows="1"
+        :placeholder="t('session.placeholder')"
+        class="field max-h-40 min-h-12 flex-1 resize-none [field-sizing:content]"
+        @keydown.enter.exact="enterToSend"
+      />
+      <button v-if="working" type="button" class="btn border-stop bg-stop text-white hover:bg-[#a50d26]" @click="cancel">
+        <Icon name="stop" /> <span class="max-sm:sr-only">{{ t("session.stop") }}</span>
+      </button>
+      <button v-else type="submit" class="btn btn-ink" :disabled="sending || !draft.trim()">
+        <Icon name="send" /> <span class="max-sm:sr-only">{{ t("session.send") }}</span>
+      </button>
+    </div>
+  </form>
+</template>
+
+<style scoped>
+.pulse {
+  animation: pulse 1.2s ease-out infinite;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+</style>

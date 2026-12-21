@@ -1,0 +1,443 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-21T00:00:00Z",
+  "title": "Design System: agflow",
+  "extensions": {
+    "colorMeta": {
+      "plate": {
+        "role": "neutral",
+        "displayName": "White Aluminium",
+        "canonical": "oklch(96.3% 0.002 197.1)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#232424",
+          "#424242",
+          "#626363",
+          "#858686",
+          "#A9ABAB",
+          "#CFD1D1",
+          "#EDEFEF"
+        ]
+      },
+      "plate-shade": {
+        "role": "neutral",
+        "displayName": "Plate in Shade",
+        "canonical": "oklch(92.0% 0.004 219.5)",
+        "tonalRamp": [
+          "#0A0B0C",
+          "#232425",
+          "#414343",
+          "#626364",
+          "#848687",
+          "#A9ABAC",
+          "#CFD1D2",
+          "#ECEFF0"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule Grey",
+        "canonical": "oklch(82.9% 0.006 223.5)",
+        "tonalRamp": [
+          "#0A0B0C",
+          "#222425",
+          "#404344",
+          "#616465",
+          "#838788",
+          "#A7ACAD",
+          "#CDD2D4",
+          "#EBEFF1"
+        ]
+      },
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "oklch(23.8% 0.005 248.0)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#222426",
+          "#414344",
+          "#626365",
+          "#858688",
+          "#A9ABAC",
+          "#D0D1D2",
+          "#EDEEEF"
+        ]
+      },
+      "graphite-soft": {
+        "role": "neutral",
+        "displayName": "Graphite Soft",
+        "canonical": "oklch(41.9% 0.006 248.0)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#222426",
+          "#404345",
+          "#616466",
+          "#848689",
+          "#A9ABAD",
+          "#CFD1D3",
+          "#EDEFF0"
+        ]
+      },
+      "sign-white": {
+        "role": "neutral",
+        "displayName": "Sign White",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#ABABAB",
+          "#D1D1D1",
+          "#EEEEEE"
+        ]
+      },
+      "safe-green": {
+        "role": "secondary",
+        "displayName": "Safe Green",
+        "canonical": "oklch(55.4% 0.135 155.7)",
+        "tonalRamp": [
+          "#001104",
+          "#002D15",
+          "#06502D",
+          "#127646",
+          "#399C65",
+          "#72BE8F",
+          "#A5E2BA",
+          "#CBFDDC"
+        ]
+      },
+      "warning-yellow": {
+        "role": "secondary",
+        "displayName": "Warning Yellow",
+        "canonical": "oklch(84.0% 0.172 90.4)",
+        "tonalRamp": [
+          "#120A00",
+          "#2E2200",
+          "#524003",
+          "#786011",
+          "#A1821B",
+          "#CEA61D",
+          "#FBCB25",
+          "#FEEEBF"
+        ]
+      },
+      "mandatory-blue": {
+        "role": "primary",
+        "displayName": "Mandatory Blue",
+        "canonical": "oklch(49.8% 0.128 245.9)",
+        "tonalRamp": [
+          "#000C1F",
+          "#002642",
+          "#004573",
+          "#0268A6",
+          "#4B8CC2",
+          "#7EB1DD",
+          "#B0D6F9",
+          "#E2F1FE"
+        ]
+      },
+      "mandatory-blue-deep": {
+        "role": "primary",
+        "displayName": "Mandatory Blue Deep",
+        "canonical": "oklch(42.1% 0.101 242.4)",
+        "tonalRamp": [
+          "#000C1D",
+          "#002740",
+          "#05476D",
+          "#2D6993",
+          "#5C8CB1",
+          "#89B0CF",
+          "#B7D5EE",
+          "#E0F1FF"
+        ]
+      },
+      "mandatory-ink": {
+        "role": "primary",
+        "displayName": "Mandatory Ink",
+        "canonical": "oklch(94.3% 0.016 239.1)",
+        "tonalRamp": [
+          "#090C0E",
+          "#212527",
+          "#3E4347",
+          "#5E6469",
+          "#80878D",
+          "#A3ACB3",
+          "#C8D3DA",
+          "#E5F0F8"
+        ]
+      },
+      "prohibition-red": {
+        "role": "secondary",
+        "displayName": "Prohibition Red",
+        "canonical": "oklch(53.0% 0.207 22.3)",
+        "tonalRamp": [
+          "#220000",
+          "#4A010A",
+          "#810018",
+          "#BA0628",
+          "#DF4C51",
+          "#FB817F",
+          "#FDBFBC",
+          "#FFE9E7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The lowercase 'agflow' in the top bar (1.6rem) and on login (3.2rem)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Mandatory plate heading and count; login title at 1.9rem."
+      },
+      "title": {
+        "displayName": "Section Title",
+        "purpose": "Uppercase section headings."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Every button label."
+      },
+      "label": {
+        "displayName": "Sign Label",
+        "purpose": "State, kind and pool labels."
+      },
+      "name": {
+        "displayName": "Name",
+        "purpose": "Project or session name on a plate."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Content and agent prose (68ch max in a session)."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Role and model lines, timestamps, hints in graphite soft."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Commands, tool titles, code, paths."
+      }
+    },
+    "shadows": [],
+    "borders": [
+      {
+        "name": "plate-frame",
+        "value": "3px solid #1D1F21",
+        "purpose": "Plates that stand for a thing: sessions, pools, projects, tickets."
+      },
+      {
+        "name": "control-frame",
+        "value": "2px solid currentColor",
+        "purpose": "Buttons, fields, inline notices, code blocks, gauge tracks, the mandatory plate's outer frame."
+      }
+    ],
+    "patterns": [
+      {
+        "name": "hazard-band",
+        "value": "repeating-linear-gradient(-45deg, #1D1F21 0 10px, #F5C400 10px 20px)",
+        "purpose": "Failed and blocked states only; 6px on plates and strips, 8px on the login lockout."
+      }
+    ],
+    "focus": {
+      "value": "3px solid #1D1F21, offset 2px (0 on fields)",
+      "onDark": "3px solid #F5C400"
+    },
+    "motion": [
+      {
+        "name": "press",
+        "value": "120ms ease-out, translateY(1px)",
+        "purpose": "Button background, colour and press."
+      },
+      {
+        "name": "gauge",
+        "value": "width 500ms ease-out",
+        "purpose": "Quota fill changes."
+      },
+      {
+        "name": "running-pulse",
+        "value": "1.2s ease-out infinite, opacity 0.35 to 1, 160ms stagger",
+        "purpose": "Three white squares on the running state strip."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "1ms",
+        "purpose": "All animation and transition durations collapse under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ],
+    "assets": [
+      {
+        "path": "app/web/public/icon.svg",
+        "provenance": "Authored SVG."
+      },
+      {
+        "path": "app/web/public/icon-192.png",
+        "provenance": "Rendered from authored SVG with rsvg-convert."
+      },
+      {
+        "path": "app/web/public/icon-512.png",
+        "provenance": "Rendered from authored SVG with rsvg-convert."
+      },
+      {
+        "path": "app/web/public/icon-maskable-512.png",
+        "provenance": "Rendered from authored SVG with rsvg-convert."
+      },
+      {
+        "path": "app/web/public/badge.png",
+        "provenance": "Rendered from authored SVG with rsvg-convert."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Ink Button",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "Primary action: Send, Ask, Run, Sign in.",
+      "html": "<button class=\"ds-btn ds-btn-ink\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"M4 12h15M13 6l6 6-6 6\"/></svg> Send</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; padding: 0 1.1rem; font-family: 'Barlow Condensed', 'Barlow', system-ui, sans-serif; font-weight: 700; font-size: 1.15rem; text-transform: uppercase; letter-spacing: 0.03em; border: 2px solid currentColor; border-radius: 0; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out, transform 120ms ease-out; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid var(--color-ink, #1D1F21); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.45; cursor: not-allowed; } .ds-btn-ink { background: var(--color-ink, #1D1F21); color: var(--color-plate, #F1F3F3); border-color: var(--color-ink, #1D1F21); } .ds-btn-ink:hover { background: #000; }"
+    },
+    {
+      "name": "Line Button",
+      "kind": "button",
+      "refersTo": "button-line",
+      "description": "Secondary action: Plan, Log out, Push off.",
+      "html": "<button class=\"ds-btn ds-btn-line\">Plan</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; padding: 0 1.1rem; font-family: 'Barlow Condensed', 'Barlow', system-ui, sans-serif; font-weight: 700; font-size: 1.15rem; text-transform: uppercase; letter-spacing: 0.03em; border: 2px solid currentColor; border-radius: 0; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out, transform 120ms ease-out; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid var(--color-ink, #1D1F21); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.45; cursor: not-allowed; } .ds-btn-line { background: transparent; color: var(--color-ink, #1D1F21); } .ds-btn-line:hover { background: var(--color-plate-2, #E2E5E6); }"
+    },
+    {
+      "name": "Approve / Deny Pair",
+      "kind": "button",
+      "refersTo": "button-approve",
+      "description": "The answer to a permission request, at the foot of a blue card; docks to the bottom edge on phones.",
+      "html": "<div class=\"ds-answer\"><button class=\"ds-btn ds-approve\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"m4.5 12.5 5 5 10-11\"/></svg> Approve</button><button class=\"ds-btn ds-deny\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"m6 6 12 12M18 6 6 18\"/></svg> Deny</button></div>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; padding: 0 1.1rem; font-family: 'Barlow Condensed', 'Barlow', system-ui, sans-serif; font-weight: 700; font-size: 1.15rem; text-transform: uppercase; letter-spacing: 0.03em; border: 2px solid currentColor; border-radius: 0; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out, transform 120ms ease-out; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid var(--color-ink, #1D1F21); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.45; cursor: not-allowed; } .ds-answer { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: #00527F; border-top: 2px solid #00527F; } .ds-approve { background: #fff; color: var(--color-must, #0067A6); border-color: #fff; } .ds-approve:hover { background: var(--color-must-ink, #E3EEF6); } .ds-deny { background: var(--color-must, #0067A6); color: #fff; border-color: var(--color-must, #0067A6); } .ds-deny:hover { background: #00527F; } .ds-answer .ds-btn:focus-visible { outline-color: var(--color-warn, #F5C400); }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Text input, textarea and select: sign white, 2px graphite frame, square.",
+      "html": "<input class=\"ds-field\" placeholder=\"Write to the agent\">",
+      "css": ".ds-field { width: 100%; min-height: 3rem; padding: 0.6rem 0.8rem; background: #fff; border: 2px solid var(--color-ink, #1D1F21); border-radius: 0; font: 400 1rem/1.45 'Barlow', system-ui, sans-serif; color: var(--color-ink, #1D1F21); caret-color: var(--color-must, #0067A6); } .ds-field::placeholder { color: #6B6E70; } .ds-field:focus-visible { outline: 3px solid var(--color-ink, #1D1F21); outline-offset: 0; }"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "Graphite frame across the top: wordmark or back, title, settings.",
+      "html": "<header class=\"ds-topbar\"><a class=\"ds-tb-icon\" href=\"#\" aria-label=\"Back\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"M15 4 7 12l8 8\"/></svg></a><div class=\"ds-tb-title\"><div class=\"ds-tb-sign\">demo #2</div><div class=\"ds-tb-sub\">Run · Claude Sonnet</div></div><a class=\"ds-tb-icon\" href=\"#\" aria-label=\"Settings\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/><rect x=\"7\" y=\"4\" width=\"3\" height=\"4\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"14\" y=\"10\" width=\"3\" height=\"4\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"9\" y=\"16\" width=\"3\" height=\"4\" fill=\"currentColor\" stroke=\"none\"/></svg></a></header>",
+      "css": ".ds-topbar { display: flex; align-items: center; gap: 0.5rem; height: 3.5rem; padding: 0 0.5rem; background: var(--color-ink, #1D1F21); color: var(--color-plate, #F1F3F3); } .ds-tb-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: inherit; } .ds-tb-icon:hover { background: #000; } .ds-tb-icon:focus-visible { outline: 3px solid var(--color-warn, #F5C400); outline-offset: 2px; } .ds-tb-title { flex: 1; min-width: 0; line-height: 1.2; } .ds-tb-sign { font: 700 1.25rem/1.05 'Barlow Condensed', 'Barlow', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; } .ds-tb-sub { font: 400 0.8rem 'Barlow', sans-serif; color: #B8BCBE; }"
+    },
+    {
+      "name": "Session Plate",
+      "kind": "card",
+      "refersTo": "plate",
+      "description": "Combination sign for a session: pictogram field, text panel, state label in its safety colour; failed adds the hazard band.",
+      "html": "<a class=\"ds-plate ds-plate-failed\" href=\"#\"><span class=\"ds-hazard\" aria-hidden=\"true\"></span><span class=\"ds-pict\"><svg width=\"34\" height=\"34\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><circle cx=\"16\" cy=\"16\" r=\"15\" fill=\"#fff\"/><circle cx=\"16\" cy=\"16\" r=\"12.6\" fill=\"none\" stroke=\"var(--color-stop, #C8102E)\" stroke-width=\"4.4\"/><path d=\"M7.1 7.1 24.9 24.9\" stroke=\"var(--color-stop, #C8102E)\" stroke-width=\"4.4\"/></svg></span><span class=\"ds-body\"><span class=\"ds-txt\"><span class=\"ds-name\">demo</span><span class=\"ds-meta\">Chat · Claude Sonnet</span></span><span class=\"ds-state\"><span class=\"ds-label\">Failed</span><span class=\"ds-meta\">8 min ago</span></span><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"square\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"m9 4 8 8-8 8\"/></svg></span></a>",
+      "css": ".ds-plate { position: relative; display: flex; align-items: stretch; border: 3px solid var(--color-ink, #1D1F21); background: var(--color-plate, #F1F3F3); color: var(--color-ink, #1D1F21); text-decoration: none; font-family: 'Barlow', sans-serif; } .ds-plate:hover { background: var(--color-plate-2, #E2E5E6); } .ds-plate:focus-visible { outline: 3px solid var(--color-ink, #1D1F21); outline-offset: 2px; } .ds-plate-failed { border-color: var(--color-stop, #C8102E); } .ds-hazard { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: repeating-linear-gradient(-45deg, var(--color-ink, #1D1F21) 0 10px, var(--color-warn, #F5C400) 10px 20px); } .ds-pict { display: grid; place-items: center; width: 3.5rem; flex-shrink: 0; background: #fff; border-right: 3px solid; border-color: inherit; } .ds-body { display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.75rem; padding: 0.625rem 0.5rem 0.625rem 0.75rem; } .ds-txt { flex: 1; min-width: 0; } .ds-name { display: block; font-weight: 700; font-size: 1.05rem; } .ds-meta { display: block; font-size: 0.8rem; color: var(--color-ink-2, #4A4D50); } .ds-state { text-align: right; } .ds-label { display: block; font: 700 0.95rem/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-stop, #C8102E); } .ds-plate svg:last-child { color: var(--color-ink-2, #4A4D50); }"
+    },
+    {
+      "name": "Mandatory Plate",
+      "kind": "custom",
+      "refersTo": "mandatory-plate",
+      "description": "The pending-permissions block: blue band, inverted mandatory sign, count, one card per request.",
+      "html": "<section class=\"ds-must\"><h2 class=\"ds-must-h\"><svg width=\"34\" height=\"34\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><circle cx=\"16\" cy=\"16\" r=\"15\" fill=\"#fff\"/><rect x=\"14\" y=\"7\" width=\"4\" height=\"12\" fill=\"var(--color-must, #0067A6)\"/><rect x=\"14\" y=\"21.5\" width=\"4\" height=\"4\" fill=\"var(--color-must, #0067A6)\"/></svg><span>Your approval</span><span class=\"ds-must-n\">1</span></h2><div class=\"ds-must-card\"><div class=\"ds-must-meta\"><span>demo #2 · Run</span><span>4 min ago</span></div><p class=\"ds-must-cmd\"><span class=\"ds-kind\">Command</span><code>pnpm test</code></p></div></section>",
+      "css": ".ds-must { border: 2px solid var(--color-must, #0067A6); background: var(--color-must, #0067A6); color: #fff; } .ds-must-h { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding: 0.75rem 1rem 0.5rem; font: 700 1.7rem/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; } .ds-must-n { margin-left: auto; } .ds-must-card { border-top: 2px solid #00527F; } .ds-must-meta { display: flex; justify-content: space-between; padding: 0.75rem 1rem 0; font: 400 0.85rem 'Barlow', sans-serif; color: var(--color-must-ink, #E3EEF6); } .ds-must-cmd { margin: 0; padding: 0.25rem 1rem 0.75rem; font-size: 0.92rem; } .ds-must-cmd code { font-family: 'JetBrains Mono', ui-monospace, monospace; } .ds-kind { margin-right: 0.5rem; padding: 1px 6px; background: #fff; color: var(--color-must, #0067A6); font: 700 0.85rem/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; }"
+    },
+    {
+      "name": "Quota Gauge",
+      "kind": "custom",
+      "refersTo": "gauge-track",
+      "description": "One pool: label, warning sign when low, two framed bars; graphite when healthy, yellow under 30 %, red under 10 %.",
+      "html": "<div class=\"ds-gauge\"><div class=\"ds-g-head\"><span>Claude Code</span><svg width=\"22\" height=\"22\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><path d=\"M16 2.5 30.5 28.5H1.5Z\" fill=\"var(--color-warn, #F5C400)\" stroke=\"var(--color-ink, #1D1F21)\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><rect x=\"14.4\" y=\"11\" width=\"3.2\" height=\"9.5\" fill=\"var(--color-ink, #1D1F21)\"/><rect x=\"14.4\" y=\"22.5\" width=\"3.2\" height=\"3.2\" fill=\"var(--color-ink, #1D1F21)\"/></svg></div><div class=\"ds-g-row\"><b>5 h</b><span><b>22 %</b> · resets in 2 h</span></div><div class=\"ds-g-bar\" role=\"meter\" aria-valuenow=\"22\" aria-valuemin=\"0\" aria-valuemax=\"100\"><div class=\"ds-g-fill ds-low\" style=\"width:22%\"></div></div><div class=\"ds-g-row\"><b>Week</b><span><b>75 %</b></span></div><div class=\"ds-g-bar\" role=\"meter\" aria-valuenow=\"75\" aria-valuemin=\"0\" aria-valuemax=\"100\"><div class=\"ds-g-fill\" style=\"width:75%\"></div></div></div>",
+      "css": ".ds-gauge { border: 3px solid var(--color-ink, #1D1F21); background: var(--color-plate, #F1F3F3); padding: 0.625rem 0.75rem 0.75rem; font-family: 'Barlow', sans-serif; color: var(--color-ink, #1D1F21); } .ds-g-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; font: 700 1.05rem/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; } .ds-g-row { display: flex; justify-content: space-between; font-size: 0.85rem; } .ds-g-bar { height: 0.75rem; margin: 0.25rem 0 0.375rem; border: 2px solid var(--color-ink, #1D1F21); background: #fff; } .ds-g-fill { height: 100%; background: var(--color-ink, #1D1F21); transition: width 500ms ease-out; } .ds-low { background: var(--color-warn, #F5C400); } .ds-critical { background: var(--color-stop, #C8102E); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Site Signboard",
+    "overview": "The panel reads like the signboard at a construction site gate: white aluminium plates bolted to a graphite frame, each one carrying a pictogram and a short condensed uppercase label. Agent state is spoken in the ISO 7010 / NCh 1411 safety colour code, and only in it. Blue is a mandatory action (your approval), green a safe condition (running), yellow a warning, red a prohibition (failed). A plate with no real state stays graphite on aluminium. The point is that one glance answers \"does anything wait on me?\", and that colour can be trusted to mean state every time.\n\nDensity is operational, not decorative. Plates stack with 8px gaps, labels are terse, and the first thing on the home screen is the blue mandatory plate when anything is pending. The system is flat, square and framed: thick graphite rules do the work that shadows and radii do elsewhere. Spanish and English share every layout; nothing depends on label length beyond truncation.\n\nThe world rejects the dark developer-tool sidebar dashboard. Graphite is the frame (top bar, the login header, the \"you\" bubble in a session), never the ground.",
+    "keyCharacteristics": [
+      "Cool aluminium ground (plate) under graphite type, with graphite as the frame colour.",
+      "Four safety colours, each bound to one agent state, appearing only where that state exists.",
+      "Pictograms keep their ISO shapes: circle = mandatory, triangle = warning, square = safe, ringed slash = prohibited.",
+      "Square corners everywhere; 3px plate frames, 2px control frames.",
+      "Condensed uppercase Barlow for sign labels, mixed-case Barlow for content, JetBrains Mono for commands and paths.",
+      "No shadows, no gradients except the hazard band."
+    ],
+    "rules": [
+      {
+        "name": "The Colour-Is-State Rule",
+        "body": "A safety colour appears only where its agent state exists right now. No accent fills, no brand-coloured links, no decorative green. If nothing is pending, nothing on the screen is blue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hazard Reserve Rule",
+        "body": "The black-yellow 45° hazard band marks failure and blocked states only: a failed session plate or strip, a locked-out login. It is never a decorative divider.",
+        "section": "colors"
+      },
+      {
+        "name": "The Graphite Gauge Rule",
+        "body": "A healthy quota gauge fills in graphite, not green. Green means an agent is running; quota only earns colour when it turns low (yellow) or critical (red).",
+        "section": "colors"
+      },
+      {
+        "name": "The Sign Voice Rule",
+        "body": "Condensed uppercase is for sign labels: headings, state, kind, buttons. Content (names, prose, model lines) stays mixed-case Barlow, and anything executable or a path is mono. Never set a sentence in the sign voice.",
+        "section": "typography"
+      },
+      {
+        "name": "The Bolted Flat Rule",
+        "body": "Surfaces are flat panels fixed to the frame. Separation comes from a graphite rule or a tone step, never from a shadow, blur, or lift on hover. Pressing a button moves it down 1px, the only motion that suggests depth.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Two Gauges Rule",
+        "body": "3px frames a plate that stands for a thing (a session, a pool, a project, a ticket); 2px frames a control or an inline note. No other border weights, no radius.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Combination Sign Rule",
+        "body": "A thing with a state is drawn as a combination sign: pictogram in its own white field, text panel beside it, one frame around both. The pictogram and the label always agree.",
+        "section": "components"
+      },
+      {
+        "name": "The Thumb Dock Rule",
+        "body": "On phones the first pending answer is never scrolled away: its Approve/Deny pair docks to the bottom edge with a 3px graphite rule above it.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do bind every safety colour to an agent state: blue = waiting on you, green = running/done, yellow = warning or low quota, red = failed, denied or critical.",
+      "Do draw stateful things as combination signs: pictogram in a sign-white field, text panel beside it, one 3px frame.",
+      "Do keep pictograms in their ISO 7010 shapes: circle mandatory, triangle warning, square safe, ringed slash prohibited.",
+      "Do use square corners and the two frame gauges (3px plates, 2px controls).",
+      "Do set sign labels in Barlow Condensed 700 uppercase, content in Barlow, commands and paths in JetBrains Mono.",
+      "Do keep touch targets at 44px or more and dock the first Approve/Deny pair to the bottom edge on phones.",
+      "Do ship interface icons as inline SVG on the 24 grid with a 2.4 square-capped stroke."
+    ],
+    "donts": [
+      "Don't turn the panel into a dark developer-tool sidebar dashboard; graphite is the frame, aluminium is the ground.",
+      "Don't use a safety colour as an accent, brand colour, link colour or decoration.",
+      "Don't use the hazard band anywhere but failed or blocked states.",
+      "Don't fill a healthy quota gauge in green.",
+      "Don't add shadows, blur, gradients (other than the hazard band) or border radius.",
+      "Don't set small safe-green text on the aluminium plate (4.0:1); green belongs on fills and pictograms, or on text large enough for AA.",
+      "Don't set sentences or content in the condensed uppercase sign voice."
+    ]
+  }
+}
