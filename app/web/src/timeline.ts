@@ -78,8 +78,31 @@ export function blocks(text: string): { code: boolean; text: string }[] {
 }
 
 /** Prose split into plain runs and `inline code`. */
-export function inline(text: string): { code: boolean; text: string }[] {
-  return text.split(/`([^`\n]+)`/).map((part, index) => ({ code: index % 2 === 1, text: part })).filter((p) => p.text);
+export interface InlineRun {
+  kind: "text" | "code" | "bold" | "link";
+  text: string;
+  /** Only for links the browser can open (http/https); file:// and relative links show as plain text. */
+  href?: string;
+}
+
+/** The inline markdown agents use: `code`, **bold** and [label](url). Everything else stays as text. */
+export function inline(text: string): InlineRun[] {
+  const runs: InlineRun[] = [];
+  const pattern = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const at = match.index ?? 0;
+    if (at > last) runs.push({ kind: "text", text: text.slice(last, at) });
+    if (match[1] !== undefined) runs.push({ kind: "code", text: match[1] });
+    else if (match[2] !== undefined) runs.push({ kind: "bold", text: match[2] });
+    else if (match[3] !== undefined) {
+      const url = match[4] ?? "";
+      runs.push(/^https?:\/\//.test(url) ? { kind: "link", text: match[3], href: url } : { kind: "code", text: match[3] });
+    }
+    last = at + match[0].length;
+  }
+  if (last < text.length) runs.push({ kind: "text", text: text.slice(last) });
+  return runs;
 }
 
 /** A tool title without the kind word the agent often repeats ("Read sum.js" under kind read). */

@@ -172,7 +172,7 @@ function toolSign(status?: string) {
           <template v-for="(block, i) in blocks(item.text)" :key="i">
             <pre v-if="block.code" class="my-2 overflow-x-auto border-2 border-ink bg-white p-3 font-mono text-[0.85rem] leading-relaxed">{{ block.text }}</pre>
             <p v-else class="my-2 whitespace-pre-wrap break-words text-[1.02rem] leading-relaxed">
-              <template v-for="(run, j) in inline(block.text)" :key="j"><code v-if="run.code" class="bg-plate-2 px-1 py-px font-mono text-[0.9em]">{{ run.text }}</code><template v-else>{{ run.text }}</template></template>
+              <template v-for="(run, j) in inline(block.text)" :key="j"><code v-if="run.kind === 'code'" class="bg-plate-2 px-1 py-px font-mono text-[0.9em]">{{ run.text }}</code><strong v-else-if="run.kind === 'bold'" class="font-bold">{{ run.text }}</strong><a v-else-if="run.kind === 'link'" :href="run.href" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2">{{ run.text }}</a><template v-else>{{ run.text }}</template></template>
             </p>
           </template>
         </div>
