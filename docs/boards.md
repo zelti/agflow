@@ -1,6 +1,6 @@
 # Writing a board adapter
 
-A board adapter tells agents-flow where tickets live. It is a bash file in `boards/<name>.sh`; `install.sh` copies it to the project as `.agents-flow/board.sh` (plus any board it declares with `# requires: <name>`, copied to `.agents-flow/boards/<name>.sh`).
+A board adapter tells agflow where tickets live. It is a bash file in `boards/<name>.sh`; `install.sh` copies it to the project as `.agents-flow/board.sh` (plus any board it declares with `# requires: <name>`, copied to `.agents-flow/boards/<name>.sh`).
 
 The board is independent of the stack, and of the **code host** (PRs, CI, merges), which is GitHub in v1 through `host_pr_create`, `host_pr_checks`, `host_pr_merge` and `host_pr_summary` in `core/lib.sh`.
 

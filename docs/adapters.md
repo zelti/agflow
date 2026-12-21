@@ -1,6 +1,6 @@
 # Writing a stack adapter
 
-A stack adapter tells agents-flow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. It is a bash file in `adapters/<name>.sh`; `install.sh` copies it to the project as `.agents-flow/adapter.sh`, and `.agents-flow/lib.sh` sources it.
+A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. It is a bash file in `adapters/<name>.sh`; `install.sh` copies it to the project as `.agents-flow/adapter.sh`, and `.agents-flow/lib.sh` sources it.
 
 Shipped adapters:
 
@@ -46,7 +46,7 @@ Add the matching rules for agents in `templates/rules/adapters/<name>.md` (how t
 
 ```bash
 #!/usr/bin/env bash
-# agents-flow stack adapter: <stack>.
+# agflow stack adapter: <stack>.
 #
 # Conf keys (optional):
 #   MY_KEY=default        # what it does

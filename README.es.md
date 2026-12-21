@@ -1,10 +1,15 @@
-# agents-flow
+# agflow
 
 [English](README.md) · **Español**
 
 **Permite que varios agentes de IA programen en el mismo proyecto a la vez sin pisarse, y sin publicar nada que tú no hayas pedido.**
 
-agents-flow es un conjunto pequeño de scripts, hooks y reglas que se instala dentro de un proyecto. Funciona con Claude Code y Antigravity, con una o varias sesiones de cada uno.
+agflow tiene dos partes:
+
+- **El kit del proyecto:** un conjunto pequeño de scripts, hooks y reglas que se instala dentro de un proyecto. Funciona con Claude Code y Antigravity, con una o varias sesiones de cada uno. Este README habla sobre todo de él.
+- **El panel** (en construcción, en `app/`): un servicio local y el comando `agflow`, que lanzan los agentes por ti, muestran lo que hacen y te dejan responder sus pedidos de permiso desde la terminal o, más adelante, desde el celular. Usa el kit; el kit funciona sin él.
+
+(El kit se llamaba agents-flow. Dentro de los proyectos sus archivos mantienen ese nombre por ahora: `.agents-flow/` y `.agents-flow.conf`.)
 
 ## El problema
 
@@ -16,7 +21,7 @@ Abre dos o tres sesiones de agentes en el mismo repositorio y, tarde o temprano:
 - uno dice "listo" con los tests en rojo;
 - uno sube cambios a producción sin preguntar.
 
-Escribir "por favor no hagas eso" en las instrucciones no alcanza. agents-flow pone las reglas **en el entorno**: un tablero de tareas, un espacio de trabajo separado por ticket, una revisión que corre cada vez que un agente intenta terminar y comandos que directamente están bloqueados.
+Escribir "por favor no hagas eso" en las instrucciones no alcanza. agflow pone las reglas **en el entorno**: un tablero de tareas, un espacio de trabajo separado por ticket, una revisión que corre cada vez que un agente intenta terminar y comandos que directamente están bloqueados.
 
 ## Cómo funciona, en un dibujo
 
@@ -82,12 +87,12 @@ gitGraph
 Requisitos: Linux (o WSL), bash 4+, git, python3, `flock`; `gh` para los tableros de GitHub; las herramientas de tu stack (por ejemplo PHP DevForge para Laravel, node para JavaScript).
 
 ```bash
-git clone https://github.com/zelti/agents-flow.git ~/agents-flow
-~/agents-flow/install.sh --dry-run ~/ruta/al/proyecto   # muestra qué escribiría
-~/agents-flow/install.sh ~/ruta/al/proyecto             # hace 5 o 6 preguntas e instala
+git clone https://github.com/zelti/agflow.git ~/agflow
+~/agflow/install.sh --dry-run ~/ruta/al/proyecto   # muestra qué escribiría
+~/agflow/install.sh ~/ruta/al/proyecto             # hace 5 o 6 preguntas e instala
 ```
 
-Haz commit de los archivos nuevos en `main` y en `develop`, abre una sesión de agente en el proyecto y dile: *"toma un ticket disponible"*. Para actualizar después: `~/agents-flow/update.sh ~/ruta/al/proyecto`.
+Haz commit de los archivos nuevos en `main` y en `develop`, abre una sesión de agente en el proyecto y dile: *"toma un ticket disponible"*. Para actualizar después: `~/agflow/update.sh ~/ruta/al/proyecto`.
 
 ## Piezas intercambiables
 

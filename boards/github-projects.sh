@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow board adapter: GitHub Project (v2) + issues + labels.
+# agflow board adapter: GitHub Project (v2) + issues + labels.
 # requires: github-issues
 #
 # Same as github-issues (labels for owner, blocked and in-develop), but the state lives in the

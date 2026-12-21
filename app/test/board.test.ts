@@ -47,7 +47,7 @@ function setupLocalBoardProject(workDir: string): Project {
   });
 
   git(demoDir, "add", "-A");
-  git(demoDir, "commit", "-qm", "install agents-flow");
+  git(demoDir, "commit", "-qm", "install agflow");
   git(demoDir, "push", "-q", "origin", "main");
   git(demoDir, "push", "-q", "origin", "main:develop");
 

@@ -5,10 +5,15 @@ import { parseArgs } from "node:util";
 import type { PermissionRequest, Project, QuotaSnapshot, SessionInfo, StoredEvent } from "../shared/types.ts";
 import { call, DaemonError, follow } from "./client.ts";
 
-const HELP = `agflow: run Claude Code and Antigravity sessions for your agents-flow projects
+const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow projects
+
+  agflow init <path> [--dry-run]        install the project kit into a project (runs install.sh)
+  agflow update <path>                  update a project's kit (runs update.sh)
 
   agflow serve                          start the service (keep it running, or install it as a service)
   agflow status                         projects, live sessions, pending permissions, quota
+  agflow install-service [--print]      run agflow as a systemd user service (--print shows the unit)
+  agflow uninstall-service
 
   agflow project add <path> [--name n]  register a project (a folder with .agents-flow.conf)
   agflow project list | remove <name>
@@ -34,6 +39,11 @@ const yellow = (s: string) => (process.stdout.isTTY ? `\x1b[33m${s}\x1b[0m` : s)
 const red = (s: string) => (process.stdout.isTTY ? `\x1b[31m${s}\x1b[0m` : s);
 
 async function main(argv: string[]): Promise<void> {
+  // init and update pass every argument (--dry-run, --yes…) through to the kit's scripts.
+  if (argv[0] === "init" || argv[0] === "update") {
+    const { runKit } = await import("./kit.ts");
+    process.exit(runKit(argv[0] === "init" ? "install.sh" : "update.sh", argv.slice(1)));
+  }
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -43,6 +53,7 @@ async function main(argv: string[]): Promise<void> {
       effort: { type: "string" },
       name: { type: "string" },
       always: { type: "boolean" },
+      print: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -61,6 +72,14 @@ async function main(argv: string[]): Promise<void> {
     }
     case "status":
       return status();
+    case "install-service": {
+      const { installService } = await import("./service.ts");
+      return installService(values.print === true);
+    }
+    case "uninstall-service": {
+      const { uninstallService } = await import("./service.ts");
+      return uninstallService();
+    }
     case "project":
       return project(args, values.name);
     case "tickets": {

@@ -1,6 +1,6 @@
 # Multi-agent workflow (Claude Code + Antigravity)
 
-Designed and tested in December 2026 in a real project (Laravel on PHP DevForge). This repo (`agents-flow`) turns it into something installable in any project.
+Designed and tested in December 2026 in a real project (Laravel on PHP DevForge). This repo (`agflow`) turns it into something installable in any project.
 
 ## Problem
 

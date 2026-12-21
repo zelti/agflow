@@ -12,7 +12,7 @@ You have **several AI assistants coding the same project at the same time**: say
 - one ships to production without you asking;
 - one says "done" and leaves the tests broken.
 
-**agents-flow is a set of rules and scripts installed into a project so that none of this happens.** Picture a building site with a task board, a room for each worker, an inspector at the door and a site manager.
+**agflow is a set of rules and scripts installed into a project so that none of this happens.** Picture a building site with a task board, a room for each worker, an inspector at the door and a site manager.
 
 ## The pieces
 
@@ -114,12 +114,12 @@ The installer writes into `AGENTS.md` and `CLAUDE.md` (the files agents read whe
 
 | Layer | Owner | What it contains |
 |---|---|---|
-| 1. Flow | agents-flow | tickets, rooms, plan, checks, guards, publishing |
-| 2. Stack adapter | agents-flow, one per stack | how to install, test, format, build and serve a room |
+| 1. Flow | agflow | tickets, rooms, plan, checks, guards, publishing |
+| 2. Stack adapter | agflow, one per stack | how to install, test, format, build and serve a room |
 | 3. Project | each project | what it is, business rules, language of commits and UI |
 
 Plus the **board adapter**, chosen per project and independent of the stack. When you improve the flow you run `update.sh` in each project and only the flow parts change.
 
 ## Why a separate repository
 
-All of this was first built inside one project, wired to its names, IDs and stack. agents-flow pulls it out so any project can install it with one command, keep its own rules, and update when you choose.
+All of this was first built inside one project, wired to its names, IDs and stack. agflow pulls it out so any project can install it with one command, keep its own rules, and update when you choose.

@@ -4,10 +4,10 @@
 
 ## Step by step
 
-### 1. Get agents-flow once
+### 1. Get agflow once
 
 ```bash
-git clone https://github.com/zelti/agents-flow.git ~/agents-flow
+git clone https://github.com/zelti/agflow.git ~/agflow
 ```
 
 This folder is the **source**. You don't work inside it: you install from it into your projects.
@@ -15,7 +15,7 @@ This folder is the **source**. You don't work inside it: you install from it int
 ### 2. See what it would do, without touching anything
 
 ```bash
-~/agents-flow/install.sh --dry-run ~/path/to/project
+~/agflow/install.sh --dry-run ~/path/to/project
 ```
 
 It lists every file it would create or change, with the differences. Review before anything is written.
@@ -23,7 +23,7 @@ It lists every file it would create or change, with the differences. Review befo
 ### 3. Install
 
 ```bash
-~/agents-flow/install.sh ~/path/to/project
+~/agflow/install.sh ~/path/to/project
 ```
 
 The first time it asks a few questions, most with a guessed answer:
@@ -75,17 +75,17 @@ Both, for a concrete reason:
 ### 6. Update later
 
 ```bash
-cd ~/agents-flow && git pull
+cd ~/agflow && git pull
 ./update.sh --dry-run ~/path/to/project
 ./update.sh ~/path/to/project
 ```
 
-It rewrites only agents-flow's files, and keeps a list (`.agents-flow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
+It rewrites only agflow's files, and keeps a list (`.agents-flow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
 
-### Why copy the scripts instead of calling them from `~/agents-flow`?
+### Why copy the scripts instead of calling them from `~/agflow`?
 
 - **The project is self-contained:** any agent, another computer or a fresh clone has everything without installing anything else.
-- **Pinned version:** each project uses the version you installed. An agents-flow update can't break all your projects at once; you choose when to run `update.sh` in each.
+- **Pinned version:** each project uses the version you installed. An agflow update can't break all your projects at once; you choose when to run `update.sh` in each.
 
 ## What it needs, and why
 

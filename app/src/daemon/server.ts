@@ -33,7 +33,7 @@ const StartBody = z.object({
 const PromptBody = z.object({ text: z.string().min(1) });
 const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
 
-/** Lowest agents-flow version whose command guard enforces read-only sessions for Antigravity. */
+/** Lowest agflow version whose command guard enforces read-only sessions for Antigravity. */
 const READ_ONLY_GUARD_VERSION = [1, 5, 0];
 
 export function createApp(deps: ServerDeps): Hono {
@@ -145,7 +145,9 @@ export function createApp(deps: ServerDeps): Hono {
     const request = manager.pendingPermissions().find((r) => r.id === id);
     if (!request) throw new Error(`no pending permission request ${id}`);
     const kinds = decision === "allow" ? ["allow_once"] : decision === "allow-always" ? ["allow_always", "allow_once"] : ["reject_once", "reject_always"];
-    const option = kinds.map((k) => request.options.find((o) => o.kind === k)).find((o) => o !== undefined);
+    // Never pick an option that turns off the agent's permission checks (Claude's "bypass permissions").
+    const safe = request.options.filter((o) => !/bypass/i.test(`${o.optionId} ${o.name}`));
+    const option = kinds.map((k) => safe.find((o) => o.kind === k)).find((o) => o !== undefined);
     manager.resolvePermission(id, option?.optionId);
     return c.json({ ok: true, option: option?.name ?? "cancelled" });
   });
@@ -221,8 +223,8 @@ function requireReadOnlyGuard(project: Project): void {
     if (have > need) return;
     if (have < need) {
       throw new Error(
-        `${project.name} has agents-flow ${version}; read-only Antigravity sessions need ${READ_ONLY_GUARD_VERSION.join(".")} or later ` +
-          `(its command guard enforces them). Run agents-flow's update.sh in the project, or use --agent claude.`,
+        `${project.name} has agflow ${version}; read-only Antigravity sessions need ${READ_ONLY_GUARD_VERSION.join(".")} or later ` +
+          `(its command guard enforces them). Run agflow's update.sh in the project, or use --agent claude.`,
       );
     }
   }

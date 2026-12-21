@@ -14,7 +14,7 @@
 #   - git push --force / -f
 #   - git push straight to the release or integration branch (main / develop by default)
 #
-# For the file-writing tools it answers "force_ask" when the target is one of agents-flow's own
+# For the file-writing tools it answers "force_ask" when the target is one of agflow's own
 # files (.agents-flow/**, .agents-flow.conf, .agents/hooks.json, .claude/settings.json), the same
 # files Claude Code's settings put under "ask": an agent can't quietly remove its hooks, also not
 # the copy inside its worktree.
@@ -44,7 +44,7 @@ deny_json() { # reason
     exit 0
 }
 
-command -v python3 >/dev/null 2>&1 || deny_json "Blocked: the agents-flow command guard needs python3, which is not installed. Tell the user."
+command -v python3 >/dev/null 2>&1 || deny_json "Blocked: the agflow command guard needs python3, which is not installed. Tell the user."
 
 input="$(cat)"
 output="$(printf '%s' "$input" | python3 -c '
@@ -67,7 +67,7 @@ def deny(reason: str) -> None:
     sys.exit(0)
 
 
-UNREADABLE = "Blocked: the agents-flow command guard could not read this command, so it denies it to be safe. Tell the user (the hook input format may have changed)."
+UNREADABLE = "Blocked: the agflow command guard could not read this command, so it denies it to be safe. Tell the user (the hook input format may have changed)."
 
 WRITE_TOOLS = {"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}
 FLOW_FILES = (".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json")
@@ -104,9 +104,9 @@ if name in WRITE_TOOLS and READ_ONLY:
 if name in WRITE_TOOLS:
     path = args.get("Path") or args.get("TargetFile") if isinstance(args, dict) else None
     if not isinstance(path, str) or not path.strip():
-        deny("Blocked: the agents-flow guard could not read which file this edit targets, so it denies it to be safe. Tell the user.")
+        deny("Blocked: the agflow guard could not read which file this edit targets, so it denies it to be safe. Tell the user.")
     if is_flow_file(path):
-        ask(f"`{path}` belongs to agents-flow (its scripts, settings or hooks). Editing it needs approval from the user.")
+        ask(f"`{path}` belongs to agflow (its scripts, settings or hooks). Editing it needs approval from the user.")
     allow()
 
 try:
@@ -247,13 +247,13 @@ try:
 except SystemExit:
     raise
 except Exception as error:
-    deny(f"Blocked: the agents-flow command guard failed ({type(error).__name__}), so it denies the command to be safe. Tell the user.")
+    deny(f"Blocked: the agflow command guard failed ({type(error).__name__}), so it denies the command to be safe. Tell the user.")
 
 allow()
 ' "$(conf_value RELEASE_BRANCH main)" "$(conf_value INTEGRATION_BRANCH develop)" 2>/dev/null)"
 status=$?
 
 if (( status != 0 )) || [[ "$output" != \{* ]]; then
-    deny_json "Blocked: the agents-flow command guard failed, so it denies the command to be safe. Tell the user."
+    deny_json "Blocked: the agflow command guard failed, so it denies the command to be safe. Tell the user."
 fi
 printf '%s\n' "$output"

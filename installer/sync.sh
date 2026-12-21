@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Shared by install.sh and update.sh: writes every managed file of agents-flow into a project.
+# Shared by install.sh and update.sh: writes every managed file of agflow into a project.
 # Not installed in projects. Expects: AF_SRC (this repo), PROJECT (target), DRY_RUN (true|false).
 #
 # Ownership:
 #   managed   .agents-flow/** (except extra-*.json), .claude/settings.json, .agents/hooks.json,
 #             .claude/skills/{coordinate,plan,verify}, .agents/skills/{coordinate,plan,verify},
-#             the agents-flow block of AGENTS.md (or .ai/guidelines/agents-flow.md with Boost)
+#             the agflow block of AGENTS.md (or .ai/guidelines/agents-flow.md with Boost)
 #   project   .agents-flow.conf, everything in AGENTS.md outside the markers, CLAUDE.md when it is
 #             not just "@AGENTS.md", .agents-flow/extra-claude-settings.json,
 #             .agents-flow/extra-agents-hooks.json, .github/ISSUE_TEMPLATE/task.yml (created once)
@@ -228,7 +228,7 @@ if os.path.exists(path):
     text = open(path).read()
 else:
     text = ("# AGENTS.md\n\nWrite this project's own rules here: what it is, language of commits and UI, "
-            "business rules, hard-won technical details. The block below is managed by agents-flow.\n")
+            "business rules, hard-won technical details. The block below is managed by agflow.\n")
 pattern = re.compile(r"<!-- agents-flow:start[^>]*-->.*?<!-- agents-flow:end -->\n?", re.S)
 if pattern.search(text):
     text = pattern.sub(lambda m: block, text, count=1)
@@ -255,7 +255,7 @@ PY
     if ((${#missing[@]})); then
         { [[ -s "$SYNC_TMP/gitignore" && "$(tail -c 1 "$SYNC_TMP/gitignore")" != "" ]] && echo
           [[ -s "$SYNC_TMP/gitignore" ]] && echo
-          echo "# agents-flow"
+          echo "# agflow"
           printf '%s\n' "${missing[@]}"; } >> "$SYNC_TMP/gitignore"
         put_generated .gitignore "$SYNC_TMP/gitignore"
     fi
@@ -268,9 +268,9 @@ PY
     if [[ "$DRY_RUN" == true ]]; then
         say "Dry run: $CHANGES file(s) would change. Nothing was written."
     elif [[ "$CHANGES" -eq 0 ]]; then
-        say "agents-flow $AF_VERSION: everything is up to date."
+        say "agflow $AF_VERSION: everything is up to date."
     else
-        say "agents-flow $AF_VERSION: $CHANGES file(s) written. Review and commit them."
+        say "agflow $AF_VERSION: $CHANGES file(s) written. Review and commit them."
     fi
     if ((${#NOTES[@]})); then
         echo

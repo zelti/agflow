@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow stack adapter: Laravel served by PHP DevForge (forge), Postgres, Vite.
+# agflow stack adapter: Laravel served by PHP DevForge (forge), Postgres, Vite.
 #
 # Each worktree .worktrees/t<n> gets:
 #   - its own site https://<SITE_NAME>-t<n>.<FORGE_DOMAIN> (forge link to its public/ folder);

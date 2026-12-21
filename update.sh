@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Refreshes agents-flow's managed files in a project that already has it installed.
+# Refreshes agflow's managed files in a project that already has it installed.
 #
 #   ./update.sh [--dry-run] <project-path>
 #
 # Uses the project's .agents-flow.conf and never touches project-owned files: the conf, AGENTS.md
-# outside the agents-flow markers, a CLAUDE.md with its own content, the extra-*.json files and
+# outside the agflow markers, a CLAUDE.md with its own content, the extra-*.json files and
 # the issue template. Running it twice changes nothing the second time.
 set -euo pipefail
 

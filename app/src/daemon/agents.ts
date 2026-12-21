@@ -17,7 +17,7 @@ export interface AgentProfile {
 /**
  * Antigravity. ACP sessions start in mode "default" whatever the user's settings say, so the mode is always set.
  * Read-only roles stay in "default", and the daemon sets AGFLOW_READ_ONLY=1: the user's auto settings may let the
- * agent act without asking, so agents-flow's command guard (1.5.0+) enforces read-only from inside the agent.
+ * agent act without asking, so agflow's command guard (1.5.0+) enforces read-only from inside the agent.
  */
 function agy(): AgentProfile {
   // AGFLOW_AGY_ACP replaces the whole command (tests use a fake agent).
@@ -31,15 +31,25 @@ function agy(): AgentProfile {
   };
 }
 
-function claudeCommand(): { command: string; args: string[] } {
+/** Where claude-agent-acp is, or undefined. Order: AGFLOW_CLAUDE_ACP, PATH, the checkout's node_modules. */
+export function claudeAcpPath(): string | undefined {
   const override = process.env.AGFLOW_CLAUDE_ACP;
-  if (override) return { command: override, args: [] };
+  if (override) return override;
   const onPath = Bun.which("claude-agent-acp");
-  if (onPath) return { command: onPath, args: [] };
-  // Development checkout: the adapter is a dependency of the app package.
+  if (onPath) return onPath;
+  // Development checkout: the adapter is a dependency of the app package. (Not inside a compiled binary.)
   const local = join(import.meta.dir, "..", "..", "node_modules", ".bin", "claude-agent-acp");
-  if (existsSync(local)) return { command: local, args: [] };
-  throw new Error("claude-agent-acp not found: install @agentclientprotocol/claude-agent-acp or set AGFLOW_CLAUDE_ACP");
+  return existsSync(local) ? local : undefined;
+}
+
+function claudeCommand(): { command: string; args: string[] } {
+  const path = claudeAcpPath();
+  if (!path) {
+    throw new Error(
+      "claude-agent-acp not found: install it (pnpm add -g @agentclientprotocol/claude-agent-acp) or set AGFLOW_CLAUDE_ACP",
+    );
+  }
+  return { command: path, args: [] };
 }
 
 function claude(): AgentProfile {
@@ -48,7 +58,7 @@ function claude(): AgentProfile {
     kind: "claude",
     command,
     args,
-    modeFor: (role) => (role === "chat" || role === "planner" ? "default" : "auto"),
+    modeFor: (role) => (role === "chat" || role === "planner" ? "plan" : "auto"),
     modelMethod: "config_option",
   };
 }

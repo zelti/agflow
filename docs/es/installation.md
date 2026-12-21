@@ -4,10 +4,10 @@
 
 ## Paso a paso
 
-### 1. Bajas agents-flow una sola vez
+### 1. Bajas agflow una sola vez
 
 ```bash
-git clone https://github.com/zelti/agents-flow.git ~/agents-flow
+git clone https://github.com/zelti/agflow.git ~/agflow
 ```
 
 Esta carpeta es la **fuente**. No se trabaja dentro de ella: desde aquí se instala en los proyectos.
@@ -15,7 +15,7 @@ Esta carpeta es la **fuente**. No se trabaja dentro de ella: desde aquí se inst
 ### 2. Miras qué haría, sin tocar nada
 
 ```bash
-~/agents-flow/install.sh --dry-run ~/ruta/al/proyecto
+~/agflow/install.sh --dry-run ~/ruta/al/proyecto
 ```
 
 Muestra la lista de archivos que crearía o cambiaría, con las diferencias. Revisas antes de que se escriba nada.
@@ -23,7 +23,7 @@ Muestra la lista de archivos que crearía o cambiaría, con las diferencias. Rev
 ### 3. Lo instalas
 
 ```bash
-~/agents-flow/install.sh ~/ruta/al/proyecto
+~/agflow/install.sh ~/ruta/al/proyecto
 ```
 
 La primera vez hace unas preguntas, casi todas con la respuesta adivinada:
@@ -75,17 +75,17 @@ En las dos, por una razón concreta:
 ### 6. Actualizar después
 
 ```bash
-cd ~/agents-flow && git pull
+cd ~/agflow && git pull
 ./update.sh --dry-run ~/ruta/al/proyecto
 ./update.sh ~/ruta/al/proyecto
 ```
 
-Reescribe solo los archivos de agents-flow, y lleva una lista (`.agents-flow/MANIFEST`) para borrar los que una versión nueva ya no use. Si lo corres dos veces seguidas, la segunda no cambia nada.
+Reescribe solo los archivos de agflow, y lleva una lista (`.agents-flow/MANIFEST`) para borrar los que una versión nueva ya no use. Si lo corres dos veces seguidas, la segunda no cambia nada.
 
-### ¿Por qué copia los scripts en vez de llamarlos desde `~/agents-flow`?
+### ¿Por qué copia los scripts en vez de llamarlos desde `~/agflow`?
 
 - **El proyecto funciona solo:** cualquier agente, otra computadora o un clon nuevo tiene todo sin instalar nada aparte.
-- **Versión fija:** cada proyecto usa la versión que instalaste. Una actualización de agents-flow no rompe todos tus proyectos de golpe; tú decides cuándo correr `update.sh` en cada uno.
+- **Versión fija:** cada proyecto usa la versión que instalaste. Una actualización de agflow no rompe todos tus proyectos de golpe; tú decides cuándo correr `update.sh` en cada uno.
 
 ## Qué necesita y por qué
 

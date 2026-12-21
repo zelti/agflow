@@ -12,7 +12,7 @@ Tienes **varios asistentes de IA programando en el mismo proyecto a la vez**: po
 - uno sube a producción sin que lo pidas;
 - uno dice "listo" y deja los tests rotos.
 
-**agents-flow es un conjunto de reglas y scripts que se instala en un proyecto para que nada de eso pase.** Imagina una obra con un tablero de tareas, un cuarto para cada obrero, un inspector en la puerta y un jefe de obra.
+**agflow es un conjunto de reglas y scripts que se instala en un proyecto para que nada de eso pase.** Imagina una obra con un tablero de tareas, un cuarto para cada obrero, un inspector en la puerta y un jefe de obra.
 
 ## Las piezas
 
@@ -114,12 +114,12 @@ El instalador escribe en `AGENTS.md` y `CLAUDE.md` (los archivos que los agentes
 
 | Capa | Dueño | Qué contiene |
 |---|---|---|
-| 1. Flujo | agents-flow | tickets, cuartos, plan, revisión, guardias, publicación |
-| 2. Adaptador de stack | agents-flow, uno por stack | cómo instalar, probar, formatear, compilar y servir un cuarto |
+| 1. Flujo | agflow | tickets, cuartos, plan, revisión, guardias, publicación |
+| 2. Adaptador de stack | agflow, uno por stack | cómo instalar, probar, formatear, compilar y servir un cuarto |
 | 3. Proyecto | cada proyecto | qué es, reglas de negocio, idioma de commits e interfaz |
 
 Más el **adaptador de tablero**, que se elige por proyecto y no depende del stack. Cuando mejoras el flujo corres `update.sh` en cada proyecto y solo cambian las partes del flujo.
 
 ## Por qué un repositorio aparte
 
-Todo esto nació dentro de un proyecto, amarrado a sus nombres, sus IDs y su stack. agents-flow lo saca afuera para que cualquier proyecto lo instale con un comando, mantenga sus propias reglas y se actualice cuando tú decidas.
+Todo esto nació dentro de un proyecto, amarrado a sus nombres, sus IDs y su stack. agflow lo saca afuera para que cualquier proyecto lo instale con un comando, mantenga sus propias reglas y se actualice cuando tú decidas.

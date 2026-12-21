@@ -19,7 +19,7 @@ export type Role = "chat" | "coordinator" | "planner" | "worker";
 
 export const READ_ONLY_ROLES: readonly Role[] = ["chat", "planner"];
 
-/** A folder where agents-flow is installed (it has a .agents-flow.conf). */
+/** A folder where agflow is installed (it has a .agents-flow.conf). */
 export interface Project {
   /** Short unique name used on the command line, e.g. "drhidraulica". */
   name: string;

@@ -1,10 +1,15 @@
-# agents-flow
+# agflow
 
 **English** · [Español](README.es.md)
 
 **Let several AI coding agents work on the same project at the same time without stepping on each other, and without shipping anything you didn't ask for.**
 
-agents-flow is a small set of scripts, hooks and rules that you install into a project. It works with Claude Code and Antigravity, one or many sessions of each.
+agflow has two parts:
+
+- **The project kit:** a small set of scripts, hooks and rules that you install into a project. It works with Claude Code and Antigravity, one or many sessions of each. This README is mostly about it.
+- **The panel** (in progress, in `app/`): a local service and the `agflow` command that start the agents for you, show what they do, and let you answer their permission requests from the terminal or, later, from your phone. It uses the kit; the kit works without it.
+
+(The kit was called agents-flow. Inside projects its files keep that name for now: `.agents-flow/` and `.agents-flow.conf`.)
 
 ## The problem
 
@@ -16,7 +21,7 @@ Open two or three agent sessions on the same repository and, sooner or later:
 - one says "done" while the tests are red;
 - one pushes to production without asking.
 
-Writing "please don't do that" in the instructions isn't enough. agents-flow puts the rules **in the environment**: a ticket board, a separate workspace per ticket, a check that runs whenever an agent tries to finish, and commands that are simply blocked.
+Writing "please don't do that" in the instructions isn't enough. agflow puts the rules **in the environment**: a ticket board, a separate workspace per ticket, a check that runs whenever an agent tries to finish, and commands that are simply blocked.
 
 ## How it works, in one picture
 
@@ -82,12 +87,12 @@ gitGraph
 Requirements: Linux (or WSL), bash 4+, git, python3, `flock`; `gh` for GitHub boards; your stack's own tools (e.g. PHP DevForge for Laravel, node for JavaScript).
 
 ```bash
-git clone https://github.com/zelti/agents-flow.git ~/agents-flow
-~/agents-flow/install.sh --dry-run ~/path/to/project   # shows what it would write
-~/agents-flow/install.sh ~/path/to/project             # asks 5–6 questions and installs
+git clone https://github.com/zelti/agflow.git ~/agflow
+~/agflow/install.sh --dry-run ~/path/to/project   # shows what it would write
+~/agflow/install.sh ~/path/to/project             # asks 5–6 questions and installs
 ```
 
-Commit the new files to both `main` and `develop`, open an agent session in the project and say: *"take an available ticket"*. Update later with `~/agents-flow/update.sh ~/path/to/project`.
+Commit the new files to both `main` and `develop`, open an agent session in the project and say: *"take an available ticket"*. Update later with `~/agflow/update.sh ~/path/to/project`.
 
 ## Pluggable parts
 

@@ -4,7 +4,7 @@
 
 Each agent session plays a role, and skills tell it how. A **skill** is a folder with a `SKILL.md` file. The agent always sees its name and one-line description, and loads the full instructions only when the task matches or you ask for it by name. So long instructions don't travel with every message, which saves tokens.
 
-agents-flow installs three skills, the same for Claude Code (`.claude/skills/`) and Antigravity (`.agents/skills/`):
+agflow installs three skills, the same for Claude Code (`.claude/skills/`) and Antigravity (`.agents/skills/`):
 
 | Skill | Role | When |
 |---|---|---|
@@ -12,7 +12,7 @@ agents-flow installs three skills, the same for Claude Code (`.claude/skills/`) 
 | `plan` | the coding session, before it codes | right after taking a ticket |
 | `verify` | the coding session, before the PR | the ticket touches screens, components or styles |
 
-Your project can have other skills too. For example, Laravel Boost installs `laravel-best-practices` or `tailwindcss-development`. Those teach agents **to code well in a stack**; agents-flow's skills teach them **to work as a team**. They live side by side.
+Your project can have other skills too. For example, Laravel Boost installs `laravel-best-practices` or `tailwindcss-development`. Those teach agents **to code well in a stack**; agflow's skills teach them **to work as a team**. They live side by side.
 
 ## Who plans what
 

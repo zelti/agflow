@@ -4,7 +4,8 @@
 
 export type GateDecision = "allow" | "reject" | "ask-user";
 
-const EDIT_KINDS = new Set(["edit", "delete", "move"]);
+// switch_mode: leaving plan mode (Claude asks "Approve Plan") would end the read-only session.
+const EDIT_KINDS = new Set(["edit", "delete", "move", "switch_mode"]);
 const READ_KINDS = new Set(["read", "search", "fetch", "think"]);
 
 /** Commands that only read. Checked word by word; anything with redirection, pipes to writers or chaining asks the user. */

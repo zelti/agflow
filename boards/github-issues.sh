@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow board adapter: GitHub issues + labels, no Project.
+# agflow board adapter: GitHub issues + labels, no Project.
 #
 # A ticket is an open issue of $REPO. State comes from labels and open/closed:
 #   Todo         open, no agent label

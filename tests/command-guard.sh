@@ -81,7 +81,7 @@ raw deny  'CommandLine not a string' '{"toolCall":{"args":{"CommandLine":["git",
 raw allow 'empty command'           '{"toolCall":{"args":{"CommandLine":"  "}}}'
 raw allow 'commandLine (lowercase)' '{"toolCall":{"args":{"commandLine":"git status"}}}'
 
-# File-writing tools: agents-flow's own files need the user's approval, other files pass.
+# File-writing tools: agflow's own files need the user's approval, other files pass.
 raw force_ask 'edit_file on the worktree hooks'  '{"toolCall":{"name":"edit_file","args":{"Path":"/p/.worktrees/t1/.agents/hooks.json","Target":"a","Replacement":"b"}}}'
 raw force_ask 'write_file on a flow script'      '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow/hooks/on-stop.sh","Content":"exit 0"}}}'
 raw force_ask 'write_file on the conf'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow.conf","Content":""}}}'

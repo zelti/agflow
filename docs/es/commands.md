@@ -103,12 +103,12 @@ Normalmente **nadie lo llama a mano**: el hook al terminar lo ejecuta cada vez q
 | `flow version` | versión instalada |
 | `flow help`, `flow ticket help`, `flow wt help` | ayuda |
 
-Y los comandos de instalación, que viven en `~/agents-flow`, no dentro del proyecto:
+Y los comandos de instalación, que viven en `~/agflow`, no dentro del proyecto:
 
 | Comando | Qué hace |
 |---|---|
 | `install.sh [--dry-run] [--yes] <proyecto>` | instala; `--dry-run` muestra lo que haría sin escribir; `--yes` usa los valores por defecto sin preguntar |
-| `update.sh [--dry-run] <proyecto>` | actualiza los archivos de agents-flow en un proyecto ya instalado |
+| `update.sh [--dry-run] <proyecto>` | actualiza los archivos de agflow en un proyecto ya instalado |
 
 ## Un ticket completo, de principio a fin
 

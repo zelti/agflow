@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs agents-flow in a project.
+# Installs agflow in a project.
 #
 #   ./install.sh [--dry-run] [--yes] <project-path>
 #
@@ -115,8 +115,8 @@ optional_keys() { # file
 }
 
 {
-    echo "# agents-flow configuration. Owned by this project: install.sh and update.sh never rewrite it."
-    echo "# Keys are documented in agents-flow's README (\"Conf keys\")."
+    echo "# agflow configuration. Owned by this project: install.sh and update.sh never rewrite it."
+    echo "# Keys are documented in agflow's README (\"Conf keys\")."
     printf 'REPO=%q\n' "$REPO"
     printf 'BOARD=%q\n' "$BOARD"
     [[ -n "$BOARD_PROJECT" ]] && printf 'BOARD_PROJECT=%q\n' "$BOARD_PROJECT"

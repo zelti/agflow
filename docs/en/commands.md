@@ -103,12 +103,12 @@ Normally **nobody calls it by hand**: the stop hook runs it every time the agent
 | `flow version` | installed version |
 | `flow help`, `flow ticket help`, `flow wt help` | help |
 
-And the installation commands, which live in `~/agents-flow`, not in the project:
+And the installation commands, which live in `~/agflow`, not in the project:
 
 | Command | What it does |
 |---|---|
 | `install.sh [--dry-run] [--yes] <project>` | installs; `--dry-run` shows what it would do without writing; `--yes` takes defaults without asking |
-| `update.sh [--dry-run] <project>` | updates agents-flow's files in an installed project |
+| `update.sh [--dry-run] <project>` | updates agflow's files in an installed project |
 
 ## A whole ticket, start to finish
 

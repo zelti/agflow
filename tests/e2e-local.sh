@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test with ADAPTER=node and BOARD=local in a throwaway repo (needs git, node, pnpm or
-# npm, python3, flock). Installs agents-flow, takes a ticket, breaks a test, checks that
+# npm, python3, flock). Installs agflow, takes a ticket, breaks a test, checks that
 # `flow check` and both stop hooks fail, fixes it and checks that everything passes.
 #
 #   bash tests/e2e-local.sh [work-dir]     (default: a new mktemp -d folder, removed at the end)
@@ -42,11 +42,11 @@ git remote add origin "$WORK/remote.git"
 git push -q origin main && git push -q origin main:develop
 
 ADAPTER=node BOARD=local REPO='' SITE_NAME=demo "$AF_SRC/install.sh" --yes . >/dev/null
-git add -A && git commit -qm "install agents-flow"
+git add -A && git commit -qm "install agflow"
 git push -q origin main && git push -q origin main:develop
 set +e
 
-expect "install twice changes nothing" "agents-flow $(cat "$AF_SRC/VERSION"): everything is up to date." "$("$AF_SRC/install.sh" --yes . | tail -n 1)"
+expect "install twice changes nothing" "agflow $(cat "$AF_SRC/VERSION"): everything is up to date." "$("$AF_SRC/install.sh" --yes . | tail -n 1)"
 expect "git tree clean after reinstall" "" "$(git status --porcelain)"
 
 F=.agents-flow/flow

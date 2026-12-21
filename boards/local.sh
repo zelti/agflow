@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow board adapter: a JSON file shared by every session on this machine.
+# agflow board adapter: a JSON file shared by every session on this machine.
 #
 # The board lives in the MAIN repo folder, .agents-flow/board/board.json (git-ignored), so every
 # worktree sees the same file. Every change runs under flock, which makes `take` atomic: no

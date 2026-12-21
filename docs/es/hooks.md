@@ -4,9 +4,9 @@
 
 ## Qué es un hook
 
-Un hook es un script que **el programa del agente** (Claude Code o Antigravity) ejecuta solo, en un momento fijo. No depende de que la IA se acuerde de ejecutarlo ni de que esté de acuerdo: lo dispara el programa, no el modelo. Por eso agents-flow usa hooks para los controles que no conviene dejar a la buena voluntad del modelo.
+Un hook es un script que **el programa del agente** (Claude Code o Antigravity) ejecuta solo, en un momento fijo. No depende de que la IA se acuerde de ejecutarlo ni de que esté de acuerdo: lo dispara el programa, no el modelo. Por eso agflow usa hooks para los controles que no conviene dejar a la buena voluntad del modelo.
 
-agents-flow instala **dos hooks**. En Claude Code además agrega una **lista de permisos**, que hace el trabajo del segundo.
+agflow instala **dos hooks**. En Claude Code además agrega una **lista de permisos**, que hace el trabajo del segundo.
 
 | Pieza | Cuándo corre | Agentes | Qué hace |
 |---|---|---|---|
@@ -98,7 +98,7 @@ Claude Code ya trae esto de fábrica: la lista `permissions.deny` de `.claude/se
 
 ### También vigila las ediciones a los archivos del flujo
 
-El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agents-flow (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
+El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agflow (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
 
 ### Sesiones de solo lectura (agflow)
 
@@ -122,7 +122,7 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 - **Es una red de seguridad, no un muro.** El guardia protege contra errores del agente, no contra alguien malicioso: un agente decidido podría escribir un script que haga el `reset --hard` por dentro. Y si el guardia se demora más de sus 10 segundos, Antigravity deja pasar el comando; eso no se puede evitar desde el script.
 - **El inspector solo conoce los tests que conoce el adaptador.** Si un ticket no tiene tests, el check pasa igual. Comprobar que la funcionalidad realmente funcione es trabajo de la skill `verify`.
 - **Los scripts siempre se ejecutan desde la carpeta principal**, que se queda en `main`. Editar la copia dentro de un cuarto no cambia nada. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. Los dos agentes te piden confirmación antes: Claude Code con sus permisos `ask` y Antigravity con el guardia (más abajo). Un comando de terminal como `sed -i` sobre esos archivos no se detecta; el guardia es una red de seguridad, no un muro.
-- **Tus propios hooks y permisos se conservan.** Ponlos en `.agents-flow/extra-claude-settings.json` y `.agents-flow/extra-agents-hooks.json`. `update.sh` los combina con los de agents-flow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
+- **Tus propios hooks y permisos se conservan.** Ponlos en `.agents-flow/extra-claude-settings.json` y `.agents-flow/extra-agents-hooks.json`. `update.sh` los combina con los de agflow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
 
 ## Probarlos a mano
 

@@ -5,6 +5,7 @@ describe("read-only gate", () => {
   test("edits are refused and reads pass", () => {
     expect(gate("edit", undefined)).toBe("reject");
     expect(gate("delete", undefined)).toBe("reject");
+    expect(gate("switch_mode", undefined)).toBe("reject");
     expect(gate("read", undefined)).toBe("allow");
     expect(gate("search", undefined)).toBe("allow");
   });

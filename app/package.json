@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Local service and CLI that runs Claude Code and Antigravity sessions for agents-flow projects",
+  "description": "Local service and CLI that runs Claude Code and Antigravity sessions for agflow projects",
   "bin": {
     "agflow": "src/cli/main.ts"
   },

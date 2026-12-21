@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow stack adapter: plain Node.js project (pnpm, npm or yarn), no database.
+# agflow stack adapter: plain Node.js project (pnpm, npm or yarn), no database.
 #
 # Each worktree gets its own port, NODE_BASE_PORT + <n> (3000 + n by default), written as PORT in
 # the worktree's .env (copied from the main .env if there is one). Commands run through af_run get

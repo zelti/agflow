@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow shared library. Sourced by flow, ticket.sh, worktree.sh and check.sh.
+# agflow shared library. Sourced by flow, ticket.sh, worktree.sh and check.sh.
 #
 # Loads, in this order:
 #   1. defaults;
@@ -145,7 +145,7 @@ host_pr_summary() {
 af_load_file() { # kind name
     local kind="$1" name="$2" file
     file="$AF_HOME/$kind.sh"
-    # Running from the agents-flow repo itself: use adapters/ and boards/ directly.
+    # Running from the agflow repo itself: use adapters/ and boards/ directly.
     [[ -f "$file" ]] || file="$AF_HOME/../${kind}s/$name.sh"
     [[ -f "$file" ]] || die "agents-flow: $kind '$name' not found ($AF_HOME/$kind.sh)."
     # shellcheck disable=SC1090

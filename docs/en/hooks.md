@@ -4,9 +4,9 @@
 
 ## What a hook is
 
-A hook is a script that **the agent's program** (Claude Code or Antigravity) runs by itself at a fixed moment. It doesn't depend on the AI remembering to run it, or agreeing to: the program fires it, not the model. That's why agents-flow uses hooks for the checks that shouldn't be left to the model's goodwill.
+A hook is a script that **the agent's program** (Claude Code or Antigravity) runs by itself at a fixed moment. It doesn't depend on the AI remembering to run it, or agreeing to: the program fires it, not the model. That's why agflow uses hooks for the checks that shouldn't be left to the model's goodwill.
 
-agents-flow installs **two hooks**. In Claude Code it also adds a **permissions list**, which does the job of the second hook.
+agflow installs **two hooks**. In Claude Code it also adds a **permissions list**, which does the job of the second hook.
 
 | Piece | When it runs | Agents | What it does |
 |---|---|---|---|
@@ -98,7 +98,7 @@ Claude Code already has this built in: the `permissions.deny` list in `.claude/s
 
 ### It also watches edits to the flow's own files
 
-The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writing tools (`write_file`, `edit_file` and the older IDE names). If the file is one of agents-flow's own (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, also the copies inside a room), it answers `force_ask`: Antigravity asks you before the edit. It's the same list that Claude Code puts under `ask`. Any other file passes.
+The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writing tools (`write_file`, `edit_file` and the older IDE names). If the file is one of agflow's own (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, also the copies inside a room), it answers `force_ask`: Antigravity asks you before the edit. It's the same list that Claude Code puts under `ask`. Any other file passes.
 
 ### Read-only sessions (agflow)
 
@@ -122,7 +122,7 @@ They aren't a hook, but they do the same job. `.claude/settings.json` has two li
 - **It's a safety net, not a wall.** The guard protects against an agent's mistakes, not against someone malicious: a determined agent could write a script that does the `reset --hard` inside it. And if the guard takes longer than its 10-second limit, Antigravity lets the command through; nothing can be done about that from inside the script.
 - **The inspector only knows the tests the adapter knows.** If a ticket has no tests, the check passes anyway. Checking that the feature really works is the job of the `verify` skill.
 - **The scripts always run from the main folder**, which stays on `main`. Editing the copy inside a room changes nothing. What an agent in a room *could* still do is edit the room's `.agents/hooks.json` or `.claude/settings.json` to remove the hook entry. Both agents ask for your confirmation first: Claude Code through its `ask` permissions, Antigravity through the guard (below). A shell command like `sed -i` on those files isn't caught; the guard is a safety net, not a wall.
-- **Your own hooks and permissions are kept.** Put them in `.agents-flow/extra-claude-settings.json` and `.agents-flow/extra-agents-hooks.json`. `update.sh` merges them with agents-flow's instead of overwriting them. If the project already had a `.claude/settings.json` or `.agents/hooks.json` before the install, it's moved into those files automatically.
+- **Your own hooks and permissions are kept.** Put them in `.agents-flow/extra-claude-settings.json` and `.agents-flow/extra-agents-hooks.json`. `update.sh` merges them with agflow's instead of overwriting them. If the project already had a `.claude/settings.json` or `.agents/hooks.json` before the install, it's moved into those files automatically.
 
 ## Trying them by hand
 
