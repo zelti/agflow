@@ -21,6 +21,29 @@ export interface Status {
   quota: QuotaSnapshot[];
   /** Kit version of the agflow checkout: projects below it can be updated with update.sh. */
   kitLatest?: string;
+  /** Version of the installed global kit (<kitHome>/current/VERSION). */
+  kitInstalled?: string;
+}
+
+export interface KitProjectStatus {
+  name: string;
+  layout: "repo" | "global";
+  version?: string;
+  min?: string;
+  needsUpdate: boolean;
+}
+
+export interface KitStatus {
+  installed?: string;
+  latest?: string;
+  projects: KitProjectStatus[];
+}
+
+export interface KitUpdateResult {
+  project: string;
+  status: "up-to-date" | "pr" | "error";
+  url?: string;
+  message?: string;
 }
 
 /** The main folder of a project: a free session works there, worktrees start from it. */

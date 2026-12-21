@@ -2,17 +2,16 @@
 // stage 2 adds the web app, login and remote access.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
 import type { Project, QuotaSnapshot, Role, SessionInfo, StoredEvent } from "../shared/types.ts";
-import { kitRoot } from "../cli/kit.ts";
 import { spawnSync } from "node:child_process";
-import { kitConf, kitVersion, kitVersionFile } from "../shared/kit.ts";
+import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { parseAgentsFlowConf } from "./projects.ts";
 import { chooseModel, loadConfig } from "./config.ts";
+import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 
 z.config({ jitless: true });
@@ -77,12 +76,16 @@ export function createApp(deps: ServerDeps): Hono {
   app.get("/status", async (c) =>
     c.json({
       projects: await withKit(),
-      kitLatest: latestKit(),
+      kitLatest: latestKitVersion(),
+      kitInstalled: installedKit(),
       sessions: manager.list().filter((s) => s.state !== "closed" && s.state !== "failed"),
       permissions: manager.pendingPermissions(),
       quota: deps.quota(),
     }),
   );
+
+  app.get("/kit", async (c) => c.json(await getKitStatus(await projects.list())));
+  app.post("/kit/install", async (c) => c.json(await installGlobalKit()));
 
   app.get("/projects", async (c) => c.json(await withKit()));
   app.post("/projects", async (c) => {
@@ -92,6 +95,13 @@ export function createApp(deps: ServerDeps): Hono {
   app.delete("/projects/:name", async (c) => {
     await projects.remove(c.req.param("name"));
     return c.json({ ok: true });
+  });
+
+  app.post("/projects/:name/kit-update", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const raw: unknown = await c.req.json().catch(() => ({}));
+    const body = z.object({ noMerge: z.boolean().optional() }).parse(raw);
+    return c.json(await updateProjectKit(project, { ...(body.noMerge ? { noMerge: true } : {}) }));
   });
 
   /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
@@ -282,15 +292,6 @@ function mainFolderState(path: string): FolderState {
   return { branch, expected, changed: status ? status.split("\n").length : 0, behind };
 }
 
-/** The kit version of this agflow checkout (what update.sh installs), if it can be found. */
-function latestKit(): string | undefined {
-  try {
-    return readFileSync(join(kitRoot(), "VERSION"), "utf8").trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 async function requireProject(projects: ProjectRegistry, name: string): Promise<Project> {
   const project = await projects.get(name);
   if (!project) throw new Error(`no project ${name}; add it with: agflow project add <path>`);
@@ -298,17 +299,21 @@ async function requireProject(projects: ProjectRegistry, name: string): Promise<
 }
 
 function requireReadOnlyGuard(project: Project): void {
-  const file = kitVersionFile(project.path);
-  const version = existsSync(file) ? readFileSync(file, "utf8").trim() : "0";
+  const info = projectKit(project.path);
+  const version = info.layout === "global" ? (installedKit() ?? "0") : (info.version ?? "0");
   const parts = version.split(".").map((n) => Number.parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i++) {
     const have = parts[i] ?? 0;
     const need = READ_ONLY_GUARD_VERSION[i] ?? 0;
     if (have > need) return;
     if (have < need) {
+      const hint =
+        info.layout === "global"
+          ? "Run `agflow kit install` to install the global kit, or use --agent claude."
+          : "Run agflow's update.sh in the project, or use --agent claude.";
       throw new Error(
         `${project.name} has agflow ${version}; read-only Antigravity sessions need ${READ_ONLY_GUARD_VERSION.join(".")} or later ` +
-          `(its command guard enforces them). Run agflow's update.sh in the project, or use --agent claude.`,
+          `(its command guard enforces them). ${hint}`,
       );
     }
   }
