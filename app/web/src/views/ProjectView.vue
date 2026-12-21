@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
+import KitBadge from "../components/KitBadge.vue";
 import SignIcon from "../components/SignIcon.vue";
 import SessionPlate from "../components/SessionPlate.vue";
 import { api } from "../api.ts";
@@ -80,7 +81,10 @@ function run(ticket: number) {
   <main class="mx-auto max-w-6xl px-3 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:px-4">
     <p v-if="panel.loaded && !project" class="flex items-center gap-2 border-2 border-stop bg-white p-3"><SignIcon sign="stop" :size="24" /> {{ t("project.notFound") }}</p>
     <template v-else>
-      <p v-if="project" class="mb-4 truncate font-mono text-[0.8rem] text-ink-2">{{ project.path }}</p>
+      <div v-if="project" class="mb-4">
+        <p class="truncate font-mono text-[0.8rem] text-ink-2">{{ project.path }}</p>
+        <KitBadge :version="project.kitVersion" :latest="panel.status.kitLatest" long />
+      </div>
 
       <div v-if="error" role="alert" class="mb-4 flex items-start gap-2.5 border-2 border-stop bg-white p-3">
         <SignIcon sign="stop" :size="24" /> <span>{{ error }}</span>

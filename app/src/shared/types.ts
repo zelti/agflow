@@ -29,6 +29,8 @@ export interface Project {
   board: string;
   /** Stack adapter from .agflow.conf, if any. */
   stack?: string;
+  /** Kit version installed in the project's main folder (.agflow/VERSION), when the service reports it. */
+  kitVersion?: string;
 }
 
 /** Remaining quota of one pool. Fractions go from 0 (spent) to 1 (untouched). */

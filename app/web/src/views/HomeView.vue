@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
 import TopBar from "../components/TopBar.vue";
+import KitBadge from "../components/KitBadge.vue";
 import SignIcon from "../components/SignIcon.vue";
 import Icon from "../components/Icon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
@@ -74,6 +75,7 @@ const pools = computed(() => POOLS.map((pool) => ({ pool, quota: panel.status.qu
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-bold">{{ project.name }}</span>
                 <span class="block truncate font-mono text-[0.78rem] text-ink-2">{{ project.path }}</span>
+                <KitBadge :version="project.kitVersion" :latest="panel.status.kitLatest" />
               </span>
               <Icon name="chevron" :size="18" />
             </RouterLink>

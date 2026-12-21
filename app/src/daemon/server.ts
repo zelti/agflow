@@ -8,7 +8,8 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
 import type { Project, QuotaSnapshot, Role, SessionInfo, StoredEvent } from "../shared/types.ts";
-import { kitVersionFile } from "../shared/kit.ts";
+import { kitRoot } from "../cli/kit.ts";
+import { kitVersion, kitVersionFile } from "../shared/kit.ts";
 import { chooseModel, loadConfig } from "./config.ts";
 import type { SessionManager } from "./manager.ts";
 
@@ -43,16 +44,21 @@ export function createApp(deps: ServerDeps): Hono {
 
   app.onError((error, c) => c.json({ error: error.message }, 400));
 
+  // Each project with the kit version of its main folder; kitLatest is the version of the agflow
+  // checkout that update.sh would install.
+  const withKit = async () => (await projects.list()).map((p) => ({ ...p, kitVersion: kitVersion(p.path) }));
+
   app.get("/status", async (c) =>
     c.json({
-      projects: await projects.list(),
+      projects: await withKit(),
+      kitLatest: latestKit(),
       sessions: manager.list().filter((s) => s.state !== "closed" && s.state !== "failed"),
       permissions: manager.pendingPermissions(),
       quota: deps.quota(),
     }),
   );
 
-  app.get("/projects", async (c) => c.json(await projects.list()));
+  app.get("/projects", async (c) => c.json(await withKit()));
   app.post("/projects", async (c) => {
     const body = z.object({ path: z.string(), name: z.string().optional() }).parse(await c.req.json());
     return c.json(await projects.add(body.path, body.name));
@@ -206,6 +212,15 @@ function eventStream(c: Context, manager: SessionManager): Response {
     },
   });
   return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });
+}
+
+/** The kit version of this agflow checkout (what update.sh installs), if it can be found. */
+function latestKit(): string | undefined {
+  try {
+    return readFileSync(join(kitRoot(), "VERSION"), "utf8").trim() || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function requireProject(projects: ProjectRegistry, name: string): Promise<Project> {

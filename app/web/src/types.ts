@@ -19,6 +19,8 @@ export interface Status {
   sessions: SessionInfo[];
   permissions: PermissionRequest[];
   quota: QuotaSnapshot[];
+  /** Kit version of the agflow checkout: projects below it can be updated with update.sh. */
+  kitLatest?: string;
 }
 
 export interface Ticket {
