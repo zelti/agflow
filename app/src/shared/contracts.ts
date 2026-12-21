@@ -40,8 +40,11 @@ export interface Ticket {
 export interface Board {
   available(project: Project): Promise<Ticket[]>;
   show(project: Project, ticket: number): Promise<Ticket>;
-  /** Claims the ticket and creates its worktree. Returns the worktree's absolute path. */
-  take(project: Project, ticket: number): Promise<string>;
+  /**
+   * Claims the ticket for `session` (the agent session name, see core/lib.sh session naming) and creates its
+   * worktree on `branch` (e.g. feat/12-short-description). Returns the worktree's absolute path.
+   */
+  take(project: Project, ticket: number, session: string, branch: string): Promise<string>;
   release(project: Project, ticket: number): Promise<void>;
   comment(project: Project, ticket: number, text: string): Promise<void>;
 }
