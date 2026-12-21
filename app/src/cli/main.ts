@@ -201,9 +201,18 @@ async function setPassword(): Promise<void> {
       process.stdout.write("\n");
     }
   };
-  const first = await ask("New password (10+ characters): ");
-  if (first.length < 10) throw new DaemonError("the password needs at least 10 characters");
-  if ((await ask("Repeat it: ")) !== first) throw new DaemonError("the passwords do not match");
+  let first: string;
+  let again: string;
+  try {
+    first = await ask("New password (10+ characters): ");
+    if (first.length < 10) throw new DaemonError("the password needs at least 10 characters");
+    again = await ask("Repeat it: ");
+  } finally {
+    // Release stdin, or the open reader keeps the process waiting for more input.
+    await lines.return?.();
+    process.stdin.pause();
+  }
+  if (again !== first) throw new DaemonError("the passwords do not match");
   try {
     await call("POST", "/password", { password: first });
   } catch (error) {
