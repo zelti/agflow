@@ -194,6 +194,9 @@ expect "migration: AGENTS.md block renamed" "1 0" "$(grep -c '<!-- agflow:start'
 expect "migration: one dockerignore block, old names listed" "1 yes" "$(grep -c 'agflow:start\|agents-flow:start' "$L/.dockerignore") $(grep -qx '.agents-flow' "$L/.dockerignore" && echo yes)"
 expect "migration: tells what moved" yes "$(grep -q 'moved the kit from .agents-flow/' <<< "$out" && echo yes)"
 expect "migration: second update changes nothing" "agflow $(cat "$AF_SRC/VERSION"): everything is up to date." "$("$AF_SRC/update.sh" "$L" | tail -n 1)"
+mkdir -p "$L/.agents-flow/cache" && echo '{}' > "$L/.agents-flow/cache/board.json"
+(cd "$L" && bash -c 'source .agflow/lib.sh && af_cache_dir' >/dev/null)
+expect "migration: 1.x cache dropped on first use" no "$([[ -e "$L/.agents-flow/cache" ]] && echo yes || echo no)"
 expect "migration: forwarding copies kept" yes "$([[ -x "$L/.agents-flow/flow" && -f "$L/.agents-flow/hooks/on-stop.sh" ]] && echo yes)"
 
 echo "e2e-local: $pass passed, $fail failed"

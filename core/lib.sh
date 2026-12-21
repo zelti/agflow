@@ -116,6 +116,12 @@ check_number() {
 
 # Shared cache for board adapters (git-ignored, shared by all worktrees).
 af_cache_dir() {
+    # agflow 1.x cached in .agents-flow/cache/ of the main folder, which the 2.0 .gitignore no longer
+    # covers. A cache is rebuilt on demand: drop the old one. (Goes away in 2.1.)
+    if [[ -d "$AF_ROOT/.agents-flow/cache" ]]; then
+        rm -rf "$AF_ROOT/.agents-flow/cache"
+        rmdir "$AF_ROOT/.agents-flow" 2>/dev/null || true
+    fi
     mkdir -p "$AF_ROOT/.agflow/cache"
     echo "$AF_ROOT/.agflow/cache"
 }
