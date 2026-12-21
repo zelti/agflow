@@ -17,7 +17,7 @@
 #   BOARD_STATUS_FIELD=Status
 #   BOARD_STATUS_TODO=Todo
 #   BOARD_STATUS_IN_PROGRESS="In Progress"
-# Sourced by .agflow/lib.sh; see docs/boards.md.
+# Sourced by the kit's lib.sh; see docs/boards.md.
 
 # shellcheck source=github-issues.sh
 if [[ -f "${AF_HOME:-}/boards/github-issues.sh" ]]; then

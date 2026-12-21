@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 # Stop hook for Claude Code and Antigravity.
 #
-#   bash "$(dirname "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)")/.agflow/hooks/on-stop.sh" claude
-#                                                                         → .claude/settings.json
-#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agflow/hooks/on-stop.sh" antigravity
-#                                                                         → .agents/hooks.json
-#
-# Both paths point at the main folder's copy, also when the agent was started inside a worktree
-# (where the agent loads the worktree's own settings and hooks): an agent can't switch off its
-# inspector by editing the copy in its room. Antigravity runs hook commands with cwd = .agents/,
-# so the path must be absolute (a relative path fails with exit 127 and the hook fails open).
+# Since 2.1 it lives in the kit installed once per machine
+# (${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current/hooks/on-stop.sh), outside every project:
+# an agent can't switch off its inspector by editing a copy in its room. The projects'
+# .claude/settings.json and .agents/hooks.json call it by that path, with "claude" or "antigravity"
+# as the argument; when the kit is missing they let the agent stop.
 #
 # Reads the event JSON on stdin. Works out which ticket the conversation is on (from the cwd or,
 # failing that, from the last mention of .worktrees/t<n> in the transcript) and runs
@@ -67,8 +63,14 @@ else
 fi
 [[ -z "$number" ]] && allow_stop
 
+# The kit is installed once per machine (2.1); the project is the agent's: its folder from the
+# event, or the hook's working folder (the project, or .agents/ inside it for Antigravity).
 af_home="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-main_root="$(dirname "$(git -C "$af_home" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+from="${cwd:-${CLAUDE_PROJECT_DIR:-$PWD}}"
+[[ -d "$from" ]] || from="$PWD"
+main_root="${AF_ROOT:-$(dirname "$(git -C "$from" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")}"
+[[ -n "$main_root" && "$main_root" != "." ]] || allow_stop
+export AF_ROOT="$main_root"
 dir="$main_root/.worktrees/t$number"
 [[ -d "$dir" ]] || allow_stop
 

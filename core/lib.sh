@@ -1,30 +1,34 @@
 #!/usr/bin/env bash
-# agflow shared library. Sourced by flow, ticket.sh, worktree.sh and check.sh.
+# agflow shared library. Sourced by crew, ticket.sh, worktree.sh and check.sh.
+#
+# Since 2.1 these scripts live once per machine (install-kit.sh puts them in
+# ~/.local/share/agflow/kit/<version>/), not in each project. The project is the one in
+# AF_ROOT (the project's .agflow/crew exports it) or, failing that, the git repository of the
+# current folder.
 #
 # Loads, in this order:
 #   1. defaults;
-#   2. the project's .agflow.conf (next to the .agflow/ folder these scripts live in);
-#   3. the stack adapter (adapter.sh) and the board adapter (board.sh);
+#   2. the project's .agflow.conf (in its main folder);
+#   3. the stack adapter (adapters/<ADAPTER>.sh) and the board adapter (boards/<BOARD>.sh);
 #   4. the conf again, so functions defined there override the adapter's (e.g. af_test() { make test; }).
 #
 # Variables available to adapters:
-#   AF_HOME   folder holding these scripts (.agflow/)
+#   AF_HOME   folder holding these scripts (the installed kit)
 #   AF_ROOT   main repository folder (never a worktree), where .worktrees/ lives
 #   AF_CONF   path of the loaded .agflow.conf
 
 # --- locations -------------------------------------------------------------------------------
 
 AF_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AF_CHECKOUT="$(dirname "$AF_HOME")"
-AF_ROOT="$(dirname "$(git -C "$AF_HOME" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+if [[ -z "${AF_ROOT:-}" ]]; then
+    AF_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+fi
 if [[ -z "$AF_ROOT" || "$AF_ROOT" == "." ]]; then
-    echo "agflow: $AF_HOME is not inside a git repository." >&2
+    echo "agflow: $PWD is not inside a git repository; run .agflow/crew from the project." >&2
     exit 1
 fi
-AF_CONF="${AF_CONF:-$AF_CHECKOUT/.agflow.conf}"
-[[ -f "$AF_CONF" ]] || AF_CONF="$AF_ROOT/.agflow.conf"
-# Until the main folder gets agflow 2.0, its conf still has the 1.x name. (Goes away in 2.1.)
-[[ -f "$AF_CONF" ]] || AF_CONF="$AF_ROOT/.agents-flow.conf"
+export AF_ROOT
+AF_CONF="${AF_CONF:-$AF_ROOT/.agflow.conf}"
 
 # --- defaults --------------------------------------------------------------------------------
 
@@ -152,10 +156,10 @@ host_pr_summary() {
 
 af_load_file() { # kind name
     local kind="$1" name="$2" file
-    file="$AF_HOME/$kind.sh"
-    # Running from the agflow repo itself: use adapters/ and boards/ directly.
+    file="$AF_HOME/${kind}s/$name.sh"
+    # Running from the agflow repo itself (core/): adapters/ and boards/ are next to it.
     [[ -f "$file" ]] || file="$AF_HOME/../${kind}s/$name.sh"
-    [[ -f "$file" ]] || die "agflow: $kind '$name' not found ($AF_HOME/$kind.sh)."
+    [[ -f "$file" ]] || die "agflow: $kind '$name' not found in $AF_HOME/${kind}s/."
     # shellcheck disable=SC1090
     source "$file"
 }

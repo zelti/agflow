@@ -2,6 +2,11 @@
 # Shared by install.sh and update.sh: writes every managed file of agflow into a project.
 # Not installed in projects. Expects: AF_SRC (this repo), PROJECT (target), DRY_RUN (true|false).
 #
+# Since 2.1 the scripts are not copied into projects: install-kit.sh installs them once per machine,
+# and the project gets .agflow/crew, a small forwarder to them (plus, during 2.1.x, forwarders at
+# .agflow/hooks/ for worktrees opened before 2.1). The project's files change only when the rules,
+# skills or hook entries change, not with every kit version.
+#
 # Ownership:
 #   managed   .agflow/** (except extra-*.json and the board/cache folders), .claude/settings.json,
 #             .agents/hooks.json, .claude/skills/{coordinate,plan,verify}, .agents/skills/{…},
@@ -13,12 +18,12 @@
 #             .github/ISSUE_TEMPLATE/task.yml (created once, and only if the project has no templates)
 #
 # Migration from 1.x (.agents-flow/, .agents-flow.conf, flow): the conf, the extra-*.json files,
-# the local board and the cache move to the new names first; then the new files are written; then
-# forwarding copies go into .agents-flow/ (flow and the two hooks: sessions and worktrees opened
-# before the update still call them); only then are the old files removed. The forwarding copies
-# stay for the whole 2.0.x series.
+# the local board and the cache move to the new names first; then the new files are written; only
+# then are the old files removed (the previous MANIFEST lists them).
 
 AF_VERSION="$(cat "$AF_SRC/VERSION")"
+KIT_MIN="$(cat "$AF_SRC/installer/KIT_MIN")"
+CHECK="${CHECK:-false}"
 SYNC_TMP="$(mktemp -d)"
 trap 'rm -rf "$SYNC_TMP"' EXIT
 CHANGES=0
@@ -45,7 +50,7 @@ put() {
     CHANGES=$((CHANGES + 1))
     if [[ "$DRY_RUN" == true ]]; then
         say "would $status  $rel"
-        if [[ "${SHOW_DIFF:-}" == true && "$status" != chmod ]]; then
+        if [[ "${SHOW_DIFF:-}" == true && "$CHECK" != true && "$status" != chmod ]]; then
             if [[ -f "$dest" ]]; then
                 diff -u --label "a/$rel" --label "b/$rel" "$dest" "$src" | sed 's/^/    /' | head -n 400 || true
             else
@@ -199,20 +204,16 @@ migrate_1x() {
     move .agents-flow/extra-agents-hooks.json .agflow/extra-agents-hooks.json
     move .agents-flow/board .agflow/board
     move .agents-flow/cache .agflow/cache
-    note "agflow 2.0 moved the kit from .agents-flow/ to .agflow/ (flow is now .agflow/crew, the conf is .agflow.conf). .agents-flow/ keeps small forwarding copies of flow and the hooks for sessions and worktrees opened before the update; they go away in 2.1."
+    note "agflow 2.0 moved the kit from .agents-flow/ to .agflow/ (flow is now .agflow/crew, the conf is .agflow.conf). Worktrees opened before this update still call the 1.x paths: finish or recreate them."
 }
 
 sync_project() { # conf file
-    local conf="$1" f rel manifest_old manifest_new req skill extra legacy=false
-    if [[ -f "$PROJECT/.agents-flow/MANIFEST" ]] \
-        || { [[ -f "$PROJECT/.agflow/MANIFEST" ]] && grep -qxF .agents-flow/flow "$PROJECT/.agflow/MANIFEST"; }; then
-        legacy=true
-    fi
+    local conf="$1" f rel manifest_old manifest_new skill extra
     migrate_1x
     [[ "$conf" == "$PROJECT/.agents-flow.conf" && -f "$PROJECT/.agflow.conf" ]] && conf="$PROJECT/.agflow.conf"
     load_conf "$conf"
 
-    export AF_VERSION INTEGRATION_BRANCH RELEASE_BRANCH LABEL_AGENT_PREFIX LABEL_BLOCKED LABEL_READY
+    export AF_VERSION KIT_MIN INTEGRATION_BRANCH RELEASE_BRANCH LABEL_AGENT_PREFIX LABEL_BLOCKED LABEL_READY
     export BOARD_DESCRIPTION SITE_URL_PATTERN VERIFY_NOTES
     BOARD_DESCRIPTION="$(bd_describe)"
     SITE_URL_PATTERN=""
@@ -220,20 +221,17 @@ sync_project() { # conf file
     VERIFY_NOTES=""
     [[ -f "$AF_SRC/templates/skills/verify/adapters/$ADAPTER.md" ]] && VERIFY_NOTES="$(cat "$AF_SRC/templates/skills/verify/adapters/$ADAPTER.md")"$'\n'
 
-    # 1. Scripts, adapter and board in .agflow/.
+    # 1. The entry point: .agflow/crew forwards to the kit installed on the machine. The 2.0 scripts
+    #    (VERSION, lib.sh, adapter.sh…) leave through the MANIFEST below. The hook forwarders serve
+    #    worktrees opened before 2.1, whose settings still call .agflow/hooks/ (2.1.x only).
     manifest_new="$SYNC_TMP/MANIFEST"
     : > "$manifest_new"
     managed() { echo "$1" >> "$manifest_new"; }
 
-    printf '%s\n' "$AF_VERSION" > "$SYNC_TMP/VERSION"
-    put .agflow/VERSION "$SYNC_TMP/VERSION"; managed .agflow/VERSION
-    for f in crew lib.sh ticket.sh worktree.sh check.sh hooks/on-stop.sh hooks/command-guard.sh; do
-        put ".agflow/$f" "$AF_SRC/core/$f" 755; managed ".agflow/$f"
-    done
-    put .agflow/adapter.sh "$AF_SRC/adapters/$ADAPTER.sh" 644; managed .agflow/adapter.sh
-    put .agflow/board.sh "$AF_SRC/boards/$BOARD.sh" 644; managed .agflow/board.sh
-    for req in $(sed -nE 's/^# requires: *//p' "$AF_SRC/boards/$BOARD.sh"); do
-        put ".agflow/boards/$req.sh" "$AF_SRC/boards/$req.sh" 644; managed ".agflow/boards/$req.sh"
+    render "$AF_SRC/installer/project/crew" "$SYNC_TMP/crew"
+    put .agflow/crew "$SYNC_TMP/crew" 755; managed .agflow/crew
+    for f in hooks/on-stop.sh hooks/command-guard.sh; do
+        put ".agflow/$f" "$AF_SRC/installer/project/$f" 755; managed ".agflow/$f"
     done
 
     # 2. Claude Code settings (+ the project's extra settings) and Antigravity hooks. A settings
@@ -271,14 +269,6 @@ sync_project() { # conf file
         done
     done
 
-    # Forwarding copies under the 1.x names, for projects that had 1.x (the whole 2.0.x series).
-    if [[ "$legacy" == true ]]; then
-        put .agents-flow/flow "$AF_SRC/installer/legacy/flow" 755; managed .agents-flow/flow
-        for f in on-stop.sh command-guard.sh; do
-            put ".agents-flow/hooks/$f" "$AF_SRC/installer/legacy/$f" 755; managed ".agents-flow/hooks/$f"
-        done
-    fi
-
     # Files managed by the previous version that this one no longer writes (read before removing:
     # the 1.x manifest lists itself).
     managed .agflow/MANIFEST
@@ -305,10 +295,10 @@ sync_project() { # conf file
             note "Laravel Boost project: regenerate AGENTS.md and CLAUDE.md with 'php artisan boost:update' (DevForge: forge run php artisan boost:update --no-interaction)."
         fi
     else
-        python3 - "$PROJECT/AGENTS.md" "$SYNC_TMP/rules.md" "$AF_VERSION" "$SYNC_TMP/AGENTS.md" <<'PY' || exit 1
+        python3 - "$PROJECT/AGENTS.md" "$SYNC_TMP/rules.md" "$SYNC_TMP/AGENTS.md" <<'PY' || exit 1
 import os, re, sys
-path, rules, version, out = sys.argv[1:]
-block = f"<!-- agflow:start v{version} -->\n" + open(rules).read().rstrip("\n") + "\n<!-- agflow:end -->\n"
+path, rules, out = sys.argv[1:]
+block = "<!-- agflow:start -->\n" + open(rules).read().rstrip("\n") + "\n<!-- agflow:end -->\n"
 if os.path.exists(path):
     text = open(path).read()
 else:
@@ -352,8 +342,7 @@ PY
 
     # 6. Keep the agents' files out of what ships: an agflow block in .dockerignore (Docker builds)
     #    and in .gitattributes (export-ignore, for git archive), when the project has those files.
-    #    The 1.x names stay in the list while their forwarding copies exist.
-    local shipped=(.agflow .agflow.conf .agents-flow .agents-flow.conf .worktrees .agents .claude AGENTS.md CLAUDE.md GEMINI.md)
+    local shipped=(.agflow .agflow.conf .worktrees .agents .claude AGENTS.md CLAUDE.md GEMINI.md)
     [[ -f "$PROJECT/boost.json" ]] && shipped+=(.ai/guidelines/agflow.md)
     if [[ -f "$PROJECT/.dockerignore" ]]; then
         printf '%s\n' "${shipped[@]}" > "$SYNC_TMP/block"
@@ -379,7 +368,9 @@ PY
         fi
     fi
 
-    if [[ "$DRY_RUN" == true ]]; then
+    if [[ "$CHECK" == true ]]; then
+        if [[ "$CHANGES" -eq 0 ]]; then say "Up to date."; else say "$CHANGES change(s) pending."; fi
+    elif [[ "$DRY_RUN" == true ]]; then
         say "Dry run: $CHANGES change(s) would be made. Nothing was written."
     elif [[ "$CHANGES" -eq 0 ]]; then
         say "agflow $AF_VERSION: everything is up to date."

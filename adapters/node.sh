@@ -10,7 +10,7 @@
 #   NODE_PM=pnpm          # force a package manager; detected from the lockfile otherwise
 #   NODE_TEST_SCRIPT=test
 #   NODE_BUILD_SCRIPT=build
-# Sourced by .agflow/lib.sh; see docs/adapters.md for the contract.
+# Sourced by the kit's lib.sh; see docs/adapters.md for the contract.
 
 NODE_BASE_PORT="${NODE_BASE_PORT:-3000}"
 NODE_TEST_SCRIPT="${NODE_TEST_SCRIPT:-test}"

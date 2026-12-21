@@ -1,4 +1,4 @@
-## Working between agents (agflow {{AF_VERSION}})
+## Working between agents (agflow)
 
 Several AI agents (Claude Code, Antigravity, one or more sessions of each) work on this repository. Tasks come from a ticket board and each ticket is worked in its own folder. This section is managed by agflow: don't edit it by hand, it is rewritten by `update.sh`.
 

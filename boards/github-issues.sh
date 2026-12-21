@@ -8,7 +8,7 @@
 #   Done         closed (GitHub closes it via "Closes #n" when the release PR is merged)
 # <LABEL_BLOCKED> marks a ticket waiting for a user decision. Labels are created on demand.
 #
-# Conf keys: REPO (owner/name). Sourced by .agflow/lib.sh; see docs/boards.md.
+# Conf keys: REPO (owner/name). Sourced by the kit's lib.sh; see docs/boards.md.
 
 _gh_agent_label() { echo "${LABEL_AGENT_PREFIX}$1"; }
 

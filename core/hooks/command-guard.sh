@@ -2,9 +2,11 @@
 # PreToolUse hook for Antigravity: matcher run_command, plus a second entry for the file-writing
 # tools (write_file|edit_file and the older IDE names).
 #
-#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agflow/hooks/command-guard.sh"
-#                                                                                → .agents/hooks.json
-# The path points at the main folder's copy, also when the agent works inside a worktree.
+# Since 2.1 it lives in the kit installed once per machine
+# (${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current/hooks/command-guard.sh), outside every
+# project, so no agent can edit it from its room. The project's .agents/hooks.json calls it by that
+# path, and answers "deny" itself when the kit is missing. The project is the git repository of
+# the hook's working folder (Antigravity runs hooks in the project's .agents/ or a worktree's).
 #
 # Denies the same destructive or forbidden commands that .claude/settings.json blocks for Claude:
 #   - reading .env with cat (except .env.example)
@@ -33,7 +35,8 @@
 # on input it can't read, or when python3 is missing. An empty command is allowed.
 set -uo pipefail
 
-conf="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/.agflow.conf"
+root="${AF_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")}"
+conf="$root/.agflow.conf"
 conf_value() { # key default
     local value=""
     [[ -f "$conf" ]] && value="$(sed -nE "s/^$1=[\"']?([^\"' #]*)[\"']?.*/\1/p" "$conf" | tail -n 1)"

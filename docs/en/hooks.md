@@ -59,11 +59,9 @@ The counter is kept per room, in git's private folder (`git rev-parse --git-path
 | Configured in | `.claude/settings.json` → `hooks.Stop` | `.agents/hooks.json` → `agflow-on-stop` |
 | How it says "keep working" | exit code 2, message on stderr | always exit 0, JSON `{"decision":"continue","reason":"…"}` |
 | How it says "you may finish" | exit code 0 | JSON `{"decision":"stop"}` |
-| Script path | the main folder's `.agflow/hooks/on-stop.sh`, found from `$CLAUDE_PROJECT_DIR` | the main folder's `.agflow/hooks/on-stop.sh`, found with `git rev-parse --git-common-dir` |
+| Script path | `on-stop.sh` of the kit installed on the machine (`~/.local/share/agflow/kit/current/hooks/`) | the same |
 
-Antigravity runs hooks from inside the `.agents/` folder, so a relative path would fail with "not found" and the hook would be skipped silently. That's why the path is always absolute.
-
-The path always leads to the **main folder**, even when the agent was started inside a room. That matters: an agent started in `.worktrees/t12` loads the settings and hooks of that room, which are a copy that came with the branch. If the hook ran the room's script, the agent could switch off its own inspector by editing that copy.
+The path is the kit installed on the machine, outside every repository: an agent started in `.worktrees/t12` loads that room's settings and hooks, but has no copy of the script to edit, so it can't switch off its own inspector. The project is worked out from the agent's folder. If the kit isn't installed, the hook lets the agent finish.
 
 The timeout is 15 minutes, because a test suite can be slow.
 
@@ -121,14 +119,14 @@ They aren't a hook, but they do the same job. `.claude/settings.json` has two li
 
 - **It's a safety net, not a wall.** The guard protects against an agent's mistakes, not against someone malicious: a determined agent could write a script that does the `reset --hard` inside it. And if the guard takes longer than its 10-second limit, Antigravity lets the command through; nothing can be done about that from inside the script.
 - **The inspector only knows the tests the adapter knows.** If a ticket has no tests, the check passes anyway. Checking that the feature really works is the job of the `verify` skill.
-- **The scripts always run from the main folder**, which stays on `develop`. Editing the copy inside a room changes nothing. What an agent in a room *could* still do is edit the room's `.agents/hooks.json` or `.claude/settings.json` to remove the hook entry. Both agents ask for your confirmation first: Claude Code through its `ask` permissions, Antigravity through the guard (below). A shell command like `sed -i` on those files isn't caught; the guard is a safety net, not a wall.
+- **The scripts run from the kit installed on the machine**, outside every repository, so there is no copy to edit in a room. If the kit is missing, the guard blocks every command instead of letting them through. What an agent in a room *could* still do is edit the room's `.agents/hooks.json` or `.claude/settings.json` to remove the hook entry. Both agents ask for your confirmation first: Claude Code through its `ask` permissions, Antigravity through the guard (below). A shell command like `sed -i` on those files isn't caught; the guard is a safety net, not a wall.
 - **Your own hooks and permissions are kept.** Put them in `.agflow/extra-claude-settings.json` and `.agflow/extra-agents-hooks.json`. `update.sh` merges them with agflow's instead of overwriting them. If the project already had a `.claude/settings.json` or `.agents/hooks.json` before the install, it's moved into those files automatically.
 
 ## Trying them by hand
 
 ```bash
 # The guard: give it a command the way Antigravity would
-echo '{"toolCall":{"args":{"CommandLine":"git push -f origin x"}}}' | bash .agflow/hooks/command-guard.sh
+echo '{"toolCall":{"args":{"CommandLine":"git push -f origin x"}}}' | bash ~/.local/share/agflow/kit/current/hooks/command-guard.sh
 # → {"decision": "deny", "reason": "..."}
 
 # The inspector: what it would run for ticket 12

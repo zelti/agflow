@@ -59,11 +59,9 @@ El contador se guarda por cuarto, en la carpeta privada de git (`git rev-parse -
 | Dónde se configura | `.claude/settings.json` → `hooks.Stop` | `.agents/hooks.json` → `agflow-on-stop` |
 | Cómo dice "sigue trabajando" | código de salida 2, mensaje por stderr | siempre sale con 0, JSON `{"decision":"continue","reason":"…"}` |
 | Cómo dice "puedes terminar" | código de salida 0 | JSON `{"decision":"stop"}` |
-| Ruta del script | `.agflow/hooks/on-stop.sh` de la carpeta principal, encontrada a partir de `$CLAUDE_PROJECT_DIR` | `.agflow/hooks/on-stop.sh` de la carpeta principal, encontrada con `git rev-parse --git-common-dir` |
+| Ruta del script | `on-stop.sh` del kit instalado en la máquina (`~/.local/share/agflow/kit/current/hooks/`) | la misma |
 
-Antigravity ejecuta los hooks desde dentro de la carpeta `.agents/`. Con una ruta relativa el script "no existe" y el hook se salta sin avisar; por eso la ruta siempre es absoluta.
-
-La ruta siempre lleva a la **carpeta principal**, aunque el agente se haya abierto dentro de un cuarto. Eso importa: un agente abierto en `.worktrees/t12` carga la configuración y los hooks de ese cuarto, que son una copia que vino con la rama. Si el hook ejecutara el script del cuarto, el agente podría apagarse su propio inspector editando esa copia.
+La ruta es el kit instalado en la máquina, fuera de todos los repositorios: un agente abierto en `.worktrees/t12` carga la configuración y los hooks de ese cuarto, pero no tiene una copia del script que editar, así que no puede apagarse su propio inspector. El proyecto se deduce de la carpeta del agente. Si el kit no está instalado, el hook deja terminar al agente.
 
 El tiempo máximo es de 15 minutos, porque una suite de tests puede ser lenta.
 
@@ -121,14 +119,14 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 
 - **Es una red de seguridad, no un muro.** El guardia protege contra errores del agente, no contra alguien malicioso: un agente decidido podría escribir un script que haga el `reset --hard` por dentro. Y si el guardia se demora más de sus 10 segundos, Antigravity deja pasar el comando; eso no se puede evitar desde el script.
 - **El inspector solo conoce los tests que conoce el adaptador.** Si un ticket no tiene tests, el check pasa igual. Comprobar que la funcionalidad realmente funcione es trabajo de la skill `verify`.
-- **Los scripts siempre se ejecutan desde la carpeta principal**, que se queda en `develop`. Editar la copia dentro de un cuarto no cambia nada. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. Los dos agentes te piden confirmación antes: Claude Code con sus permisos `ask` y Antigravity con el guardia (más abajo). Un comando de terminal como `sed -i` sobre esos archivos no se detecta; el guardia es una red de seguridad, no un muro.
+- **Los scripts se ejecutan desde el kit instalado en la máquina**, fuera de todos los repositorios, así que no hay copia que editar en un cuarto. Si falta el kit, el guardia bloquea todos los comandos en vez de dejarlos pasar. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. Los dos agentes te piden confirmación antes: Claude Code con sus permisos `ask` y Antigravity con el guardia (más abajo). Un comando de terminal como `sed -i` sobre esos archivos no se detecta; el guardia es una red de seguridad, no un muro.
 - **Tus propios hooks y permisos se conservan.** Ponlos en `.agflow/extra-claude-settings.json` y `.agflow/extra-agents-hooks.json`. `update.sh` los combina con los de agflow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
 
 ## Probarlos a mano
 
 ```bash
 # El guardia: pásale un comando como lo haría Antigravity
-echo '{"toolCall":{"args":{"CommandLine":"git push -f origin x"}}}' | bash .agflow/hooks/command-guard.sh
+echo '{"toolCall":{"args":{"CommandLine":"git push -f origin x"}}}' | bash ~/.local/share/agflow/kit/current/hooks/command-guard.sh
 # → {"decision": "deny", "reason": "..."}
 
 # El inspector: lo que correría para el ticket 12

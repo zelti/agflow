@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# agflow 1.x name, kept during 2.0.x: forwards to .agflow/crew. Removed in 2.1.
-echo "agflow: .agents-flow/flow moved to .agflow/crew; use that from now on." >&2
-exec bash "$(dirname "${BASH_SOURCE[0]}")/../.agflow/crew" "$@"

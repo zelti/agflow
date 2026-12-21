@@ -46,6 +46,11 @@ done
 # shellcheck source=installer/sync.sh
 source "$AF_SRC/installer/sync.sh"
 
+# The scripts themselves are installed once per machine; the project only gets .agflow/crew.
+if [[ "$DRY_RUN" != true ]]; then
+    bash "$AF_SRC/install-kit.sh" | sed '$d'
+fi
+
 conf="$PROJECT/.agflow.conf"
 [[ -f "$conf" ]] || [[ ! -f "$PROJECT/.agents-flow.conf" ]] || conf="$PROJECT/.agents-flow.conf"
 if [[ -f "$conf" ]]; then

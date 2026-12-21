@@ -19,7 +19,7 @@
 #   PG_CONTAINER=postgres18dev      # Postgres container (forge status lists the services)
 #   FORGE_DOMAIN=phpforge.dev       # dev domain
 #   LARAVEL_TEST_CMD="php artisan test --compact"
-# Sourced by .agflow/lib.sh; see docs/adapters.md for the contract.
+# Sourced by the kit's lib.sh; see docs/adapters.md for the contract.
 
 PG_CONTAINER="${PG_CONTAINER:-postgres18dev}"
 FORGE_DOMAIN="${FORGE_DOMAIN:-phpforge.dev}"

@@ -6,7 +6,7 @@
 # double check is needed. Good for solo or offline projects; nobody else sees the tickets.
 #
 # States: todo → in-progress → in-develop → done. Labels: blocked.
-# Sourced by .agflow/lib.sh; see docs/boards.md.
+# Sourced by the kit's lib.sh; see docs/boards.md.
 
 _lb_dir() {
     # agflow 1.x kept the board in .agents-flow/board/: move it over the first time. (Goes away in 2.1.)

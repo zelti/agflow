@@ -4,7 +4,7 @@
         "Stop": [
             {
                 "type": "command",
-                "command": "m=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"; h=\"$m/.agflow/hooks/on-stop.sh\"; [ -f \"$h\" ] || h=\"$m/.agents-flow/hooks/on-stop.sh\"; bash \"$h\" antigravity",
+                "command": "h=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/on-stop.sh\"; if [ -f \"$h\" ]; then exec bash \"$h\" antigravity; else printf '{\"decision\":\"stop\"}\\n'; fi",
                 "timeout": 900
             }
         ]
@@ -17,7 +17,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "m=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"; h=\"$m/.agflow/hooks/command-guard.sh\"; [ -f \"$h\" ] || h=\"$m/.agents-flow/hooks/command-guard.sh\"; bash \"$h\"",
+                        "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/command-guard.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\"; else printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; fi",
                         "timeout": 10
                     }
                 ]
@@ -27,7 +27,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "m=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"; h=\"$m/.agflow/hooks/command-guard.sh\"; [ -f \"$h\" ] || h=\"$m/.agents-flow/hooks/command-guard.sh\"; bash \"$h\"",
+                        "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/command-guard.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\"; else printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; fi",
                         "timeout": 10
                     }
                 ]

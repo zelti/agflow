@@ -24,14 +24,10 @@
             "Bash(git restore *)",
             "Edit(./.agflow/**)",
             "Edit(./.agflow.conf)",
-            "Edit(./.agents-flow/**)",
-            "Edit(./.agents-flow.conf)",
             "Edit(./.claude/settings.json)",
             "Edit(./.agents/hooks.json)",
             "Edit(./.worktrees/*/.agflow/**)",
             "Edit(./.worktrees/*/.agflow.conf)",
-            "Edit(./.worktrees/*/.agents-flow/**)",
-            "Edit(./.worktrees/*/.agents-flow.conf)",
             "Edit(./.worktrees/*/.claude/settings.json)",
             "Edit(./.worktrees/*/.agents/hooks.json)"
         ]
@@ -42,7 +38,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "m=\"$(dirname \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)\")\"; h=\"$m/.agflow/hooks/on-stop.sh\"; [ -f \"$h\" ] || h=\"$m/.agents-flow/hooks/on-stop.sh\"; bash \"$h\" claude",
+                        "command": "h=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/on-stop.sh\"; if [ -f \"$h\" ]; then cd \"$CLAUDE_PROJECT_DIR\" && exec bash \"$h\" claude; fi",
                         "timeout": 900
                     }
                 ]

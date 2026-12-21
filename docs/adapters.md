@@ -1,6 +1,6 @@
 # Writing a stack adapter
 
-A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. It is a bash file in `adapters/<name>.sh`; `install.sh` copies it to the project as `.agflow/adapter.sh`, and `.agflow/lib.sh` sources it.
+A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. It is a bash file in `adapters/<name>.sh`; `install-kit.sh` installs it with the rest of the kit on the machine, and the kit's `lib.sh` sources the one the project's `.agflow.conf` names.
 
 Shipped adapters:
 
@@ -31,7 +31,7 @@ Optional variable: `AF_FORMAT_FIX`, the command (run through `af_run`) that fixe
 
 ## What the adapter can use
 
-From `.agflow/lib.sh`: `AF_ROOT` (main folder), `AF_HOME` (`.agflow/`), every conf key (`SITE_NAME`, `INTEGRATION_BRANCH`…), and the helpers `die`, `warn`, `has_fn`, `wt_path n`.
+From the kit's `lib.sh`: `AF_ROOT` (main folder), `AF_HOME` (the installed kit), every conf key (`SITE_NAME`, `INTEGRATION_BRANCH`…), and the helpers `die`, `warn`, `has_fn`, `wt_path n`.
 
 Rules:
 
@@ -50,7 +50,7 @@ Add the matching rules for agents in `templates/rules/adapters/<name>.md` (how t
 #
 # Conf keys (optional):
 #   MY_KEY=default        # what it does
-# Sourced by .agflow/lib.sh; see docs/adapters.md for the contract.
+# Sourced by the kit's lib.sh; see docs/adapters.md for the contract.
 
 MY_KEY="${MY_KEY:-default}"
 

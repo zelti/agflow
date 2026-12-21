@@ -10,7 +10,7 @@
 git clone https://github.com/zelti/agflow.git ~/agflow
 ```
 
-This folder is the **source**. You don't work inside it: you install from it into your projects.
+This folder is the **source**. You don't work inside it: you install from it into your projects, and the first install also puts the kit's scripts on this machine (step 4).
 
 ### 2. See what it would do, without touching anything
 
@@ -46,11 +46,9 @@ The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PR
 ```
 project/
 ├── .agflow.conf          ← your answers (the project's)
-├── .agflow/              ← copy of the scripts (never edited by hand)
-│   ├── flow, ticket.sh, worktree.sh, check.sh, lib.sh
-│   ├── hooks/on-stop.sh, hooks/command-guard.sh
-│   ├── adapter.sh             ← the chosen stack adapter
-│   └── board.sh               ← the chosen board
+├── .agflow/
+│   ├── crew                   ← entry point: forwards to the kit installed on this machine
+│   └── MANIFEST               ← the files agflow manages here
 ├── .claude/settings.json      ← blocks + stop hook for Claude Code
 ├── .agents/hooks.json         ← the same for Antigravity
 ├── .claude/skills/ and .agents/skills/   ← coordinate, plan, verify
@@ -58,6 +56,8 @@ project/
 ├── .gitignore                 ← adds .worktrees/ and temporary folders
 └── .dockerignore / .gitattributes   ← only if the project has them: keep the agents' files out of what ships
 ```
+
+The scripts themselves (`crew`, the ticket and worktree commands, the hooks, the stack and board adapters) are **not** copied into the project. `install.sh` runs `install-kit.sh`, which installs them once per machine in `~/.local/share/agflow/kit/<version>/` and points `current` at it. Every project uses `current`, so a fix to the scripts reaches all your projects when you update agflow, with no pull request in each.
 
 Things worth knowing:
 
@@ -89,14 +89,19 @@ cd ~/agflow && git pull
 ./update.sh ~/path/to/project
 ```
 
-It rewrites only agflow's files, and keeps a list (`.agflow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
+`update.sh` first installs the new kit on the machine (`install-kit.sh`): that alone delivers any fix to the scripts, to every project. Then it rewrites the project's agflow files, which change only when the rules, skills or hook entries change; it keeps a list (`.agflow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing. `update.sh --check` writes nothing and exits 3 when the project has changes pending (0 when it's up to date).
 
-**From 1.x to 2.0.** Version 2.0 renamed the kit inside projects: `.agents-flow/` → `.agflow/`, `.agents-flow.conf` → `.agflow.conf`, and the `flow` script → `crew` (`.agflow/crew ticket take 12`). `update.sh` migrates the project on its own and in a safe order: it moves your conf, your `extra-*.json` files and the local board first, then writes the new files, then leaves small forwarding copies of `flow` and the two hooks in `.agents-flow/`, and only then removes the old files. The forwarding copies are there for sessions and worktrees opened before the update; they stay for the whole 2.0.x series and go away in 2.1. The hooks also look for the 1.x scripts when the main folder has not received 2.0 yet, so you can update through a ticket on `develop` before publishing it to `main`.
+To update the kit alone, without touching any project: `./install-kit.sh`. To go back to an earlier kit: `ln -sfn 2.1.0 ~/.local/share/agflow/kit/current`.
 
-### Why copy the scripts instead of calling them from `~/agflow`?
+**From 2.0 to 2.1.** The scripts leave the project: `update.sh` installs the kit on the machine, replaces `.agflow/crew` with the forwarder, and removes `.agflow/lib.sh`, `adapter.sh`, `board.sh`, `VERSION` and the rest. Two small forwarders stay in `.agflow/hooks/` during 2.1.x, for worktrees opened before the update (their settings still call that path). Every project needs this one last pull request; after it, only changes to rules or skills do.
 
-- **The project is self-contained:** any agent, another computer or a fresh clone has everything without installing anything else.
-- **Pinned version:** each project uses the version you installed. An agflow update can't break all your projects at once; you choose when to run `update.sh` in each.
+**From 1.x.** `update.sh` also migrates a 1.x project (`.agents-flow/`, `.agents-flow.conf`, `flow`) straight to the current layout: your conf, `extra-*.json` files and local board move to the new names first. Worktrees opened under 1.x should be finished or recreated.
+
+### Why install the scripts per machine instead of copying them into each project?
+
+- **One update for every project:** a fix to `crew`, the guard or an adapter needs no pull request per project.
+- **Safer:** the scripts live outside every repository, so an agent can't edit the guard or the stop hook from its room.
+- **The cost:** the project needs agflow installed on the machine. Without it, `.agflow/crew` says so, and the guard blocks every command rather than let them through. Each project states the oldest kit it works with (`AGFLOW_KIT_MIN` in `.agflow/crew`), so an old kit on another machine fails with a clear message.
 
 ## What it needs, and why
 
