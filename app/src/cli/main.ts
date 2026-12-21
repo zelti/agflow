@@ -10,7 +10,10 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
   agflow init <path> [--dry-run]        install the project kit into a project (runs install.sh)
   agflow update <path>                  update a project's kit (runs update.sh)
 
-  agflow serve                          start the service (keep it running, or install it as a service)
+  agflow serve [--port 7777] [--tailscale]
+                                        start the service; the web app listens on 127.0.0.1:<port>,
+                                        --tailscale also publishes it on your tailnet over HTTPS
+  agflow password                       set the web app's password
   agflow status                         projects, live sessions, pending permissions, quota
   agflow install-service [--print]      run agflow as a systemd user service (--print shows the unit)
   agflow uninstall-service
@@ -54,6 +57,8 @@ async function main(argv: string[]): Promise<void> {
       name: { type: "string" },
       always: { type: "boolean" },
       print: { type: "boolean" },
+      port: { type: "string" },
+      tailscale: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -68,10 +73,12 @@ async function main(argv: string[]): Promise<void> {
   switch (command) {
     case "serve": {
       const { serve } = await import("../daemon/main.ts");
-      return serve();
+      return serve({ ...(values.port ? { port: Number(values.port) } : {}), tailscale: values.tailscale === true });
     }
     case "status":
       return status();
+    case "password":
+      return setPassword();
     case "install-service": {
       const { installService } = await import("./service.ts");
       return installService(values.print === true);
@@ -174,6 +181,32 @@ async function status(): Promise<void> {
     console.log(bold("Quota left"));
     for (const q of s.quota) console.log(`  ${q.pool.padEnd(12)} 5h ${pct(q.fiveHourRemaining)}  week ${pct(q.weeklyRemaining)}  ${dim(new Date(q.readAt).toTimeString().slice(0, 5))}`);
   }
+}
+
+/** Reads the password twice without echo and hands it to the running service (or writes it directly). */
+async function setPassword(): Promise<void> {
+  const ask = async (label: string) => {
+    process.stdout.write(label);
+    const tty = Bun.spawnSync(["stty", "-echo"], { stdin: "inherit" });
+    try {
+      for await (const line of console) return line;
+      return "";
+    } finally {
+      if (tty.exitCode === 0) Bun.spawnSync(["stty", "echo"], { stdin: "inherit" });
+      process.stdout.write("\n");
+    }
+  };
+  const first = await ask("New password (10+ characters): ");
+  if (first.length < 10) throw new DaemonError("the password needs at least 10 characters");
+  if ((await ask("Repeat it: ")) !== first) throw new DaemonError("the passwords do not match");
+  try {
+    await call("POST", "/password", { password: first });
+  } catch (error) {
+    if (!(error instanceof DaemonError) || !/not running|does not answer/.test(error.message)) throw error;
+    const { FileAuth } = await import("../daemon/auth.ts");
+    await new FileAuth().setPassword(first);
+  }
+  console.log("Password set. Open web sessions were closed.");
 }
 
 async function project(args: string[], name: string | undefined): Promise<void> {
