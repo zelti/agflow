@@ -153,7 +153,7 @@ async function status(): Promise<void> {
   }
   if (s.quota.length > 0) {
     console.log(bold("Quota left"));
-    for (const q of s.quota) console.log(`  ${q.pool.padEnd(12)} 5h ${pct(q.fiveHourRemaining)}  week ${pct(q.weeklyRemaining)}  ${dim(q.readAt.slice(11, 16))}`);
+    for (const q of s.quota) console.log(`  ${q.pool.padEnd(12)} 5h ${pct(q.fiveHourRemaining)}  week ${pct(q.weeklyRemaining)}  ${dim(new Date(q.readAt).toTimeString().slice(0, 5))}`);
   }
 }
 

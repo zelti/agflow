@@ -8,7 +8,7 @@ type Msg = { id?: number; method?: string; params?: Record<string, unknown>; res
 let nextId = 1000;
 const waiting = new Map<number, (result: unknown) => void>();
 let cancelTurn: (() => void) | undefined;
-const send = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
+const send = (m: object): void => void process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const ask = (method: string, params: object) =>
   new Promise<unknown>((resolve) => {
     const id = ++nextId;

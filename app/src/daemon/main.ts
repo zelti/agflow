@@ -41,7 +41,7 @@ export async function serve(): Promise<void> {
   const timer = setInterval(() => void readQuota(), QUOTA_EVERY_MS);
 
   const app = createApp({ manager, projects: new FileProjectRegistry(), board: new FlowBoard(), quota: () => [...quota.values()] });
-  const server = Bun.serve({ unix: socket, fetch: app.fetch, idleTimeout: 0 });
+  const server = Bun.serve({ unix: socket, fetch: app.fetch });
   chmodSync(socket, 0o600);
   console.log(`agflow is running · socket ${socket}`);
 

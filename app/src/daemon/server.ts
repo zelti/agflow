@@ -159,6 +159,11 @@ function eventStream(c: Context, manager: SessionManager): Response {
   const follow = c.req.query("follow") === "1";
   const encoder = new TextEncoder();
   let unsubscribe = () => {};
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const stop = () => {
+    unsubscribe();
+    if (heartbeat) clearInterval(heartbeat);
+  };
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const send = (event: StoredEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
@@ -175,10 +180,12 @@ function eventStream(c: Context, manager: SessionManager): Response {
           last = event.seq;
           send(event);
           if (event.event.type === "state" && finished(event.event.state)) {
-            unsubscribe();
+            stop();
             controller.close();
           }
         });
+        // An empty line every few seconds keeps idle connections open; clients skip empty lines.
+        heartbeat = setInterval(() => controller.enqueue(encoder.encode("\n")), 5000);
       }
       for (const event of manager.history(id, after)) {
         send(event);
@@ -187,12 +194,12 @@ function eventStream(c: Context, manager: SessionManager): Response {
       replaying = false;
       for (const event of live) if (event.seq > last) (send(event), (last = event.seq));
       if (!follow || !manager.get(id)) {
-        unsubscribe();
+        stop();
         controller.close();
       }
     },
     cancel() {
-      unsubscribe();
+      stop();
     },
   });
   return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });
