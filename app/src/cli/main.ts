@@ -10,12 +10,14 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
   agflow init <path> [--dry-run]        install the project kit into a project (runs install.sh)
   agflow update <path>                  update a project's kit (runs update.sh)
 
-  agflow serve [--port 7777] [--tailscale]
+  agflow serve [--port 7777] [--tailscale] [--tailscale-port 8443]
                                         start the service; the web app listens on 127.0.0.1:<port>,
-                                        --tailscale also publishes it on your tailnet over HTTPS
+                                        --tailscale also publishes it on your tailnet over HTTPS, at
+                                        https://<machine>.<tailnet>.ts.net:8443 (not 443, which local
+                                        web servers need)
   agflow password                       set the web app's password
   agflow status                         projects, live sessions, pending permissions, quota
-  agflow install-service [--port 7777] [--tailscale] [--print]
+  agflow install-service [--port 7777] [--tailscale] [--tailscale-port 8443] [--print]
                                         run agflow as a systemd user service with those serve options
                                         (--print shows the unit)
   agflow uninstall-service
@@ -70,6 +72,7 @@ async function main(argv: string[]): Promise<void> {
       print: { type: "boolean" },
       port: { type: "string" },
       tailscale: { type: "boolean" },
+      "tailscale-port": { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -84,7 +87,11 @@ async function main(argv: string[]): Promise<void> {
   switch (command) {
     case "serve": {
       const { serve } = await import("../daemon/main.ts");
-      return serve({ ...(values.port ? { port: Number(values.port) } : {}), tailscale: values.tailscale === true });
+      return serve({
+        ...(values.port ? { port: Number(values.port) } : {}),
+        tailscale: values.tailscale === true,
+        ...(values["tailscale-port"] ? { tailscalePort: Number(values["tailscale-port"]) } : {}),
+      });
     }
     case "status":
       return status();
@@ -92,7 +99,11 @@ async function main(argv: string[]): Promise<void> {
       return setPassword();
     case "install-service": {
       const { installService } = await import("./service.ts");
-      const serveArgs = [...(values.port ? ["--port", String(Number(values.port))] : []), ...(values.tailscale ? ["--tailscale"] : [])];
+      const serveArgs = [
+        ...(values.port ? ["--port", String(Number(values.port))] : []),
+        ...(values.tailscale ? ["--tailscale"] : []),
+        ...(values["tailscale-port"] ? ["--tailscale-port", String(Number(values["tailscale-port"]))] : []),
+      ];
       return installService(values.print === true, serveArgs);
     }
     case "uninstall-service": {

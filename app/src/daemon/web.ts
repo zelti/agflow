@@ -34,7 +34,8 @@ function allowedHost(host: string | undefined): boolean {
 
 /** Whether the browser reached us over HTTPS (tailscale serve terminates TLS and forwards plain HTTP). */
 function secure(c: Context): boolean {
-  return c.req.header("x-forwarded-proto") === "https" || (c.req.header("host") ?? "").endsWith(".ts.net");
+  const host = (c.req.header("host") ?? "").replace(/:\d+$/, "");
+  return c.req.header("x-forwarded-proto") === "https" || host.endsWith(".ts.net");
 }
 
 function clientKey(c: Context): string {

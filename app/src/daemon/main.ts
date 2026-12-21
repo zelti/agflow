@@ -23,6 +23,11 @@ export interface ServeOptions {
   port?: number;
   /** Publish the web app on the tailnet with `tailscale serve` (HTTPS, only the user's devices). */
   tailscale?: boolean;
+  /**
+   * HTTPS port on the tailnet name (default 8443). Not 443: tailscaled binds the port on the machine's
+   * tailnet addresses, and a local web server or Docker container publishing 0.0.0.0:443 then can't start.
+   */
+  tailscalePort?: number;
 }
 
 /** The built web app: AGFLOW_WEB, or app/web/dist next to this checkout or binary. */
@@ -82,7 +87,7 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp({ api: app, auth, push, staticDir }).fetch, idleTimeout: 0 });
   console.log(`web app on http://127.0.0.1:${port}${staticDir ? "" : " (not built yet: pnpm --dir app/web build)"}`);
   if (!auth.hasPassword()) console.log("No password yet: the web app stays locked until you run: agflow password");
-  if (options.tailscale) publishOnTailnet(port);
+  if (options.tailscale) publishOnTailnet(port, options.tailscalePort ?? 8443);
 
   // Phone notifications: a permission waiting for you, a worker or planner that finished or failed.
   manager.subscribe((stored) => {
@@ -121,12 +126,14 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
 }
 
 /** `tailscale serve --bg`: HTTPS on the machine's tailnet name, proxied to the local web app. */
-function publishOnTailnet(port: number): void {
+function publishOnTailnet(port: number, httpsPort: number): void {
   if (!Bun.which("tailscale")) {
     console.error("agflow: --tailscale needs Tailscale installed and logged in (https://tailscale.com/download/linux)");
     return;
   }
-  const result = spawnSync("tailscale", ["serve", "--bg", `http://127.0.0.1:${port}`], { encoding: "utf8" });
+  const result = spawnSync("tailscale", ["serve", "--bg", `--https=${httpsPort}`, `http://127.0.0.1:${port}`], {
+    encoding: "utf8",
+  });
   if (result.status !== 0) {
     console.error(`agflow: tailscale serve failed: ${(result.stderr || result.stdout).trim()}`);
     return;
