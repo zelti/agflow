@@ -98,6 +98,10 @@ test("a read-only chat can be allowed to make changes and keeps its conversation
   await session.prompt("env");
   expect(session.lastReply()).toBe("RO=1");
 
+  expect(readFileSync(log, "utf8")).toContain("read-only for now");
+  await session.prompt("env");
+  expect(readFileSync(log, "utf8").match(/read-only for now/g)?.length).toBe(1); // only on the first prompt
+
   await session.allowChanges();
   expect(session.info.role).toBe("free");
   expect(session.info.state).toBe("idle");
@@ -110,6 +114,9 @@ test("a read-only chat can be allowed to make changes and keeps its conversation
 
   await session.prompt("env");
   expect(session.lastReply()).toBe("RO=");
+  expect(readFileSync(log, "utf8")).toContain("the user allowed changes");
+  // The note is for the agent only: the user's message is stored as typed.
+  expect(events.filter((e) => e.event.type === "user").every((e) => e.event.type === "user" && e.event.text === "env")).toBe(true);
   expect(manager.get(info.id)).toBeDefined();
 });
 

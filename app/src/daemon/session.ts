@@ -41,6 +41,15 @@ interface Waiting {
   resolve: (optionId: string | undefined) => void;
 }
 
+/** Read-only chats: the agent learns how the user lets it make changes, so it does not send them elsewhere. */
+const NOTE_CHAT =
+  "[agflow: this conversation is read-only for now: do not change files or run commands that change anything. " +
+  "If the user wants something done, describe the change; the user can tap \"Allow changes\" in this same " +
+  "conversation and you will then be able to do it here. Do not tell them to open another session.]";
+const NOTE_NOW_FREE =
+  "[agflow: the user allowed changes in this conversation. From now on you may edit files and run commands in " +
+  "this folder (the project's main folder); risky actions still ask the user. Read-only no longer applies.]";
+
 const OPTION_KINDS = new Set<PermissionOption["kind"]>(["allow_once", "allow_always", "reject_once", "reject_always"]);
 
 export class Session {
@@ -53,6 +62,8 @@ export class Session {
   private replaying = false;
   /** The agent can reopen a session with session/load (from initialize). */
   private canLoad = false;
+  /** A note for the agent, sent before the next prompt's text and not shown to the user. */
+  private note?: string;
 
   constructor(
     spec: SessionSpec,
@@ -107,6 +118,7 @@ export class Session {
     }
     await old?.close();
     this.info.role = "free";
+    this.note = NOTE_NOW_FREE;
     try {
       await this.launch(sessionId);
     } catch (error) {
@@ -182,8 +194,11 @@ export class Session {
     if (this.turn) return Promise.reject(new Error(`session ${this.info.id} is busy; wait for the turn to end or cancel it`));
     this.emit({ type: "user", text });
     this.setState("running");
+    if (this.info.role === "chat" && !this.store.events(this.info.id).some((e) => e.event.type === "turn-end")) this.note ??= NOTE_CHAT;
+    const sent = this.note ? `${this.note}\n\n${text}` : text;
+    this.note = undefined;
     this.turn = connection
-      .request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
+      .request("session/prompt", { sessionId, prompt: [{ type: "text", text: sent }] })
       .then((result) => {
         const stopReason = isObject(result) ? (str(result.stopReason) ?? "end_turn") : "end_turn";
         this.emit({ type: "turn-end", stopReason });

@@ -39,7 +39,8 @@ async function handle(m: Msg): Promise<void> {
       return cancelTurn?.();
     case "session/prompt": {
       const sid = String(p.sessionId);
-      const text = String((p.prompt as { text: string }[])[0]?.text ?? "");
+      // agflow may put a note before the user's text: "[agflow: ...]\n\n<text>".
+      const text = String((p.prompt as { text: string }[])[0]?.text ?? "").replace(/^\[agflow: [^\]]*\]\n\n/, "");
       if (text === "permission") {
         update(sid, { sessionUpdate: "tool_call", toolCallId: "t1", title: "Write b.txt", kind: "edit", status: "pending" });
         const answer = (await ask("session/request_permission", {
