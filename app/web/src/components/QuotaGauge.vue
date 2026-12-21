@@ -13,6 +13,9 @@ const rows = computed(() => [
 ]);
 const lowest = computed(() => Math.min(props.quota.fiveHourRemaining, props.quota.weeklyRemaining));
 const level = (left: number) => (left < 0.1 ? "stop" : left < 0.3 ? "warn" : "ok");
+const passed = (iso: string) => Date.parse(iso) <= Date.now();
+/** Claude's reading comes from agflow's own sessions only (see the note under the gauges). */
+const partial = computed(() => props.quota.pool === "claude-code");
 </script>
 
 <template>
@@ -27,7 +30,9 @@ const level = (left: number) => (left < 0.1 ? "stop" : left < 0.3 ? "warn" : "ok
         <span class="font-bold">{{ row.label }}</span>
         <span>
           <span class="font-bold">{{ Math.round(row.left * 100) }} %</span>
-          <span v-if="row.resets" class="text-ink-2"> · {{ t("quota.resets", { when: ago(row.resets) }) }}</span>
+          <span v-if="row.resets" class="text-ink-2">
+            · {{ passed(row.resets) ? t("quota.renewed") : t("quota.resets", { when: ago(row.resets) }) }}</span
+          >
         </span>
       </div>
       <div
@@ -45,5 +50,8 @@ const level = (left: number) => (left < 0.1 ? "stop" : left < 0.3 ? "warn" : "ok
         />
       </div>
     </div>
+    <p v-if="partial" class="mt-2 text-[0.8rem] leading-snug text-ink-2">
+      {{ t("quota.read", { when: ago(quota.readAt) }) }} {{ t("quota.claude-note") }}
+    </p>
   </div>
 </template>

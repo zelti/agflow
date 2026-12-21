@@ -1,6 +1,6 @@
 // `agflow serve`: the long-running service. Owns the sessions, the history and the quota readings.
 
-import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { socketPath } from "../cli/client.ts";
@@ -50,11 +50,17 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   }
 
   const quota = new Map<Pool, QuotaSnapshot>();
+  // Claude's quota only arrives during a Claude session: keep the last reading across restarts.
+  const claudeQuotaFile = join(dataDir(), "claude-quota.json");
+  const saved = loadClaudeQuota(claudeQuotaFile);
+  if (saved) quota.set(saved.pool, saved);
   const store = new Store(join(dataDir(), "agflow.db"));
   const manager = new SessionManager(store, (session, method, params) => {
     if (method !== "quota/status_update") return;
     const snapshot = fromClaudeQuotaUpdate(params);
-    if (snapshot) quota.set(snapshot.pool, snapshot);
+    if (!snapshot) return;
+    quota.set(snapshot.pool, snapshot);
+    saveClaudeQuota(claudeQuotaFile, snapshot);
   });
 
   const reader = new AgyQuotaReader();
@@ -123,6 +129,29 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   process.on("SIGTERM", () => void stop("SIGTERM"));
   process.on("SIGINT", () => void stop("SIGINT"));
   await new Promise<never>(() => {});
+}
+
+function loadClaudeQuota(file: string): QuotaSnapshot | undefined {
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8")) as Partial<QuotaSnapshot>;
+    const ok =
+      value.pool === "claude-code" &&
+      typeof value.fiveHourRemaining === "number" &&
+      typeof value.weeklyRemaining === "number" &&
+      typeof value.readAt === "string";
+    return ok ? (value as QuotaSnapshot) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveClaudeQuota(file: string, snapshot: QuotaSnapshot): void {
+  try {
+    writeFileSync(`${file}.tmp`, JSON.stringify(snapshot), { mode: 0o600 });
+    renameSync(`${file}.tmp`, file);
+  } catch (error) {
+    console.error(`agflow: could not save Claude's quota reading: ${error instanceof Error ? error.message : error}`);
+  }
 }
 
 /** `tailscale serve --bg`: HTTPS on the machine's tailnet name, proxied to the local web app. */
