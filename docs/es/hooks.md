@@ -100,6 +100,10 @@ Claude Code ya trae esto de fábrica: la lista `permissions.deny` de `.claude/se
 
 El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agents-flow (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
 
+### Sesiones de solo lectura (agflow)
+
+Cuando el servicio agflow abre un chat libre o una sesión de planificación, le pone `AGFLOW_READ_ONLY=1` al entorno del agente. El guardia entonces niega todas las herramientas que escriben archivos, y deja pasar un comando solo si todas sus partes solo leen: `ls`, `cat`, `grep`, `find` sin `-delete` ni `-exec`, `git status`, `git log`, `git diff` y similares. Las redirecciones (`>`) y la sustitución de comandos (`$(…)`) se niegan. Esto importa porque Antigravity en modo auto puede editar sin preguntar, así que agflow no puede depender de responder los pedidos de permiso. Fuera de agflow la variable no existe y nada cambia.
+
 ### Si el propio guardia falla, bloquea
 
 Antigravity deja pasar el comando cuando un hook se cae, se demora más que su tiempo límite, termina con error o responde algo que no es JSON, y no hay ninguna opción para cambiarlo. Por eso el guardia lo resuelve él mismo: si no puede leer el comando, tiene un error interno o falta python3, responde **deny**, con un mensaje que le pide al agente que te avise. Un guardia roto frena los comandos del agente hasta que lo arregles, en vez de dejar pasar todo sin avisar. (Un comando vacío se permite: no hay nada que ejecutar.)

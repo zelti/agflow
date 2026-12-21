@@ -100,6 +100,10 @@ Claude Code already has this built in: the `permissions.deny` list in `.claude/s
 
 The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writing tools (`write_file`, `edit_file` and the older IDE names). If the file is one of agents-flow's own (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, also the copies inside a room), it answers `force_ask`: Antigravity asks you before the edit. It's the same list that Claude Code puts under `ask`. Any other file passes.
 
+### Read-only sessions (agflow)
+
+When the agflow service opens a free chat or a planner session, it puts `AGFLOW_READ_ONLY=1` in the agent's environment. The guard then denies every file-writing tool, and allows a command only when every part of it only reads: `ls`, `cat`, `grep`, `find` without `-delete` or `-exec`, `git status`, `git log`, `git diff` and the like. Redirections (`>`) and command substitution (`$(…)`) are denied. This matters because Antigravity in auto mode may edit without asking, so agflow can't rely on answering permission requests. Outside agflow the variable isn't set and nothing changes.
+
 ### If the guard itself fails, it blocks
 
 Antigravity lets a command through when a hook crashes, takes longer than its time limit, exits with an error or answers something that isn't JSON. There's no setting to change that. So the guard handles it itself: if it can't read the command, hits an internal error or python3 is missing, it answers **deny**, with a message telling the agent to warn you. A broken guard stops the agent's commands until you fix it, instead of silently letting everything through. (An empty command is allowed: there's nothing to run.)

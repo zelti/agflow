@@ -1,4 +1,271 @@
 #!/usr/bin/env bun
-// agflow command line. Talks to the local daemon; `agflow serve` starts it.
-const [cmd = "status"] = process.argv.slice(2);
-console.log(`agflow: ${cmd} is not implemented yet`);
+// agflow command line. Talks to the local service; `agflow serve` starts it.
+
+import { parseArgs } from "node:util";
+import type { PermissionRequest, Project, QuotaSnapshot, SessionInfo, StoredEvent } from "../shared/types.ts";
+import { call, DaemonError, follow } from "./client.ts";
+
+const HELP = `agflow: run Claude Code and Antigravity sessions for your agents-flow projects
+
+  agflow serve                          start the service (keep it running, or install it as a service)
+  agflow status                         projects, live sessions, pending permissions, quota
+
+  agflow project add <path> [--name n]  register a project (a folder with .agents-flow.conf)
+  agflow project list | remove <name>
+  agflow tickets <project>              tickets available on the board
+
+  agflow ask <project> "<question>"     free chat about the project (read-only); continues the open chat
+  agflow plan <project> <ticket>        plan a ticket (read-only); the plan is saved as a ticket comment
+  agflow run <project> <ticket>         take the ticket and start a worker in its worktree
+     options: --agent agy|claude  --model <id>  --effort <level>
+
+  agflow sessions                       live and recent sessions
+  agflow attach <session>               live chat: type to send a message, Ctrl-C to detach
+  agflow say <session> "<message>"      send one message
+  agflow approve <request> [--always]   answer a permission request
+  agflow deny <request>
+  agflow cancel <session>               stop the current turn
+  agflow release <session>              close the session, to continue it in the agent's own app
+`;
+
+const dim = (s: string) => (process.stdout.isTTY ? `\x1b[2m${s}\x1b[0m` : s);
+const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
+const yellow = (s: string) => (process.stdout.isTTY ? `\x1b[33m${s}\x1b[0m` : s);
+const red = (s: string) => (process.stdout.isTTY ? `\x1b[31m${s}\x1b[0m` : s);
+
+async function main(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      agent: { type: "string" },
+      model: { type: "string" },
+      effort: { type: "string" },
+      name: { type: "string" },
+      always: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  const [command = "status", ...args] = positionals;
+  const modelFlags = {
+    ...(values.agent ? { agent: values.agent } : {}),
+    ...(values.model ? { model: values.model } : {}),
+    ...(values.effort ? { effort: values.effort } : {}),
+  };
+  if (values.help || command === "help") return void console.log(HELP);
+
+  switch (command) {
+    case "serve": {
+      const { serve } = await import("../daemon/main.ts");
+      return serve();
+    }
+    case "status":
+      return status();
+    case "project":
+      return project(args, values.name);
+    case "tickets": {
+      const tickets = await call<{ number: number; title: string; state: string }[]>("GET", `/projects/${need(args[0], "project")}/tickets`);
+      for (const t of tickets) console.log(`#${t.number}  ${t.title}  ${dim(t.state)}`);
+      if (tickets.length === 0) console.log("No tickets available.");
+      return;
+    }
+    case "ask": {
+      const projectName = need(args[0], "project");
+      const text = need(args.slice(1).join(" ") || undefined, "question");
+      const open = (await call<SessionInfo[]>("GET", "/sessions")).find(
+        (s) => s.project === projectName && s.role === "chat" && (s.state === "idle" || s.state === "running" || s.state === "waiting-permission"),
+      );
+      if (open && !values.agent && !values.model) {
+        const after = await lastSeq(open.id);
+        await call("POST", `/sessions/${open.id}/prompt`, { text });
+        return showTurn(open.id, after);
+      }
+      const info = await call<SessionInfo>("POST", "/sessions", { project: projectName, role: "chat", prompt: text, ...modelFlags });
+      announce(info);
+      return showTurn(info.id, 0);
+    }
+    case "plan":
+    case "run": {
+      const projectName = need(args[0], "project");
+      const ticket = Number.parseInt(need(args[1], "ticket number"), 10);
+      if (!Number.isInteger(ticket) || ticket <= 0) throw new DaemonError("the ticket must be a number");
+      const info = await call<SessionInfo>("POST", "/sessions", {
+        project: projectName,
+        role: command === "plan" ? "planner" : "worker",
+        ticket,
+        ...modelFlags,
+      });
+      announce(info);
+      return showTurn(info.id, 0);
+    }
+    case "sessions": {
+      for (const s of await call<SessionInfo[]>("GET", "/sessions")) console.log(sessionLine(s));
+      return;
+    }
+    case "attach":
+      return attach(need(args[0], "session"));
+    case "say": {
+      const id = need(args[0], "session");
+      const after = await lastSeq(id);
+      await call("POST", `/sessions/${id}/prompt`, { text: need(args.slice(1).join(" ") || undefined, "message") });
+      return showTurn(id, after);
+    }
+    case "approve":
+    case "deny": {
+      const decision = command === "deny" ? "deny" : values.always ? "allow-always" : "allow";
+      const result = await call<{ option: string }>("POST", `/permissions/${need(args[0], "request id")}`, { decision });
+      console.log(`Answered: ${result.option}`);
+      return;
+    }
+    case "cancel":
+      await call("POST", `/sessions/${need(args[0], "session")}/cancel`);
+      console.log("Asked the agent to stop the current turn.");
+      return;
+    case "release": {
+      const r = await call<{ agent: string; acpSessionId?: string; cwd: string }>("POST", `/sessions/${need(args[0], "session")}/release`);
+      console.log("Session closed. To continue it in the agent's own app:");
+      if (r.acpSessionId) {
+        console.log(r.agent === "agy" ? `  cd ${r.cwd} && agy --conversation ${r.acpSessionId}` : `  cd ${r.cwd} && claude --resume ${r.acpSessionId}`);
+      }
+      return;
+    }
+    default:
+      throw new DaemonError(`unknown command ${command}; see agflow help`);
+  }
+}
+
+function need(value: string | undefined, what: string): string {
+  if (!value) throw new DaemonError(`missing ${what}; see agflow help`);
+  return value;
+}
+
+async function status(): Promise<void> {
+  const s = await call<{ projects: Project[]; sessions: SessionInfo[]; permissions: PermissionRequest[]; quota: QuotaSnapshot[] }>("GET", "/status");
+  console.log(bold("Projects"));
+  for (const p of s.projects) console.log(`  ${p.name}  ${dim(p.path)}  ${dim(p.board)}`);
+  if (s.projects.length === 0) console.log(dim("  none: agflow project add <path>"));
+  console.log(bold("Sessions"));
+  for (const x of s.sessions) console.log("  " + sessionLine(x));
+  if (s.sessions.length === 0) console.log(dim("  none running"));
+  if (s.permissions.length > 0) {
+    console.log(bold(yellow("Waiting for you")));
+    for (const p of s.permissions) printPermission(p);
+  }
+  if (s.quota.length > 0) {
+    console.log(bold("Quota left"));
+    for (const q of s.quota) console.log(`  ${q.pool.padEnd(12)} 5h ${pct(q.fiveHourRemaining)}  week ${pct(q.weeklyRemaining)}  ${dim(q.readAt.slice(11, 16))}`);
+  }
+}
+
+async function project(args: string[], name: string | undefined): Promise<void> {
+  const [sub = "list", target] = args;
+  if (sub === "add") {
+    const p = await call<Project>("POST", "/projects", { path: need(target, "path"), ...(name ? { name } : {}) });
+    console.log(`Added ${p.name}: ${p.path} (board ${p.board})`);
+  } else if (sub === "remove") {
+    await call("DELETE", `/projects/${need(target, "project name")}`);
+    console.log("Removed.");
+  } else {
+    for (const p of await call<Project[]>("GET", "/projects")) console.log(`${p.name}  ${dim(p.path)}  ${dim(p.board)}`);
+  }
+}
+
+function pct(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`.padStart(4);
+}
+
+function sessionLine(s: SessionInfo): string {
+  const ticket = s.ticket ? ` #${s.ticket}` : "";
+  return `${bold(s.id)}  ${s.project}${ticket}  ${s.role}  ${s.choice.agent}/${s.choice.model}  ${s.state}`;
+}
+
+function announce(info: SessionInfo): void {
+  console.log(dim(`session ${info.id} · ${info.choice.agent}/${info.choice.model} · ${info.cwd}`));
+}
+
+function printPermission(p: PermissionRequest): void {
+  console.log(yellow(`  ? ${p.title}`) + dim(`  (session ${p.sessionId})`));
+  console.log(`    agflow approve ${p.id}   ·   agflow approve ${p.id} --always   ·   agflow deny ${p.id}`);
+}
+
+async function lastSeq(sessionId: string): Promise<number> {
+  return (await call<{ lastSeq: number }>("GET", `/sessions/${sessionId}`)).lastSeq;
+}
+
+/** Prints events, mid-turn included, and returns when the turn ends. */
+function showTurn(sessionId: string, after: number): Promise<void> {
+  const render = renderer();
+  return follow(sessionId, render, { after, until: (e) => e.event.type === "turn-end" }).then(() => render.end());
+}
+
+function renderer(): ((e: StoredEvent) => void) & { end(): void } {
+  let midLine = false;
+  const line = (text: string) => {
+    if (midLine) process.stdout.write("\n");
+    midLine = false;
+    console.log(text);
+  };
+  const render = (e: StoredEvent) => {
+    const ev = e.event;
+    switch (ev.type) {
+      case "agent-text":
+        process.stdout.write(ev.text);
+        midLine = !ev.text.endsWith("\n");
+        break;
+      case "tool":
+        if (ev.status === "in_progress" || ev.status === "pending" || ev.status === undefined) break;
+        line(dim(`  · ${ev.title || ev.kind || "tool"} ${ev.status === "completed" ? "" : `(${ev.status})`}`));
+        break;
+      case "permission":
+        line(yellow(`? ${ev.title}`));
+        line(`  agflow approve ${ev.requestId}   ·   agflow deny ${ev.requestId}`);
+        break;
+      case "permission-resolved":
+        line(dim(`  answered: ${ev.outcome}`));
+        break;
+      case "error":
+        line(red(`! ${ev.message}`));
+        break;
+      case "user":
+        line(bold(`> ${ev.text}`));
+        break;
+      case "turn-end":
+        line(dim(`— ${ev.stopReason}`));
+        break;
+      case "state":
+        if (ev.state === "closed" || ev.state === "failed") line(dim(`— session ${ev.state}`));
+        break;
+      default:
+        break;
+    }
+  };
+  return Object.assign(render, { end: () => midLine && process.stdout.write("\n") });
+}
+
+async function attach(sessionId: string): Promise<void> {
+  const info = await call<SessionInfo & { permissions: PermissionRequest[] }>("GET", `/sessions/${sessionId}`);
+  console.log(dim(`attached to ${sessionLine(info)} · type a message and press Enter · Ctrl-C detaches (the session keeps running)`));
+  const controller = new AbortController();
+  process.on("SIGINT", () => {
+    controller.abort();
+    console.log(dim("\ndetached"));
+    process.exit(0);
+  });
+  const render = renderer();
+  const streaming = follow(sessionId, render, { signal: controller.signal });
+  for await (const input of console) {
+    const text = input.trim();
+    if (!text) continue;
+    try {
+      await call("POST", `/sessions/${sessionId}/prompt`, { text });
+    } catch (error) {
+      console.log(red(`! ${error instanceof Error ? error.message : String(error)}`));
+    }
+  }
+  await streaming;
+}
+
+main(process.argv.slice(2)).catch((error: unknown) => {
+  console.error(red(`agflow: ${error instanceof Error ? error.message : String(error)}`));
+  process.exit(1);
+});

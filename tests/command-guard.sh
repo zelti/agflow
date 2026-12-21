@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for core/hooks/command-guard.sh: 23 commands that must be denied and 9 that must pass
 # (the 32 cases the original implementation was validated with), plus 7 cases of unreadable input,
-# where the guard must fail closed, and 7 file-edit cases. Run from any folder, also from .agents/:
+# where the guard must fail closed, 7 file-edit cases and the read-only session cases. Run from any folder, also from .agents/:
 #
 #   bash tests/command-guard.sh
 set -uo pipefail
@@ -90,6 +90,15 @@ raw allow     'write_file on app code'           '{"toolCall":{"name":"write_fil
 raw allow     'edit_file on a look-alike name'   '{"toolCall":{"name":"edit_file","args":{"Path":"/p/docs/agents-flow.md"}}}'
 raw deny      'write_file without a path'        '{"toolCall":{"name":"write_file","args":{"Content":"x"}}}'
 
+# Read-only agflow sessions (AGFLOW_READ_ONLY=1): no file writes, only read-only commands.
+ro_allow=("ls -la" "git status" "git -C sub log --oneline -5" "grep -rn foo src | head -20" "find . -name '*.ts'" "cat README.md && git diff --stat")
+ro_deny=("touch b.txt" "echo hi > b.txt" "git commit -m x" "find . -name x -delete" "rm -rf build" "ls \$(rm x)" "npm install" "sed -i s/a/b/ f")
+for c in "${ro_allow[@]}"; do AGFLOW_READ_ONLY=1 check allow "$c"; done
+for c in "${ro_deny[@]}"; do AGFLOW_READ_ONLY=1 check deny "$c"; done
+export AGFLOW_READ_ONLY=1
+raw deny      'read-only: write_file'            '{"toolCall":{"name":"write_file","args":{"Path":"/p/src/app.js","Content":"x"}}}'
+unset AGFLOW_READ_ONLY
+
 # Without python3 every command is denied.
 nopy="$(mktemp -d)"
 for tool in bash cat dirname sed tail; do ln -s "$(command -v "$tool")" "$nopy/$tool"; done
@@ -97,5 +106,5 @@ got="$(printf '%s' '{"toolCall":{"args":{"CommandLine":"git status"}}}' | PATH="
 rm -rf "$nopy"
 if [[ "$got" == '{"decision": "deny"'* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: without python3 the guard must deny (got: $got)"; fi
 
-echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 7 bad input + 7 file edits)"
+echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 7 bad input + 7 file edits + $(( ${#ro_allow[@]} + ${#ro_deny[@]} + 1 )) read-only)"
 (( fail == 0 ))

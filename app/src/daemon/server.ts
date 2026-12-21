@@ -1,0 +1,244 @@
+// The daemon's HTTP API. In stage 1 it listens only on a Unix socket readable by the user (the CLI talks to it);
+// stage 2 adds the web app, login and remote access.
+
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import type { Board, ProjectRegistry } from "../shared/contracts.ts";
+import type { Project, QuotaSnapshot, Role, SessionInfo, StoredEvent } from "../shared/types.ts";
+import { chooseModel, loadConfig } from "./config.ts";
+import type { SessionManager } from "./manager.ts";
+
+z.config({ jitless: true });
+
+export interface ServerDeps {
+  manager: SessionManager;
+  projects: ProjectRegistry;
+  board: Board;
+  /** Latest quota per pool, kept by the daemon. */
+  quota(): QuotaSnapshot[];
+}
+
+const StartBody = z.object({
+  project: z.string(),
+  role: z.enum(["chat", "coordinator", "planner", "worker"]),
+  ticket: z.number().int().positive().optional(),
+  agent: z.enum(["agy", "claude"]).optional(),
+  model: z.string().optional(),
+  effort: z.string().optional(),
+  prompt: z.string().optional(),
+});
+const PromptBody = z.object({ text: z.string().min(1) });
+const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
+
+/** Lowest agents-flow version whose command guard enforces read-only sessions for Antigravity. */
+const READ_ONLY_GUARD_VERSION = [1, 5, 0];
+
+export function createApp(deps: ServerDeps): Hono {
+  const { manager, projects, board } = deps;
+  const app = new Hono();
+
+  app.onError((error, c) => c.json({ error: error.message }, 400));
+
+  app.get("/status", async (c) =>
+    c.json({
+      projects: await projects.list(),
+      sessions: manager.list().filter((s) => s.state !== "closed" && s.state !== "failed"),
+      permissions: manager.pendingPermissions(),
+      quota: deps.quota(),
+    }),
+  );
+
+  app.get("/projects", async (c) => c.json(await projects.list()));
+  app.post("/projects", async (c) => {
+    const body = z.object({ path: z.string(), name: z.string().optional() }).parse(await c.req.json());
+    return c.json(await projects.add(body.path, body.name));
+  });
+  app.delete("/projects/:name", async (c) => {
+    await projects.remove(c.req.param("name"));
+    return c.json({ ok: true });
+  });
+
+  app.get("/projects/:name/tickets", async (c) => c.json(await board.available(await requireProject(projects, c.req.param("name")))));
+
+  app.get("/sessions", (c) => c.json(manager.list()));
+
+  app.post("/sessions", async (c) => {
+    const body = StartBody.parse(await c.req.json());
+    const project = await requireProject(projects, body.project);
+    const choice = chooseModel(body.role, loadConfig(), {
+      ...(body.agent ? { agent: body.agent } : {}),
+      ...(body.model ? { model: body.model } : {}),
+      ...(body.effort ? { effort: body.effort } : {}),
+    });
+    if (choice.agent === "agy" && (body.role === "chat" || body.role === "planner")) requireReadOnlyGuard(project);
+
+    let cwd = project.path;
+    let prompt = body.prompt;
+    if (body.role === "worker" || body.role === "planner") {
+      if (!body.ticket) throw new Error(`a ${body.role} session needs a ticket number`);
+      prompt ??= defaultPrompt(body.role, body.ticket);
+    }
+    const id = randomUUID().slice(0, 8);
+    if (body.role === "worker" && body.ticket) {
+      // The ticket is claimed and its worktree created before the agent starts, so the agent begins inside it.
+      // Session name as core/lib.sh builds it: <agent>-<first 4 chars of the session id>-t<ticket>.
+      const ticket = await board.show(project, body.ticket);
+      const name = `${choice.agent === "agy" ? "antigravity" : "claude"}-${id.slice(0, 4)}-t${body.ticket}`;
+      cwd = await board.take(project, body.ticket, name, `feat/${body.ticket}-${slug(ticket.title)}`);
+    }
+
+    const ticket = body.ticket;
+    const info = await manager.start({ id, project: project.name, role: body.role, cwd, choice, ...(ticket ? { ticket } : {}) });
+    const session = manager.require(info.id);
+    if (prompt) {
+      void session
+        .prompt(prompt)
+        .then(async () => {
+          // The planner is read-only, so agflow saves its plan to the ticket.
+          const reply = session.lastReply();
+          if (body.role === "planner" && ticket && reply) {
+            await board.comment(project, ticket, reply);
+            session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
+          }
+        })
+        .catch((error: unknown) => session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) }));
+    }
+    return c.json(info);
+  });
+
+  app.get("/sessions/:id", (c) => {
+    const session = manager.get(c.req.param("id"));
+    if (!session) return c.json({ error: `no live session ${c.req.param("id")}` }, 404);
+    return c.json({ ...session.info, permissions: session.pendingPermissions(), lastSeq: manager.history(session.info.id).at(-1)?.seq ?? 0 });
+  });
+
+  app.post("/sessions/:id/prompt", async (c) => {
+    const { text } = PromptBody.parse(await c.req.json());
+    const session = manager.require(c.req.param("id"));
+    if (session.busy) throw new Error(`session ${session.info.id} is busy; wait for the turn to end or cancel it`);
+    void session.prompt(text).catch(() => {});
+    return c.json({ ok: true });
+  });
+
+  app.post("/sessions/:id/cancel", (c) => {
+    manager.require(c.req.param("id")).cancel();
+    return c.json({ ok: true });
+  });
+
+  /** Closes the session, so the conversation can be opened in the agent's own app. */
+  app.post("/sessions/:id/release", async (c) => {
+    const session = manager.require(c.req.param("id"));
+    await session.close();
+    return c.json({ ok: true, agent: session.info.choice.agent, acpSessionId: session.info.acpSessionId, cwd: session.info.cwd });
+  });
+
+  /** Events as NDJSON. With follow=1 the response stays open and streams new events until the session ends. */
+  app.get("/sessions/:id/events", (c) => eventStream(c, deps.manager));
+
+  app.get("/permissions", (c) => c.json(manager.pendingPermissions()));
+  app.post("/permissions/:id", async (c) => {
+    const { decision } = AnswerBody.parse(await c.req.json());
+    const id = c.req.param("id");
+    const request = manager.pendingPermissions().find((r) => r.id === id);
+    if (!request) throw new Error(`no pending permission request ${id}`);
+    const kinds = decision === "allow" ? ["allow_once"] : decision === "allow-always" ? ["allow_always", "allow_once"] : ["reject_once", "reject_always"];
+    const option = kinds.map((k) => request.options.find((o) => o.kind === k)).find((o) => o !== undefined);
+    manager.resolvePermission(id, option?.optionId);
+    return c.json({ ok: true, option: option?.name ?? "cancelled" });
+  });
+
+  return app;
+}
+
+function eventStream(c: Context, manager: SessionManager): Response {
+  const id = c.req.param("id") ?? "";
+  const after = Number(c.req.query("after") ?? "0") || 0;
+  const follow = c.req.query("follow") === "1";
+  const encoder = new TextEncoder();
+  let unsubscribe = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (event: StoredEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      const finished = (state: SessionInfo["state"] | undefined) => state === "closed" || state === "failed";
+      let last = after;
+      // Subscribe before reading the history, then skip duplicates by sequence number.
+      const live: StoredEvent[] = [];
+      let replaying = true;
+      if (follow) {
+        unsubscribe = manager.subscribe((event) => {
+          if (event.sessionId !== id) return;
+          if (replaying) return void live.push(event);
+          if (event.seq <= last) return;
+          last = event.seq;
+          send(event);
+          if (event.event.type === "state" && finished(event.event.state)) {
+            unsubscribe();
+            controller.close();
+          }
+        });
+      }
+      for (const event of manager.history(id, after)) {
+        send(event);
+        last = event.seq;
+      }
+      replaying = false;
+      for (const event of live) if (event.seq > last) (send(event), (last = event.seq));
+      if (!follow || !manager.get(id)) {
+        unsubscribe();
+        controller.close();
+      }
+    },
+    cancel() {
+      unsubscribe();
+    },
+  });
+  return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });
+}
+
+async function requireProject(projects: ProjectRegistry, name: string): Promise<Project> {
+  const project = await projects.get(name);
+  if (!project) throw new Error(`no project ${name}; add it with: agflow project add <path>`);
+  return project;
+}
+
+function requireReadOnlyGuard(project: Project): void {
+  const file = join(project.path, ".agents-flow", "VERSION");
+  const version = existsSync(file) ? readFileSync(file, "utf8").trim() : "0";
+  const parts = version.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const have = parts[i] ?? 0;
+    const need = READ_ONLY_GUARD_VERSION[i] ?? 0;
+    if (have > need) return;
+    if (have < need) {
+      throw new Error(
+        `${project.name} has agents-flow ${version}; read-only Antigravity sessions need ${READ_ONLY_GUARD_VERSION.join(".")} or later ` +
+          `(its command guard enforces them). Run agents-flow's update.sh in the project, or use --agent claude.`,
+      );
+    }
+  }
+}
+
+function defaultPrompt(role: Role, ticket: number): string {
+  if (role === "planner") {
+    return `Plan ticket #${ticket} with the plan skill. This session is read-only: do not edit files or the board. ` +
+      "Reply with the plan and the estimate block; agflow saves them to the ticket.";
+  }
+  return `Work on ticket #${ticket}. agflow already took it and created this worktree; you are inside it. ` +
+    "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.";
+}
+
+function slug(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40)
+      .replace(/-$/, "") || "ticket"
+  );
+}

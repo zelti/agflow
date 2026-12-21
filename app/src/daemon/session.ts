@@ -1,0 +1,326 @@
+// One agent session: its process, its ACP session, its events and its pending permission requests.
+
+import { randomUUID } from "node:crypto";
+import { AgentConnection, isObject, str, type Json, type JsonObject } from "./acp.ts";
+import { agentProfile } from "./agents.ts";
+import { gate } from "./gate.ts";
+import type { Store } from "./store.ts";
+import {
+  READ_ONLY_ROLES,
+  type ModelChoice,
+  type PermissionOption,
+  type PermissionRequest,
+  type Role,
+  type SessionEvent,
+  type SessionInfo,
+  type SessionState,
+  type StoredEvent,
+} from "../shared/types.ts";
+
+export interface SessionSpec {
+  /** Daemon id; generated when missing. Given when it must be known before start (ticket session names). */
+  id?: string;
+  project: string;
+  role: Role;
+  cwd: string;
+  choice: ModelChoice;
+  ticket?: number;
+}
+
+export interface SessionHooks {
+  /** Every stored event, for live followers. */
+  onEvent(event: StoredEvent): void;
+  /** Agent notifications other than session/update (e.g. Claude's quota/status_update). */
+  onAgentNotification(session: Session, method: string, params: JsonObject): void;
+  /** The session reached a final state. */
+  onClosed(session: Session): void;
+}
+
+interface Waiting {
+  request: PermissionRequest;
+  resolve: (optionId: string | undefined) => void;
+}
+
+const OPTION_KINDS = new Set<PermissionOption["kind"]>(["allow_once", "allow_always", "reject_once", "reject_always"]);
+
+export class Session {
+  readonly info: SessionInfo;
+  private connection?: AgentConnection;
+  private readonly waiting = new Map<string, Waiting>();
+  private turn?: Promise<void>;
+  private closing = false;
+
+  constructor(
+    spec: SessionSpec,
+    private readonly store: Store,
+    private readonly hooks: SessionHooks,
+  ) {
+    const now = new Date().toISOString();
+    const { id = randomUUID().slice(0, 8), ...rest } = spec;
+    this.info = { id, ...rest, state: "starting", createdAt: now, updatedAt: now };
+    this.store.saveSession(this.info);
+  }
+
+  get readOnly(): boolean {
+    return READ_ONLY_ROLES.includes(this.info.role);
+  }
+
+  get busy(): boolean {
+    return this.turn !== undefined;
+  }
+
+  pendingPermissions(): PermissionRequest[] {
+    return [...this.waiting.values()].map((w) => w.request);
+  }
+
+  /** Starts the agent, opens the ACP session and applies the mode and model for the role. */
+  async start(): Promise<void> {
+    const profile = agentProfile(this.info.choice.agent);
+    this.connection = new AgentConnection({
+      command: profile.command,
+      args: profile.args,
+      cwd: this.info.cwd,
+      env: { AF_SESSION_ID: this.info.id, ...(this.readOnly ? { AGFLOW_READ_ONLY: "1" } : {}) },
+      onRequest: (method, params) => this.onAgentRequest(method, params),
+      onNotification: (method, params) => this.onAgentNotification(method, params),
+      onExit: (code, signal, stderr) => this.onExit(code, signal, stderr),
+    });
+    const connection = this.connection;
+    try {
+      await connection.request("initialize", {
+        protocolVersion: 1,
+        // No fs or terminal capabilities: each agent uses its own tools, its own sandbox and its own hooks.
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      });
+      const created = await connection.request("session/new", { cwd: this.info.cwd, mcpServers: [] });
+      const sessionId = isObject(created) ? str(created.sessionId) : undefined;
+      if (!sessionId) throw new Error("session/new returned no sessionId");
+      this.info.acpSessionId = sessionId;
+      await connection.request("session/set_mode", { sessionId, modeId: profile.modeFor(this.info.role) });
+      await this.applyModel(connection, sessionId, created);
+      this.setState("idle");
+    } catch (error) {
+      this.emit({ type: "error", message: `could not start ${this.info.choice.agent}: ${message(error)}` });
+      await this.close("failed");
+      throw error;
+    }
+  }
+
+  private async applyModel(connection: AgentConnection, sessionId: string, created: Json): Promise<void> {
+    const { agent, model, effort } = this.info.choice;
+    if (agent === "agy") {
+      // Antigravity model ids carry the effort (gemini-4-hydrogen-medium); check it exists before setting it.
+      const models = isObject(created) && isObject(created.models) ? created.models.availableModels : undefined;
+      const ids = Array.isArray(models) ? models.map((m) => (isObject(m) ? str(m.modelId) : undefined)) : [];
+      if (!ids.includes(model)) throw new Error(`Antigravity has no model ${model}; available: ${ids.join(", ")}`);
+      await connection.request("session/set_model", { sessionId, modelId: model });
+      return;
+    }
+    await connection.request("session/set_config_option", { sessionId, configId: "model", value: model });
+    if (effort) await connection.request("session/set_config_option", { sessionId, configId: "effort", value: effort });
+  }
+
+  /** Sends a prompt. Resolves when the turn ends. One turn at a time. */
+  prompt(text: string): Promise<void> {
+    const connection = this.connection;
+    const sessionId = this.info.acpSessionId;
+    if (!connection?.alive || !sessionId) return Promise.reject(new Error(`session ${this.info.id} is not running`));
+    if (this.turn) return Promise.reject(new Error(`session ${this.info.id} is busy; wait for the turn to end or cancel it`));
+    this.emit({ type: "user", text });
+    this.setState("running");
+    this.turn = connection
+      .request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
+      .then((result) => {
+        const stopReason = isObject(result) ? (str(result.stopReason) ?? "end_turn") : "end_turn";
+        this.emit({ type: "turn-end", stopReason });
+        if (connection.alive) this.setState("idle");
+      })
+      .catch((error: unknown) => {
+        this.emit({ type: "error", message: message(error) });
+        if (connection.alive) this.setState("idle");
+      })
+      .finally(() => {
+        this.turn = undefined;
+      });
+    return this.turn;
+  }
+
+  /** The agent's text since the last user prompt. */
+  lastReply(): string {
+    const events = this.store.events(this.info.id);
+    let start = 0;
+    events.forEach((e, i) => {
+      if (e.event.type === "user") start = i + 1;
+    });
+    return events
+      .slice(start)
+      .map((e) => (e.event.type === "agent-text" ? e.event.text : ""))
+      .join("")
+      .trim();
+  }
+
+  /** Asks the agent to stop the current turn. Pending permission requests are cancelled. */
+  cancel(): void {
+    const sessionId = this.info.acpSessionId;
+    if (!sessionId || !this.connection?.alive) return;
+    for (const id of [...this.waiting.keys()]) this.resolvePermission(id, undefined);
+    this.connection.notify("session/cancel", { sessionId });
+  }
+
+  /** Answers a pending permission request with one of its options, or cancels it with undefined. */
+  resolvePermission(requestId: string, optionId: string | undefined): void {
+    const waiting = this.waiting.get(requestId);
+    if (!waiting) throw new Error(`no pending permission request ${requestId} in session ${this.info.id}`);
+    if (optionId !== undefined && !waiting.request.options.some((o) => o.optionId === optionId)) {
+      throw new Error(`request ${requestId} has no option ${optionId}`);
+    }
+    this.waiting.delete(requestId);
+    const outcome = optionId ?? "cancelled";
+    waiting.request.resolvedAt = new Date().toISOString();
+    waiting.request.outcome = outcome;
+    this.store.savePermission(waiting.request);
+    this.emit({ type: "permission-resolved", requestId, outcome });
+    waiting.resolve(optionId);
+    if (this.waiting.size === 0 && this.info.state === "waiting-permission") this.setState(this.turn ? "running" : "idle");
+  }
+
+  /** Ends the session and stops the agent process group. */
+  async close(finalState: Extract<SessionState, "closed" | "failed"> = "closed"): Promise<void> {
+    if (this.closing) return;
+    this.closing = true;
+    for (const id of [...this.waiting.keys()]) this.resolvePermission(id, undefined);
+    const connection = this.connection;
+    const sessionId = this.info.acpSessionId;
+    if (connection?.alive && sessionId) {
+      await Promise.race([
+        connection.request("session/close", { sessionId }).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    }
+    await connection?.close();
+    if (this.info.state !== "closed" && this.info.state !== "failed") {
+      this.setState(finalState);
+      this.hooks.onClosed(this);
+    }
+  }
+
+  private async onAgentRequest(method: string, params: JsonObject): Promise<Json> {
+    if (method === "session/request_permission") return this.onPermission(params);
+    throw new Error(`unsupported client method ${method}`);
+  }
+
+  private async onPermission(params: JsonObject): Promise<Json> {
+    const toolCall = isObject(params.toolCall) ? params.toolCall : {};
+    const rawInput = isObject(toolCall.rawInput) ? toolCall.rawInput : {};
+    const title = str(toolCall.title) ?? "permission request";
+    const kind = str(toolCall.kind);
+    const command = str(rawInput.command) ?? str(rawInput.CommandLine);
+    const options = parseOptions(params.options);
+    const pick = (kinds: PermissionOption["kind"][]) => options.find((o) => kinds.includes(o.kind))?.optionId;
+
+    if (this.readOnly) {
+      const decision = gate(kind, command);
+      if (decision === "reject") {
+        this.emit({ type: "error", message: `read-only session: refused "${title}"` });
+        const reject = pick(["reject_once", "reject_always"]);
+        return reject ? selected(reject) : cancelled();
+      }
+      if (decision === "allow") {
+        const allow = pick(["allow_once"]);
+        if (allow) return selected(allow);
+      }
+    }
+
+    const request: PermissionRequest = {
+      id: randomUUID().slice(0, 8),
+      sessionId: this.info.id,
+      title: command && !title.includes(command) ? `${title}: ${command}` : title,
+      ...(kind ? { kind } : {}),
+      options,
+      createdAt: new Date().toISOString(),
+    };
+    this.store.savePermission(request);
+    // Never answered by a timeout: it waits for the user, and is cancelled only by cancel() or close().
+    const answer = new Promise<string | undefined>((resolve) => this.waiting.set(request.id, { request, resolve }));
+    this.emit({ type: "permission", requestId: request.id, title: request.title });
+    this.setState("waiting-permission");
+    const optionId = await answer;
+    return optionId ? selected(optionId) : cancelled();
+  }
+
+  private onAgentNotification(method: string, params: JsonObject): void {
+    if (method !== "session/update") {
+      this.hooks.onAgentNotification(this, method, params);
+      return;
+    }
+    const update = isObject(params.update) ? params.update : {};
+    const content = isObject(update.content) ? update.content : {};
+    switch (str(update.sessionUpdate)) {
+      case "agent_message_chunk": {
+        const text = str(content.text);
+        if (text) this.emit({ type: "agent-text", text });
+        break;
+      }
+      case "agent_thought_chunk": {
+        const text = str(content.text);
+        if (text) this.emit({ type: "agent-thought", text });
+        break;
+      }
+      case "tool_call":
+      case "tool_call_update": {
+        const toolCallId = str(update.toolCallId);
+        if (!toolCallId) break;
+        const title = str(update.title) ?? "";
+        const kind = str(update.kind);
+        const status = str(update.status);
+        // Updates without a title or status carry only output; skip them to keep the history short.
+        if (!title && !status) break;
+        this.emit({ type: "tool", toolCallId, title, ...(kind ? { kind } : {}), ...(status ? { status } : {}) });
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  private onExit(code: number | null, signal: string | null, stderr: string): void {
+    for (const id of [...this.waiting.keys()]) this.resolvePermission(id, undefined);
+    if (this.closing || this.info.state === "closed" || this.info.state === "failed") return;
+    const tail = stderr.trim().split("\n").slice(-5).join("\n");
+    this.emit({ type: "error", message: `agent exited (code ${code}, signal ${signal})${tail ? `\n${tail}` : ""}` });
+    this.setState("failed");
+    this.hooks.onClosed(this);
+  }
+
+  private setState(state: SessionState): void {
+    if (this.info.state === state) return;
+    this.info.state = state;
+    this.info.updatedAt = new Date().toISOString();
+    this.store.saveSession(this.info);
+    this.emit({ type: "state", state });
+  }
+
+  emit(event: SessionEvent): void {
+    this.hooks.onEvent(this.store.appendEvent(this.info.id, event));
+  }
+}
+
+function parseOptions(value: Json | undefined): PermissionOption[] {
+  if (!Array.isArray(value)) return [];
+  const options: PermissionOption[] = [];
+  for (const item of value) {
+    if (!isObject(item)) continue;
+    const optionId = str(item.optionId);
+    const kind = str(item.kind);
+    if (!optionId || !kind || !OPTION_KINDS.has(kind as PermissionOption["kind"])) continue;
+    options.push({ optionId, name: str(item.name) ?? optionId, kind: kind as PermissionOption["kind"] });
+  }
+  return options;
+}
+
+const selected = (optionId: string): Json => ({ outcome: { outcome: "selected", optionId } });
+const cancelled = (): Json => ({ outcome: { outcome: "cancelled" } });
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

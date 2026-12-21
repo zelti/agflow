@@ -19,6 +19,10 @@
 # files Claude Code's settings put under "ask": an agent can't quietly remove its hooks, also not
 # the copy inside its worktree.
 #
+# Read-only sessions: when the agflow service starts a free-chat or planner session it sets
+# AGFLOW_READ_ONLY=1 in the agent's environment. Then every file-writing tool is denied, and a
+# command is allowed only when each part of it is a read-only command (ls, cat, grep, git log...).
+#
 # Reads the PreToolUse event JSON on stdin (toolCall.name, toolCall.args.CommandLine or .Path) and
 # answers on stdout with {"decision": "allow"}, {"decision": "deny", "reason": "..."} or
 # {"decision": "force_ask", "reason": "..."}, always with exit 0.
@@ -45,6 +49,7 @@ command -v python3 >/dev/null 2>&1 || deny_json "Blocked: the agents-flow comman
 input="$(cat)"
 output="$(printf '%s' "$input" | python3 -c '
 import json
+import os
 import re
 import shlex
 import sys
@@ -68,6 +73,13 @@ WRITE_TOOLS = {"write_file", "edit_file", "write_to_file", "replace_file_content
 FLOW_FILES = (".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json")
 
 
+READ_ONLY = os.environ.get("AGFLOW_READ_ONLY") == "1"
+READ_ONLY_DENY = "Blocked: this is a read-only agflow session (free chat or planning). Do not change files or run commands that change anything; describe the change in your answer instead."
+READ_ONLY_COMMANDS = {"ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "pwd", "tree", "stat", "file", "du", "echo", "sort", "uniq", "cut", "diff"}
+READ_ONLY_GIT = {"status", "log", "diff", "show", "rev-parse", "ls-files", "blame", "grep", "shortlog", "describe"}
+FIND_WRITES = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
+
+
 def ask(reason: str) -> None:
     print(json.dumps({"decision": "force_ask", "reason": reason}, ensure_ascii=False))
     sys.exit(0)
@@ -85,6 +97,9 @@ try:
     args = tool_call["args"]
 except Exception:
     deny(UNREADABLE)
+
+if name in WRITE_TOOLS and READ_ONLY:
+    deny(READ_ONLY_DENY)
 
 if name in WRITE_TOOLS:
     path = args.get("Path") or args.get("TargetFile") if isinstance(args, dict) else None
@@ -177,6 +192,22 @@ def inspect_git(tokens: list[str]) -> str | None:
     return None
 
 
+def read_only_segment(tokens: list[str]) -> bool:
+    if not tokens:
+        return True
+    cmd = tokens[0]
+    if cmd == "find":
+        return not any(t in FIND_WRITES for t in tokens[1:])
+    if cmd in READ_ONLY_COMMANDS:
+        return True
+    if cmd == "git":
+        i = 1
+        while i < len(tokens) and tokens[i].startswith("-"):
+            i += 2 if tokens[i] in GIT_OPTS_WITH_VALUE else 1
+        return i < len(tokens) and tokens[i] in READ_ONLY_GIT
+    return False
+
+
 def inspect_segment(tokens: list[str]) -> str | None:
     idx = 0
     while idx < len(tokens) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[idx]):
@@ -203,6 +234,12 @@ def inspect_segment(tokens: list[str]) -> str | None:
 
 
 try:
+    if READ_ONLY:
+        # Redirections and command substitution can write or run anything: not read-only.
+        if re.search(r"[<>`]|[$][(]", command):
+            deny(READ_ONLY_DENY)
+        if not all(read_only_segment(segment) for segment in split_segments(command)):
+            deny(READ_ONLY_DENY)
     for segment in split_segments(command):
         reason = inspect_segment(segment)
         if reason:
