@@ -46,11 +46,11 @@ Tomar el ticket #12 crea una **copia aparte del proyecto** en `.worktrees/t12`, 
 - su propia base de datos (copia de la tuya) y su propia base de pruebas vacía;
 - su propio sitio local, por ejemplo `miapp-t12.phpforge.dev`, o su propio puerto si es Node.
 
-Cada agente trabaja en su cuarto y no toca el de los demás. La carpeta principal del proyecto **no se edita nunca**: queda en `main` como referencia limpia.
+Cada agente trabaja en su cuarto y no toca el de los demás. En la carpeta principal del proyecto **no se trabaja ningún ticket**: queda en `develop`, al día con todo lo que ya se integró (es lo que muestra tu sitio local de desarrollo).
 
 ```mermaid
 flowchart TB
-    subgraph main["proyecto/ (carpeta principal, en main, nunca se edita)"]
+    subgraph main["proyecto/ (carpeta principal, en develop, sin tickets)"]
         direction TB
         cfg[".agflow/ · AGENTS.md · .claude/ · .agents/"]
         subgraph wt[".worktrees/ (ignorada por git)"]

@@ -252,26 +252,34 @@ function eventStream(c: Context, manager: SessionManager): Response {
 
 export interface FolderState {
   branch: string;
-  /** The branch the main folder should stay on (RELEASE_BRANCH, main by default). */
+  /** The branch the main folder should stay on (INTEGRATION_BRANCH, develop by default). */
   expected: string;
   /** Files with uncommitted changes (git status --porcelain), not counting untracked ignored ones. */
   changed: number;
+  /** Commits on the remote branch the folder does not have yet (after a quick fetch); 0 when unknown. */
+  behind: number;
 }
 
 function mainFolderState(path: string): FolderState {
-  const git = (...args: string[]) => spawnSync("git", ["-C", path, ...args], { encoding: "utf8" }).stdout?.trim() ?? "";
-  let expected = "main";
+  const git = (args: string[], timeout = 5000) =>
+    spawnSync("git", ["-C", path, ...args], { encoding: "utf8", timeout }).stdout?.trim() ?? "";
+  let expected = "develop";
+  let remote = "origin";
   try {
-    expected = parseAgentsFlowConf(readFileSync(kitConf(path), "utf8"))["RELEASE_BRANCH"]?.trim() || "main";
+    const conf = parseAgentsFlowConf(readFileSync(kitConf(path), "utf8"));
+    expected = conf["INTEGRATION_BRANCH"]?.trim() || "develop";
+    remote = conf["REMOTE"]?.trim() || "origin";
   } catch {
-    // No readable conf: keep the default.
+    // No readable conf: keep the defaults.
   }
-  const status = git("status", "--porcelain");
-  return {
-    branch: git("branch", "--show-current") || git("rev-parse", "--short", "HEAD"),
-    expected,
-    changed: status ? status.split("\n").length : 0,
-  };
+  const branch = git(["branch", "--show-current"]) || git(["rev-parse", "--short", "HEAD"]);
+  const status = git(["status", "--porcelain"]);
+  let behind = 0;
+  if (branch === expected) {
+    git(["fetch", "--quiet", remote, expected], 10000);
+    behind = Number.parseInt(git(["rev-list", "--count", `HEAD..${remote}/${expected}`]), 10) || 0;
+  }
+  return { branch, expected, changed: status ? status.split("\n").length : 0, behind };
 }
 
 /** The kit version of this agflow checkout (what update.sh installs), if it can be found. */

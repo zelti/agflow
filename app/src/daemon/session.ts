@@ -65,7 +65,8 @@ function coordinatorNote(info: SessionInfo): string {
   const me = `${info.choice.agent} ${info.choice.model}`;
   return [
     `[agflow: you are the coordinator of project ${info.project}, in its main folder, talking to the user in the agflow panel.`,
-    "Use the coordinate skill. For each request the user brings, follow this flow and ask before every step:",
+    "Use the coordinate skill. Keep the main folder up to date: when it has no local changes, run git pull --ff-only at the start and after a PR is merged.",
+    "For each request the user brings, follow this flow and ask before every step:",
     '1. Create the ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user its number and ask whether to plan it.',
     `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
     `3. Offer: you yourself (${me}), or another model: agy gemini-4-hydrogen-medium, agy gemini-4-neon-medium, agy claude-opus-5-5-medium, claude sonnet, claude opus. Then run: ${AGFLOW} run ${info.project} <n> --agent <agy|claude> --model <id>. A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure).`,

@@ -41,7 +41,7 @@ flowchart LR
 ```
 
 1. **Ticket board.** Every task is a ticket. An agent *takes* one and it's marked with its session name; nobody else can take it.
-2. **One room per ticket.** Taking ticket #12 creates `.worktrees/t12`: a separate copy of the project on its own branch, with its own database and its own local site. The main folder is never edited.
+2. **One room per ticket.** Taking ticket #12 creates `.worktrees/t12`: a separate copy of the project on its own branch, with its own database and its own local site. No ticket is worked in the main folder, which stays on `develop`.
 3. **A plan first.** Before coding, the agent writes its plan on the ticket. Sensitive tickets wait for your approval.
 4. **The inspector.** Whenever the agent tries to finish, tests, formatter and build run on what it changed. If something fails, it must keep fixing (up to 3 attempts, then it reports on the ticket).
 5. **Guards.** Reading `.env`, `git reset --hard`, force pushes or pushing straight to `main`/`develop` are blocked.

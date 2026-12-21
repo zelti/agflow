@@ -72,12 +72,14 @@ Detalles importantes:
 
 A `install.sh` o `update.sh` les puedes dar un worktree en vez de la carpeta principal, por ejemplo para instalar o actualizar agflow con un ticket y mergearlo como cualquier otro cambio. Los valores por defecto (nombre del sitio) salen de la carpeta principal; haces commit de los archivos en la rama del worktree.
 
-### 5. Commit en `main` y en `develop`
+### 5. Commit en `develop`
 
-En las dos, por una razón concreta:
+En `develop`, por una razón concreta:
 
-- **los hooks se leen desde la carpeta principal**, que está en `main`;
+- **los hooks se leen desde la carpeta principal**, que queda en `develop`;
 - **los cuartos de cada ticket (worktrees) nacen de `develop`**, así que también necesitan los scripts.
+
+`main` lo recibe en la próxima publicación; agflow no lo necesita ahí antes.
 
 ### 6. Actualizar después
 

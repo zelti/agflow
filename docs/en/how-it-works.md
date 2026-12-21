@@ -46,11 +46,11 @@ Taking ticket #12 creates a **separate copy of the project** in `.worktrees/t12`
 - its own database (a copy of your local one) and its own empty test database;
 - its own local site, e.g. `myapp-t12.phpforge.dev`, or its own port with Node.
 
-Each agent works in its room and never touches another's. The project's main folder **is never edited**: it stays on `main`, as a clean reference.
+Each agent works in its room and never touches another's. No ticket is ever worked in the project's main folder: it stays on `develop`, up to date with everything already merged (it's what your local development site shows).
 
 ```mermaid
 flowchart TB
-    subgraph main["project/ (main folder, stays on main, never edited)"]
+    subgraph main["project/ (main folder, on develop, no ticket work)"]
         direction TB
         cfg[".agflow/ · AGENTS.md · .claude/ · .agents/"]
         subgraph wt[".worktrees/ (git-ignored)"]

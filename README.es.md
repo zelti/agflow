@@ -41,7 +41,7 @@ flowchart LR
 ```
 
 1. **Tablero de tickets.** Cada tarea es un ticket. Un agente *toma* uno y queda marcado con el nombre de su sesión; nadie más puede tomarlo.
-2. **Un cuarto por ticket.** Tomar el ticket #12 crea `.worktrees/t12`: una copia aparte del proyecto en su propia rama, con su propia base de datos y su propio sitio local. La carpeta principal no se edita nunca.
+2. **Un cuarto por ticket.** Tomar el ticket #12 crea `.worktrees/t12`: una copia aparte del proyecto en su propia rama, con su propia base de datos y su propio sitio local. En la carpeta principal, que queda en `develop`, no se trabaja ningún ticket.
 3. **Primero un plan.** Antes de programar, el agente escribe su plan en el ticket. Los tickets delicados esperan tu aprobación.
 4. **El inspector.** Cada vez que el agente intenta terminar, corren los tests, el formateador y la compilación sobre lo que cambió. Si algo falla, tiene que seguir corrigiendo (hasta 3 intentos; después avisa en el ticket).
 5. **Guardias.** Leer `.env`, `git reset --hard`, forzar un push o subir directo a `main`/`develop` está bloqueado.

@@ -72,12 +72,14 @@ Things worth knowing:
 
 You can give `install.sh` or `update.sh` a worktree instead of the main folder, for example to install or update agflow through a ticket and merge it like any other change. The defaults (site name) come from the main folder; commit the files on the worktree's branch.
 
-### 5. Commit to `main` and to `develop`
+### 5. Commit to `develop`
 
-Both, for a concrete reason:
+On `develop`, for a concrete reason:
 
-- **hooks are read from the main folder**, which stays on `main`;
+- **hooks are read from the main folder**, which stays on `develop`;
 - **ticket rooms (worktrees) start from `develop`**, so they need the scripts too.
+
+`main` gets it with the next publish; agflow doesn't need it there sooner.
 
 ### 6. Update later
 

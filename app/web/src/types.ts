@@ -28,6 +28,7 @@ export interface FolderState {
   branch: string;
   expected: string;
   changed: number;
+  behind: number;
 }
 
 export interface Ticket {

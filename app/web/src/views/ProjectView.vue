@@ -118,11 +118,12 @@ function run(ticket: number) {
 
       <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
         <div>
-          <div v-if="folder && (folderOff || folder.changed)" role="status" class="mb-3 flex items-start gap-2.5 border-2 border-ink bg-white p-3 text-[0.9rem]">
+          <div v-if="folder && (folderOff || folder.changed || folder.behind)" role="status" class="mb-3 flex items-start gap-2.5 border-2 border-ink bg-white p-3 text-[0.9rem]">
             <SignIcon sign="warn" :size="24" />
             <span>
               <span v-if="folderOff" class="block">{{ t("project.folderOff", { branch: folder.branch, expected: folder.expected }) }}</span>
               <span v-if="folder.changed" class="block">{{ t("project.folderDirty", { n: folder.changed }) }}</span>
+              <span v-if="folder.behind" class="block">{{ t("project.folderBehind", { n: folder.behind, expected: folder.expected }) }}</span>
             </span>
           </div>
           <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="start(mode)">

@@ -32,7 +32,7 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 
 ### A ticket's flow
 
-All agents open in the main repo folder, which stays on `{{RELEASE_BRANCH}}` and is never edited. Each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored).
+All agents open in the main repo folder. It stays on `{{INTEGRATION_BRANCH}}`, up to date (`git pull --ff-only` when it has no local changes), so it always has every merged change, the kit's included. Nobody commits there: each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored), and pushing straight to `{{INTEGRATION_BRANCH}}` or `{{RELEASE_BRANCH}}` is blocked.
 
 1. `.agflow/crew ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
 2. `.agflow/crew ticket take <n> [<session>] <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
