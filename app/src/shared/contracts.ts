@@ -48,3 +48,51 @@ export interface Board {
   release(project: Project, ticket: number): Promise<void>;
   comment(project: Project, ticket: number, text: string): Promise<void>;
 }
+
+// ── Stage 2: built by Antigravity ────────────────────────────────────────────
+
+/** Result of a login attempt. */
+export type LoginResult =
+  | { ok: true; token: string; csrf: string; expiresAt: string }
+  | { ok: false; reason: "no-password" | "wrong-password" | "locked"; retryAfterSeconds?: number };
+
+/**
+ * Login for the web app. One user, one password (there are no user names).
+ * - The password hash (argon2id via Bun.password) lives in configDir()/auth.json, mode 0600.
+ * - Sessions are random 32-byte tokens kept in memory (a daemon restart logs everyone out), each with its CSRF token.
+ * - A session ends after `idleMinutes` without use (default 30) and after 7 days in any case.
+ * - Lockout: 5 failed attempts from one client key → locked for 15 minutes; failures are counted per key.
+ */
+export interface Auth {
+  hasPassword(): boolean;
+  /** Sets or replaces the password (min 10 characters) and ends every session. */
+  setPassword(password: string): Promise<void>;
+  /** `clientKey` identifies the client for the lockout (its IP, or "local"). */
+  login(password: string, clientKey: string): Promise<LoginResult>;
+  /** Returns the session's CSRF token if the token is valid, and refreshes its idle timer; undefined otherwise. */
+  check(token: string): { csrf: string } | undefined;
+  logout(token: string): void;
+}
+
+/** A browser's Web Push subscription, as PushSubscription.toJSON() gives it. */
+export interface PushSubscriptionJson {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/**
+ * Web Push without third-party libraries: VAPID (RFC 8292, ES256 JWT) and aes128gcm payload encryption (RFC 8291),
+ * with WebCrypto. Keys and subscriptions live in configDir()/push.json, mode 0600.
+ */
+export interface Push {
+  /** The VAPID public key (base64url, uncompressed P-256 point) the browser needs to subscribe. Created on first use. */
+  publicKey(): Promise<string>;
+  subscribe(subscription: PushSubscriptionJson): Promise<void>;
+  unsubscribe(endpoint: string): Promise<void>;
+  /**
+   * Sends to every subscription. Subscriptions the push service reports gone (404/410) are removed.
+   * The payload is JSON the service worker shows: keep it short and without code or secrets (it leaves the machine,
+   * encrypted, through the browser vendor's push service).
+   */
+  notify(payload: { title: string; body: string; url?: string; tag?: string }): Promise<{ sent: number; removed: number }>;
+}
