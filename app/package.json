@@ -1,0 +1,31 @@
+{
+  "name": "agflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local service and CLI that runs Claude Code and Antigravity sessions for agents-flow projects",
+  "bin": {
+    "agflow": "src/cli/main.ts"
+  },
+  "scripts": {
+    "dev": "bun src/cli/main.ts",
+    "test": "bun test",
+    "build": "bun compile src/cli/main.ts --outfile dist/agflow",
+    "build:jit": "bun compile --no-aot src/cli/main.ts --outfile dist/agflow",
+    "typecheck": "bun check -p . && bun check --aot src/cli/main.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "bun",
+      "version": "1.5.0",
+      "onFail": "download"
+    }
+  },
+  "dependencies": {
+    "hono": "^5.0.3",
+    "zod": "^4.6.7"
+  }
+}
