@@ -9,6 +9,10 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
 
   agflow init <path> [--dry-run]        install the project kit into a project (runs install.sh)
   agflow update <path>                  update a project's kit (runs update.sh)
+  agflow kit status                     global kit version and pending updates per project
+  agflow kit install                    install or refresh the global kit (runs install-kit.sh)
+  agflow kit update [<project>|--all] [--no-merge]
+                                        open a kit-update PR for one or all projects
 
   agflow serve [--port 7777] [--tailscale] [--tailscale-port 8443]
                                         start the service; the web app listens on 127.0.0.1:<port>,
@@ -69,6 +73,8 @@ async function main(argv: string[]): Promise<void> {
       effort: { type: "string" },
       name: { type: "string" },
       always: { type: "boolean" },
+      all: { type: "boolean" },
+      "no-merge": { type: "boolean" },
       print: { type: "boolean" },
       port: { type: "string" },
       tailscale: { type: "boolean" },
@@ -112,6 +118,8 @@ async function main(argv: string[]): Promise<void> {
     }
     case "project":
       return project(args, values.name);
+    case "kit":
+      return kitCommand(args, { all: values.all === true, noMerge: values["no-merge"] === true });
     case "tickets": {
       const tickets = await call<{ number: number; title: string; state: string }[]>("GET", `/projects/${need(args[0], "project")}/tickets`);
       for (const t of tickets) console.log(`#${t.number}  ${t.title}  ${dim(t.state)}`);
@@ -262,6 +270,71 @@ async function project(args: string[], name: string | undefined): Promise<void> 
   } else {
     for (const p of await call<Project[]>("GET", "/projects")) console.log(`${p.name}  ${dim(p.path)}  ${dim(p.board)}`);
   }
+}
+
+async function kitCommand(args: string[], flags: { all: boolean; noMerge: boolean }): Promise<void> {
+  const [sub = "status", target] = args;
+  if (sub === "status") {
+    const data = await call<{
+      installed?: string;
+      latest?: string;
+      projects: { name: string; layout: "repo" | "global"; version?: string; min?: string; needsUpdate: boolean }[];
+    }>("GET", "/kit");
+    console.log(bold("Global kit"));
+    console.log(`  installed: ${data.installed ?? dim("none")}   latest: ${data.latest ?? dim("unknown")}`);
+    console.log(bold("Projects"));
+    if (data.projects.length === 0) console.log(dim("  none"));
+    for (const p of data.projects) {
+      const detail = p.layout === "global" ? `global (min ${p.min ?? "?"})` : `repo (${p.version ?? "?"})`;
+      const state = p.needsUpdate ? yellow("update pending") : dim("up to date");
+      console.log(`  ${p.name.padEnd(18)} ${detail.padEnd(22)} ${state}`);
+    }
+    return;
+  }
+
+  if (sub === "install") {
+    let result: { installed?: string; path: string };
+    try {
+      result = await call<{ installed?: string; path: string }>("POST", "/kit/install");
+    } catch (error) {
+      if (!(error instanceof DaemonError) || !/not running|does not answer/.test(error.message)) throw error;
+      const { installGlobalKit } = await import("../daemon/kit.ts");
+      result = await installGlobalKit();
+    }
+    console.log(`Installed kit ${result.installed ?? ""} at ${result.path}`.trim());
+    return;
+  }
+
+  if (sub === "update") {
+    const names = flags.all
+      ? (await call<Project[]>("GET", "/projects")).map((p) => p.name)
+      : [need(target, "project name (or --all)")];
+    if (names.length === 0) {
+      console.log("No projects registered.");
+      return;
+    }
+    let failed = 0;
+    for (const name of names) {
+      const res = await call<{ project: string; status: "up-to-date" | "pr" | "error"; url?: string; message?: string }>(
+        "POST",
+        `/projects/${encodeURIComponent(name)}/kit-update`,
+        { ...(flags.noMerge ? { noMerge: true } : {}) },
+      );
+      if (res.status === "up-to-date") {
+        console.log(`${res.project}: ${dim("up to date")}`);
+      } else if (res.status === "pr") {
+        const note = res.message ? ` ${yellow(`(${res.message})`)}` : "";
+        console.log(`${res.project}: PR ${res.url ?? ""}${note}`);
+      } else {
+        failed++;
+        console.log(`${res.project}: ${red(res.message ?? "error")}`);
+      }
+    }
+    if (failed > 0) process.exit(1);
+    return;
+  }
+
+  throw new DaemonError(`unknown kit subcommand ${sub}; expected status, install or update`);
 }
 
 function pct(fraction: number): string {

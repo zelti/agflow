@@ -10,7 +10,7 @@ import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
-import type { FolderState, SessionInfo, Ticket } from "../types.ts";
+import type { FolderState, KitUpdateResult, SessionInfo, Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -38,6 +38,11 @@ const busy = ref(false);
 const error = ref("");
 /** The ticket whose Run button was tapped once and now asks for confirmation. */
 const arming = ref<number>();
+/** Double-tap confirmation for "Actualizar kit". */
+const armingKit = ref(false);
+const updatingKit = ref(false);
+const kitResult = ref<KitUpdateResult>();
+const projectKitInfo = computed(() => panel.kitProject(props.name));
 
 async function loadTickets() {
   ticketsError.value = "";
@@ -56,8 +61,12 @@ async function loadFolder() {
     folder.value = undefined;
   }
 }
-onMounted(() => void Promise.all([loadTickets(), loadFolder()]));
-watch(() => props.name, () => void Promise.all([loadTickets(), loadFolder()]));
+onMounted(() => void Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]));
+watch(() => props.name, () => {
+  armingKit.value = false;
+  kitResult.value = undefined;
+  void Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]);
+});
 
 async function start(role: Mode | "planner" | "worker", ticket?: number) {
   busy.value = true;
@@ -100,6 +109,21 @@ function run(ticket: number) {
   if (arming.value !== ticket) return void (arming.value = ticket);
   void start("worker", ticket);
 }
+
+async function updateKit() {
+  if (!armingKit.value) return void (armingKit.value = true);
+  armingKit.value = false;
+  updatingKit.value = true;
+  kitResult.value = undefined;
+  try {
+    kitResult.value = await api.post<KitUpdateResult>(`/projects/${encodeURIComponent(props.name)}/kit-update`);
+    await Promise.all([panel.refresh(), panel.refreshKit()]);
+  } catch (e) {
+    kitResult.value = { project: props.name, status: "error", message: e instanceof Error ? e.message : String(e) };
+  } finally {
+    updatingKit.value = false;
+  }
+}
 </script>
 
 <template>
@@ -108,8 +132,39 @@ function run(ticket: number) {
     <p v-if="panel.loaded && !project" class="flex items-center gap-2 border-2 border-stop bg-white p-3"><SignIcon sign="stop" :size="24" /> {{ t("project.notFound") }}</p>
     <template v-else>
       <div v-if="project" class="mb-4">
-        <p class="truncate font-mono text-[0.8rem] text-ink-2">{{ project.path }}</p>
-        <KitBadge :version="project.kitVersion" :latest="panel.status.kitLatest" long />
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="truncate font-mono text-[0.8rem] text-ink-2">{{ project.path }}</p>
+            <KitBadge
+              :version="project.kitVersion"
+              :latest="panel.status.kitLatest"
+              :layout="projectKitInfo?.layout"
+              :min="projectKitInfo?.min"
+              :needs-update="projectKitInfo?.needsUpdate"
+              long
+            />
+          </div>
+          <button
+            type="button"
+            class="btn"
+            :class="armingKit ? 'bg-safe-ink text-white border-safe-ink' : 'btn-line'"
+            :disabled="updatingKit"
+            @click="updateKit"
+            @blur="armingKit = false"
+          >
+            {{ updatingKit ? t("kit.updating") : armingKit ? t("kit.updateConfirm") : t("kit.update") }}
+          </button>
+        </div>
+        <div v-if="kitResult" role="status" class="mt-2 flex flex-wrap items-center gap-2 border-2 bg-white px-3 py-2 text-[0.88rem]" :class="kitResult.status === 'error' ? 'border-stop' : 'border-ink'">
+          <SignIcon :sign="kitResult.status === 'error' ? 'stop' : 'ok'" :size="20" />
+          <span v-if="kitResult.status === 'up-to-date'">{{ t("kit.updatedUpToDate") }}</span>
+          <span v-else-if="kitResult.status === 'pr'" class="min-w-0 flex-1">
+            {{ t("kit.updatedPr") }}
+            <a v-if="kitResult.url" :href="kitResult.url" target="_blank" rel="noopener" class="font-mono underline">{{ kitResult.url }}</a>
+            <span v-if="kitResult.message" class="ml-1 text-ink-2">({{ kitResult.message }})</span>
+          </span>
+          <span v-else>{{ t("error.generic", { message: kitResult.message ?? "error" }) }}</span>
+        </div>
       </div>
 
       <div v-if="error" role="alert" class="mb-4 flex items-start gap-2.5 border-2 border-stop bg-white p-3">

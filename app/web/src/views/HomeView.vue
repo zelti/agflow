@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import KitBadge from "../components/KitBadge.vue";
@@ -8,6 +8,7 @@ import Icon from "../components/Icon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
 import SessionPlate from "../components/SessionPlate.vue";
 import QuotaGauge from "../components/QuotaGauge.vue";
+import { api } from "../api.ts";
 import { t } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { POOLS } from "../../../src/shared/types.ts";
@@ -15,6 +16,43 @@ import { POOLS } from "../../../src/shared/types.ts";
 const panel = usePanel();
 /** All three pools, always: a pool with no reading says so instead of disappearing. */
 const pools = computed(() => POOLS.map((pool) => ({ pool, quota: panel.status.quota.find((q) => q.pool === pool) })));
+
+function older(a: string, b: string): boolean {
+  const pa = a.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d < 0;
+  }
+  return false;
+}
+
+const kitNeedsInstall = computed(() => {
+  const latest = panel.status.kitLatest;
+  if (!latest) return false;
+  const installed = panel.status.kitInstalled;
+  return !installed || older(installed, latest);
+});
+const installingKit = ref(false);
+const installMsg = ref("");
+const installErr = ref("");
+
+async function installKit() {
+  installingKit.value = true;
+  installMsg.value = "";
+  installErr.value = "";
+  try {
+    const res = await api.post<{ installed?: string }>("/kit/install");
+    await Promise.all([panel.refresh(), panel.refreshKit()]);
+    installMsg.value = t("kit.installedOk", { v: res.installed ?? panel.status.kitLatest ?? "" });
+  } catch (e) {
+    installErr.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    installingKit.value = false;
+  }
+}
+
+onMounted(() => void panel.refreshKit());
 </script>
 
 <template>
@@ -35,6 +73,26 @@ const pools = computed(() => POOLS.map((pool) => ({ pool, quota: panel.status.qu
       <p v-else-if="panel.loaded" class="mb-6 flex items-center gap-3 border-[3px] border-ink bg-plate px-3 py-2.5 font-bold">
         <SignIcon sign="ok" :size="26" />
         {{ t("home.pendingNone") }}
+      </p>
+
+      <div v-if="kitNeedsInstall" role="status" class="mb-6 flex flex-wrap items-center gap-3 border-2 border-ink bg-white p-3">
+        <SignIcon sign="warn" :size="26" />
+        <span class="min-w-0 flex-1 text-[0.92rem]">
+          {{
+            panel.status.kitInstalled
+              ? t("kit.installBanner", { installed: panel.status.kitInstalled, latest: panel.status.kitLatest ?? "" })
+              : t("kit.installMissing", { latest: panel.status.kitLatest ?? "" })
+          }}
+        </span>
+        <button type="button" class="btn btn-ink" :disabled="installingKit" @click="installKit">
+          {{ installingKit ? t("kit.installing") : t("kit.installBtn", { v: panel.status.kitLatest ?? "" }) }}
+        </button>
+      </div>
+      <p v-if="installMsg" role="status" class="mb-4 flex items-center gap-2 border-2 border-ink bg-plate px-3 py-2 text-[0.9rem]">
+        <SignIcon sign="ok" :size="22" /> {{ installMsg }}
+      </p>
+      <p v-if="installErr" role="alert" class="mb-4 flex items-center gap-2 border-2 border-stop bg-white px-3 py-2 text-[0.9rem]">
+        <SignIcon sign="stop" :size="22" /> {{ installErr }}
       </p>
 
       <section class="mb-6" aria-labelledby="sessions-h">
@@ -75,7 +133,13 @@ const pools = computed(() => POOLS.map((pool) => ({ pool, quota: panel.status.qu
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-bold">{{ project.name }}</span>
                 <span class="block truncate font-mono text-[0.78rem] text-ink-2">{{ project.path }}</span>
-                <KitBadge :version="project.kitVersion" :latest="panel.status.kitLatest" />
+                <KitBadge
+                  :version="project.kitVersion"
+                  :latest="panel.status.kitLatest"
+                  :layout="panel.kitProject(project.name)?.layout"
+                  :min="panel.kitProject(project.name)?.min"
+                  :needs-update="panel.kitProject(project.name)?.needsUpdate"
+                />
               </span>
               <Icon name="chevron" :size="18" />
             </RouterLink>

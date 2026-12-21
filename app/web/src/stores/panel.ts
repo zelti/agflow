@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api, setCsrf } from "../api.ts";
-import type { Status } from "../types.ts";
+import type { KitProjectStatus, KitStatus, Status } from "../types.ts";
 
 /** Login state and the daemon's status, polled while the page is visible. */
 export const usePanel = defineStore("panel", () => {
@@ -9,6 +9,7 @@ export const usePanel = defineStore("panel", () => {
   const hasPassword = ref(true);
   const reachable = ref(true);
   const status = ref<Status>({ projects: [], sessions: [], permissions: [], quota: [] });
+  const kit = ref<KitStatus>({ projects: [] });
   const loaded = ref(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -89,9 +90,22 @@ export const usePanel = defineStore("panel", () => {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
   );
 
+  async function refreshKit(): Promise<void> {
+    if (!authenticated.value) return;
+    try {
+      kit.value = await api.get<KitStatus>("/kit");
+    } catch {
+      // Keep previous kit reading if the check fails transiently.
+    }
+  }
+
+  function kitProject(name: string): KitProjectStatus | undefined {
+    return kit.value.projects.find((p) => p.name === name);
+  }
+
   function sessionById(id: string) {
     return status.value.sessions.find((s) => s.id === id);
   }
 
-  return { authenticated, hasPassword, reachable, status, loaded, openSessions, endedSessions, checkAuth, login, logout, loggedOut, refresh, startPolling, startPollingOnce, stopPolling, sessionById };
+  return { authenticated, hasPassword, reachable, status, kit, loaded, openSessions, endedSessions, checkAuth, login, logout, loggedOut, refresh, refreshKit, kitProject, startPolling, startPollingOnce, stopPolling, sessionById };
 });
