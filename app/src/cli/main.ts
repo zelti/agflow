@@ -188,12 +188,14 @@ async function status(): Promise<void> {
 
 /** Reads the password twice without echo and hands it to the running service (or writes it directly). */
 async function setPassword(): Promise<void> {
+  // One reader for both questions: leaving a `for await` over the console closes stdin for the second.
+  const lines = console[Symbol.asyncIterator]();
   const ask = async (label: string) => {
     process.stdout.write(label);
     const tty = Bun.spawnSync(["stty", "-echo"], { stdin: "inherit" });
     try {
-      for await (const line of console) return line;
-      return "";
+      const next = await lines.next();
+      return next.done ? "" : next.value;
     } finally {
       if (tty.exitCode === 0) Bun.spawnSync(["stty", "echo"], { stdin: "inherit" });
       process.stdout.write("\n");
