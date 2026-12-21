@@ -15,7 +15,8 @@ export type Pool = "agy:gemini" | "agy:claude" | "claude-code";
 export const POOLS: readonly Pool[] = ["agy:gemini", "agy:claude", "claude-code"];
 
 /** What a session is for. Free chat and planner are read-only (enforced by the daemon). */
-export type Role = "chat" | "coordinator" | "planner" | "worker";
+/** chat: read-only conversation; free: a normal conversation that may change files, in the main folder. */
+export type Role = "chat" | "free" | "coordinator" | "planner" | "worker";
 
 export const READ_ONLY_ROLES: readonly Role[] = ["chat", "planner"];
 
@@ -106,6 +107,8 @@ export type SessionEvent =
   | { type: "permission"; requestId: string; title: string }
   | { type: "permission-resolved"; requestId: string; outcome: string }
   | { type: "turn-end"; stopReason: string }
+  /** The session's role changed, e.g. a read-only chat allowed to make changes. */
+  | { type: "role"; role: Role }
   | { type: "state"; state: SessionState }
   | { type: "quota"; snapshot: QuotaSnapshot }
   | { type: "error"; message: string };

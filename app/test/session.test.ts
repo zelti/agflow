@@ -90,3 +90,31 @@ test("a model the agent does not offer fails the start and frees the folder", as
   const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
   expect(info.state).toBe("idle");
 });
+
+test("a read-only chat can be allowed to make changes and keeps its conversation", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "p", role: "chat", cwd: dir, choice });
+  const session = manager.require(info.id);
+  await session.prompt("env");
+  expect(session.lastReply()).toBe("RO=1");
+
+  await session.allowChanges();
+  expect(session.info.role).toBe("free");
+  expect(session.info.state).toBe("idle");
+  const calls = readFileSync(log, "utf8");
+  expect(calls).toContain('session/load {"sessionId":"fake-1"');
+  expect(calls).toContain('session/set_mode {"sessionId":"fake-1","modeId":"auto"}');
+  // The replayed conversation is not stored again.
+  expect(events.some((e) => e.event.type === "agent-text" && e.event.text === "replayed history")).toBe(false);
+  expect(events.some((e) => e.event.type === "role" && e.event.role === "free")).toBe(true);
+
+  await session.prompt("env");
+  expect(session.lastReply()).toBe("RO=");
+  expect(manager.get(info.id)).toBeDefined();
+});
+
+test("only an idle read-only chat can be allowed to make changes", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  await expect(manager.require(info.id).allowChanges()).rejects.toThrow("only a read-only chat");
+});

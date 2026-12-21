@@ -49,6 +49,10 @@ export class Session {
   private readonly waiting = new Map<string, Waiting>();
   private turn?: Promise<void>;
   private closing = false;
+  /** While session/load replays the conversation: those updates are already in the history. */
+  private replaying = false;
+  /** The agent can reopen a session with session/load (from initialize). */
+  private canLoad = false;
 
   constructor(
     spec: SessionSpec,
@@ -75,29 +79,8 @@ export class Session {
 
   /** Starts the agent, opens the ACP session and applies the mode and model for the role. */
   async start(): Promise<void> {
-    const profile = agentProfile(this.info.choice.agent);
-    this.connection = new AgentConnection({
-      command: profile.command,
-      args: profile.args,
-      cwd: this.info.cwd,
-      env: { AF_SESSION_ID: this.info.id, ...(this.readOnly ? { AGFLOW_READ_ONLY: "1" } : {}) },
-      onRequest: (method, params) => this.onAgentRequest(method, params),
-      onNotification: (method, params) => this.onAgentNotification(method, params),
-      onExit: (code, signal, stderr) => this.onExit(code, signal, stderr),
-    });
-    const connection = this.connection;
     try {
-      await connection.request("initialize", {
-        protocolVersion: 1,
-        // No fs or terminal capabilities: each agent uses its own tools, its own sandbox and its own hooks.
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      });
-      const created = await connection.request("session/new", { cwd: this.info.cwd, mcpServers: [] });
-      const sessionId = isObject(created) ? str(created.sessionId) : undefined;
-      if (!sessionId) throw new Error("session/new returned no sessionId");
-      this.info.acpSessionId = sessionId;
-      await connection.request("session/set_mode", { sessionId, modeId: profile.modeFor(this.info.role) });
-      await this.applyModel(connection, sessionId, created);
+      await this.launch();
       this.setState("idle");
     } catch (error) {
       this.emit({ type: "error", message: `could not start ${this.info.choice.agent}: ${message(error)}` });
@@ -106,13 +89,84 @@ export class Session {
     }
   }
 
+  /**
+   * Lets a read-only chat make changes, keeping the conversation: the read-only limit is in the agent's
+   * environment (AGFLOW_READ_ONLY), so the agent restarts without it and reopens the same ACP session.
+   */
+  async allowChanges(): Promise<void> {
+    if (this.info.role !== "chat") throw new Error("only a read-only chat can be allowed to make changes");
+    if (this.turn || this.info.state !== "idle") throw new Error("wait until the agent finishes its turn");
+    const sessionId = this.info.acpSessionId;
+    if (!sessionId) throw new Error(`session ${this.info.id} is not running`);
+    if (!this.canLoad) throw new Error(`${this.info.choice.agent} cannot reopen a conversation (no session/load)`);
+    const old = this.connection;
+    this.connection = undefined; // its exit is expected: onExit ignores a connection that is not the current one
+    this.setState("starting");
+    if (old?.alive && this.info.choice.agent === "agy") {
+      await Promise.race([old.request("session/close", { sessionId }).catch(() => null), new Promise((r) => setTimeout(r, 3000))]);
+    }
+    await old?.close();
+    this.info.role = "free";
+    try {
+      await this.launch(sessionId);
+    } catch (error) {
+      this.emit({ type: "error", message: `could not reopen the conversation with changes allowed: ${message(error)}` });
+      await this.close("failed");
+      throw error;
+    }
+    this.emit({ type: "role", role: "free" });
+    this.setState("idle");
+  }
+
+  /** Spawns the agent and opens a new ACP session, or reopens `load` with session/load. */
+  private async launch(load?: string): Promise<void> {
+    const profile = agentProfile(this.info.choice.agent);
+    const connection: AgentConnection = new AgentConnection({
+      command: profile.command,
+      args: profile.args,
+      cwd: this.info.cwd,
+      env: { AF_SESSION_ID: this.info.id, ...(this.readOnly ? { AGFLOW_READ_ONLY: "1" } : {}) },
+      onRequest: (method, params) => this.onAgentRequest(method, params),
+      onNotification: (method, params) => this.onAgentNotification(method, params),
+      onExit: (code, signal, stderr) => {
+        if (this.connection === connection) this.onExit(code, signal, stderr);
+      },
+    });
+    this.connection = connection;
+    const init = await connection.request("initialize", {
+      protocolVersion: 1,
+      // No fs or terminal capabilities: each agent uses its own tools, its own sandbox and its own hooks.
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+    });
+    const capabilities = isObject(init) && isObject(init.agentCapabilities) ? init.agentCapabilities : {};
+    this.canLoad = capabilities.loadSession === true;
+    let created: Json;
+    let sessionId: string | undefined;
+    if (load) {
+      this.replaying = true;
+      try {
+        created = await connection.request("session/load", { sessionId: load, cwd: this.info.cwd, mcpServers: [] });
+      } finally {
+        this.replaying = false;
+      }
+      sessionId = load;
+    } else {
+      created = await connection.request("session/new", { cwd: this.info.cwd, mcpServers: [] });
+      sessionId = isObject(created) ? str(created.sessionId) : undefined;
+    }
+    if (!sessionId) throw new Error("session/new returned no sessionId");
+    this.info.acpSessionId = sessionId;
+    await connection.request("session/set_mode", { sessionId, modeId: profile.modeFor(this.info.role) });
+    await this.applyModel(connection, sessionId, created);
+  }
+
   private async applyModel(connection: AgentConnection, sessionId: string, created: Json): Promise<void> {
     const { agent, model, effort } = this.info.choice;
     if (agent === "agy") {
       // Antigravity model ids carry the effort (gemini-4-hydrogen-medium); check it exists before setting it.
       const models = isObject(created) && isObject(created.models) ? created.models.availableModels : undefined;
       const ids = Array.isArray(models) ? models.map((m) => (isObject(m) ? str(m.modelId) : undefined)) : [];
-      if (!ids.includes(model)) throw new Error(`Antigravity has no model ${model}; available: ${ids.join(", ")}`);
+      if (ids.length && !ids.includes(model)) throw new Error(`Antigravity has no model ${model}; available: ${ids.join(", ")}`);
       await connection.request("session/set_model", { sessionId, modelId: model });
       return;
     }
@@ -253,6 +307,7 @@ export class Session {
       this.hooks.onAgentNotification(this, method, params);
       return;
     }
+    if (this.replaying) return;
     const update = isObject(params.update) ? params.update : {};
     const content = isObject(update.content) ? update.content : {};
     switch (str(update.sessionUpdate)) {

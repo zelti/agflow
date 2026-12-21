@@ -17,7 +17,7 @@ const Choice = z.object({
 type ChoiceInput = z.infer<typeof Choice>;
 
 const Config = z.object({
-  roles: z.partialRecord(z.enum(["chat", "coordinator", "planner", "worker"]), Choice).optional(),
+  roles: z.partialRecord(z.enum(["chat", "free", "coordinator", "planner", "worker"]), Choice).optional(),
   /** Model ids or pools that are never used, e.g. "gemini-4-carbon-medium" or "claude-code". */
   excluded: z.array(z.string()).optional(),
 });
@@ -26,6 +26,7 @@ export type AgflowConfig = z.infer<typeof Config>;
 /** Defaults agreed with the user (notes/diseno-panel.md, section 4). */
 export const DEFAULT_ROLES: Record<Role, ChoiceInput> = {
   chat: { agent: "agy", model: "gemini-4-neon-medium" },
+  free: { agent: "agy", model: "gemini-4-neon-medium" },
   coordinator: { agent: "agy", model: "gemini-4-hydrogen-medium" },
   planner: { agent: "agy", model: "claude-opus-5-5-medium" },
   worker: { agent: "agy", model: "gemini-4-hydrogen-medium" },

@@ -99,6 +99,26 @@ function enterToSend(event: KeyboardEvent) {
   void send();
 }
 
+/** "Allow changes" on a read-only chat: first tap arms, second tap confirms. */
+const allowArmed = ref(false);
+const allowing = ref(false);
+const canAllow = computed(() => info.value?.role === "chat" && state.value === "idle" && open.value);
+async function allowChanges() {
+  if (!allowArmed.value) return void (allowArmed.value = true);
+  allowArmed.value = false;
+  allowing.value = true;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/allow-changes`);
+    await loadLive();
+    await panel.refresh();
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    allowing.value = false;
+  }
+}
+
 async function cancel() {
   await api.post(`/sessions/${encodeURIComponent(props.id)}/cancel`).catch(() => {});
 }
@@ -202,6 +222,11 @@ function toolSign(status?: string) {
           </div>
         </template>
 
+        <!-- The session may make changes from here on -->
+        <div v-else-if="item.kind === 'role'" class="flex items-center gap-2.5 border-2 border-ink bg-white px-3 py-2 text-[0.92rem] font-bold" role="note">
+          <SignIcon sign="warn" :size="22" /> {{ t("session.nowFree") }}
+        </div>
+
         <!-- End of turn -->
         <div v-else-if="item.kind === 'turn'" class="flex items-center gap-3 text-[0.8rem] text-ink-2" role="separator">
           <span class="h-0.5 flex-1 bg-rule" />
@@ -224,6 +249,19 @@ function toolSign(status?: string) {
   <!-- Composer -->
   <form v-if="open" class="fixed inset-x-0 bottom-0 z-20 border-t-2 border-ink bg-plate" style="padding-bottom: env(safe-area-inset-bottom)" @submit.prevent="send">
     <p v-if="error" role="alert" class="mx-auto max-w-3xl px-3 pt-2 text-[0.9rem] font-bold text-stop">{{ error }}</p>
+    <div v-if="canAllow || allowing" class="mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-1 px-2 pt-2">
+      <button
+        type="button"
+        class="btn min-h-10 py-1 text-[0.9rem]"
+        :class="allowArmed ? 'border-warn bg-warn text-ink' : 'btn-line'"
+        :disabled="allowing"
+        @click="allowChanges"
+        @blur="allowArmed = false"
+      >
+        <Icon name="run" /> {{ allowArmed ? t("session.allowChangesConfirm") : t("session.allowChanges") }}
+      </button>
+      <span v-if="allowArmed" class="min-w-0 flex-1 text-[0.82rem] text-ink-2">{{ t("session.allowChangesHint") }}</span>
+    </div>
     <div class="mx-auto flex max-w-3xl items-end gap-2 p-2">
       <label for="draft" class="sr-only">{{ t("session.placeholder") }}</label>
       <textarea

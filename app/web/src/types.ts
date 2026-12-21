@@ -23,6 +23,13 @@ export interface Status {
   kitLatest?: string;
 }
 
+/** The main folder of a project: a free session works there, worktrees start from it. */
+export interface FolderState {
+  branch: string;
+  expected: string;
+  changed: number;
+}
+
 export interface Ticket {
   number: number;
   title: string;

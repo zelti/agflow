@@ -9,7 +9,9 @@ import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
 import type { Project, QuotaSnapshot, Role, SessionInfo, StoredEvent } from "../shared/types.ts";
 import { kitRoot } from "../cli/kit.ts";
-import { kitVersion, kitVersionFile } from "../shared/kit.ts";
+import { spawnSync } from "node:child_process";
+import { kitConf, kitVersion, kitVersionFile } from "../shared/kit.ts";
+import { parseAgentsFlowConf } from "./projects.ts";
 import { chooseModel, loadConfig } from "./config.ts";
 import type { SessionManager } from "./manager.ts";
 
@@ -25,7 +27,7 @@ export interface ServerDeps {
 
 const StartBody = z.object({
   project: z.string(),
-  role: z.enum(["chat", "coordinator", "planner", "worker"]),
+  role: z.enum(["chat", "free", "coordinator", "planner", "worker"]),
   ticket: z.number().int().positive().optional(),
   agent: z.enum(["agy", "claude"]).optional(),
   model: z.string().optional(),
@@ -67,6 +69,9 @@ export function createApp(deps: ServerDeps): Hono {
     await projects.remove(c.req.param("name"));
     return c.json({ ok: true });
   });
+
+  /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
+  app.get("/projects/:name/folder", async (c) => c.json(mainFolderState((await requireProject(projects, c.req.param("name"))).path)));
 
   app.get("/projects/:name/tickets", async (c) => c.json(await board.available(await requireProject(projects, c.req.param("name")))));
 
@@ -136,6 +141,13 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   /** Closes the session, so the conversation can be opened in the agent's own app. */
+  /** A read-only chat may make changes from now on; the conversation goes on in the same session. */
+  app.post("/sessions/:id/allow-changes", async (c) => {
+    const session = manager.require(c.req.param("id"));
+    await session.allowChanges();
+    return c.json(session.info);
+  });
+
   app.post("/sessions/:id/release", async (c) => {
     const session = manager.require(c.req.param("id"));
     await session.close();
@@ -212,6 +224,30 @@ function eventStream(c: Context, manager: SessionManager): Response {
     },
   });
   return new Response(stream, { headers: { "content-type": "application/x-ndjson" } });
+}
+
+export interface FolderState {
+  branch: string;
+  /** The branch the main folder should stay on (RELEASE_BRANCH, main by default). */
+  expected: string;
+  /** Files with uncommitted changes (git status --porcelain), not counting untracked ignored ones. */
+  changed: number;
+}
+
+function mainFolderState(path: string): FolderState {
+  const git = (...args: string[]) => spawnSync("git", ["-C", path, ...args], { encoding: "utf8" }).stdout?.trim() ?? "";
+  let expected = "main";
+  try {
+    expected = parseAgentsFlowConf(readFileSync(kitConf(path), "utf8"))["RELEASE_BRANCH"]?.trim() || "main";
+  } catch {
+    // No readable conf: keep the default.
+  }
+  const status = git("status", "--porcelain");
+  return {
+    branch: git("branch", "--show-current") || git("rev-parse", "--short", "HEAD"),
+    expected,
+    changed: status ? status.split("\n").length : 0,
+  };
 }
 
 /** The kit version of this agflow checkout (what update.sh installs), if it can be found. */

@@ -10,7 +10,7 @@ import { api } from "../api.ts";
 import { t } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
-import type { SessionInfo, Ticket } from "../types.ts";
+import type { FolderState, SessionInfo, Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -22,6 +22,10 @@ const tickets = ref<Ticket[]>([]);
 const ticketsLoaded = ref(false);
 const ticketsError = ref("");
 const question = ref("");
+/** chat: read-only question; free: a normal conversation that may change files. */
+const mode = ref<"chat" | "free">("chat");
+const folder = ref<FolderState>();
+const folderOff = computed(() => !!folder.value && folder.value.branch !== folder.value.expected);
 const preset = ref("");
 const busy = ref(false);
 const error = ref("");
@@ -38,16 +42,28 @@ async function loadTickets() {
     ticketsLoaded.value = true;
   }
 }
-onMounted(loadTickets);
-watch(() => props.name, loadTickets);
+async function loadFolder() {
+  try {
+    folder.value = await api.get<FolderState>(`/projects/${encodeURIComponent(props.name)}/folder`);
+  } catch {
+    folder.value = undefined;
+  }
+}
+onMounted(() => void Promise.all([loadTickets(), loadFolder()]));
+watch(() => props.name, () => void Promise.all([loadTickets(), loadFolder()]));
 
-async function start(role: "chat" | "planner" | "worker", ticket?: number) {
+async function start(role: "chat" | "free" | "planner" | "worker", ticket?: number) {
   busy.value = true;
   error.value = "";
   try {
-    // A chat already open on the main checkout takes the new question instead of a second session.
-    const open = role === "chat" ? panel.status.sessions.find((s) => s.project === props.name && s.role === "chat" && !s.ticket && (s.state === "idle" || s.state === "running")) : undefined;
+    // A conversation already open on the main folder takes the new message instead of a second session;
+    // asking for changes in an open read-only chat lets it make changes first, keeping its context.
+    const talking = role === "chat" || role === "free";
+    const open = talking
+      ? panel.status.sessions.find((s) => s.project === props.name && (s.role === "chat" || s.role === "free") && !s.ticket && (s.state === "idle" || s.state === "running"))
+      : undefined;
     if (open) {
+      if (role === "free" && open.role === "chat") await api.post(`/sessions/${open.id}/allow-changes`);
       await api.post(`/sessions/${open.id}/prompt`, { text: question.value });
       question.value = "";
       return void router.push(`/sessions/${open.id}`);
@@ -56,7 +72,7 @@ async function start(role: "chat" | "planner" | "worker", ticket?: number) {
       project: props.name,
       role,
       ...(ticket ? { ticket } : {}),
-      ...(role === "chat" ? { prompt: question.value } : {}),
+      ...(talking ? { prompt: question.value } : {}),
       ...presetBody(preset.value),
     });
     question.value = "";
@@ -92,16 +108,37 @@ function run(ticket: number) {
 
       <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
         <div>
-          <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="start('chat')">
-            <label for="question" class="sign block px-3 pt-3 text-[1.35rem]">{{ t("project.ask") }}</label>
-            <p class="px-3 pb-2 text-[0.88rem] text-ink-2">{{ t("project.askHint") }}</p>
-            <textarea id="question" v-model="question" rows="3" class="block w-full resize-y border-y-2 border-ink bg-white px-3 py-2 text-[1rem] focus-visible:outline-offset-[-3px]" @keydown.enter.ctrl.prevent="start('chat')" @keydown.enter.meta.prevent="start('chat')" />
+          <div v-if="folder && (folderOff || folder.changed)" role="status" class="mb-3 flex items-start gap-2.5 border-2 border-ink bg-white p-3 text-[0.9rem]">
+            <SignIcon sign="warn" :size="24" />
+            <span>
+              <span v-if="folderOff" class="block">{{ t("project.folderOff", { branch: folder.branch, expected: folder.expected }) }}</span>
+              <span v-if="folder.changed" class="block">{{ t("project.folderDirty", { n: folder.changed }) }}</span>
+            </span>
+          </div>
+          <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="start(mode)">
+            <label for="question" class="sign block px-3 pt-3 text-[1.35rem]">{{ mode === "chat" ? t("project.ask") : t("project.talk") }}</label>
+            <div class="grid grid-cols-2 gap-0 px-3 pb-2 pt-1" role="radiogroup" :aria-label="t('project.ask')">
+              <button
+                v-for="m in (['chat', 'free'] as const)"
+                :key="m"
+                type="button"
+                role="radio"
+                :aria-checked="mode === m"
+                class="min-h-11 border-2 border-ink px-2 text-[0.92rem] font-bold first:border-r-0"
+                :class="mode === m ? 'bg-ink text-plate' : 'bg-white text-ink'"
+                @click="mode = m"
+              >
+                {{ m === "chat" ? t("project.modeAsk") : t("project.modeFree") }}
+              </button>
+            </div>
+            <p class="px-3 pb-2 text-[0.88rem] text-ink-2">{{ mode === "chat" ? t("project.askHint") : t("project.freeHint") }}</p>
+            <textarea id="question" v-model="question" rows="3" class="block w-full resize-y border-y-2 border-ink bg-white px-3 py-2 text-[1rem] focus-visible:outline-offset-[-3px]" @keydown.enter.ctrl.prevent="start(mode)" @keydown.enter.meta.prevent="start(mode)" />
             <div class="flex flex-wrap items-center gap-2 p-2">
               <label for="model" class="sr-only">{{ t("project.model") }}</label>
               <select id="model" v-model="preset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
                 <option v-for="p in MODEL_PRESETS" :key="p.value" :value="p.value">{{ p.value ? p.label : `${t("project.model")}: ${t("project.modelDefault")}` }}</option>
               </select>
-              <button type="submit" class="btn btn-ink" :disabled="busy || !question.trim()"><Icon name="chat" /> {{ t("project.ask") }}</button>
+              <button type="submit" class="btn btn-ink" :disabled="busy || !question.trim()"><Icon name="chat" /> {{ mode === "chat" ? t("project.ask") : t("project.talk") }}</button>
             </div>
           </form>
 

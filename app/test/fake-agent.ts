@@ -23,7 +23,11 @@ async function handle(m: Msg): Promise<void> {
   const p = m.params ?? {};
   switch (m.method) {
     case "initialize":
-      return send({ id: m.id, result: { protocolVersion: 1 } });
+      return send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+    case "session/load":
+      // Real agents replay the conversation as session/update notifications before answering.
+      update(String(p.sessionId), { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "replayed history" } });
+      return send({ id: m.id, result: {} });
     case "session/new":
       return send({ id: m.id, result: { sessionId: "fake-1", models: { availableModels: [{ modelId: "gemini-4-hydrogen-medium" }] } } });
     case "session/set_mode":
@@ -72,6 +76,10 @@ async function handle(m: Msg): Promise<void> {
         const ok = answer.outcome.optionId?.startsWith("allow");
         update(sid, { sessionUpdate: "tool_call_update", toolCallId: "x1", status: ok ? "completed" : "failed" });
         await say(ok ? "\n\nThe 4 tests pass. Ready for review." : "\n\nYou denied the test run, so I stopped here.");
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      }
+      if (text === "env") {
+        update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `RO=${process.env.AGFLOW_READ_ONLY ?? ""}` } });
         return send({ id: m.id, result: { stopReason: "end_turn" } });
       }
       if (text === "slow") {

@@ -7,6 +7,7 @@ export type Item =
   | { kind: "tool"; key: string; title: string; toolKind?: string; status?: string }
   | { kind: "permission"; key: string; requestId: string; title: string; outcome?: string }
   | { kind: "turn"; key: string; stopReason: string }
+  | { kind: "role"; key: string; role: string }
   | { kind: "error"; key: string; message: string };
 
 /** Folds the event stream into what the user reads: streamed chunks joined, tool updates merged. */
@@ -56,6 +57,9 @@ export class Timeline {
         if (item) item.outcome = event.outcome;
         break;
       }
+      case "role":
+        this.items.push({ kind: "role", key, role: event.role });
+        break;
       case "turn-end":
         this.items.push({ kind: "turn", key, stopReason: event.stopReason });
         break;
