@@ -15,11 +15,11 @@ function unitPath(): string {
 }
 
 /** How to start this same agflow: the compiled binary, or bun plus the entry file in a checkout. */
-function execStart(): string {
+function execStart(serveArgs: string[]): string {
   const entry = process.argv[1];
   const compiled = !entry || entry.startsWith("/$bunfs/") || resolve(entry) === process.execPath;
   const parts = compiled ? [process.execPath, "serve"] : [process.execPath, resolve(entry), "serve"];
-  return parts.map(quote).join(" ");
+  return [...parts, ...serveArgs].map(quote).join(" ");
 }
 
 function quote(value: string): string {
@@ -30,7 +30,7 @@ function quote(value: string): string {
  * The unit. Deliberately without hardening options (NoNewPrivileges, PrivateUsers, ProtectSystem…):
  * they break Antigravity's sandbox and the access to Docker and other tools the agents run.
  */
-export function renderUnit(): string {
+export function renderUnit(serveArgs: string[] = []): string {
   // User services don't see the login shell's PATH (~/.local/bin, pnpm): write it out. Skip temporary folders.
   const path = (process.env.PATH ?? "")
     .split(":")
@@ -46,7 +46,7 @@ Description=agflow: Claude Code and Antigravity sessions for agents-flow project
 
 [Service]
 Type=simple
-ExecStart=${execStart()}
+ExecStart=${execStart(serveArgs)}
 ${env.map((e) => `Environment=${quote(e)}`).join("\n")}
 Restart=on-failure
 RestartSec=5
@@ -64,8 +64,9 @@ function systemctl(...args: string[]): void {
   if (result.status !== 0) throw new Error(`systemctl --user ${args.join(" ")} failed`);
 }
 
-export function installService(print: boolean): void {
-  const unit = renderUnit();
+/** `serveArgs` are passed on to `agflow serve`, e.g. ["--tailscale"]. */
+export function installService(print: boolean, serveArgs: string[] = []): void {
+  const unit = renderUnit(serveArgs);
   if (print) return void process.stdout.write(unit);
   const path = unitPath();
   mkdirSync(join(path, ".."), { recursive: true });

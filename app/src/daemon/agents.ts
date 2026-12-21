@@ -37,9 +37,12 @@ export function claudeAcpPath(): string | undefined {
   if (override) return override;
   const onPath = Bun.which("claude-agent-acp");
   if (onPath) return onPath;
-  // Development checkout: the adapter is a dependency of the app package. (Not inside a compiled binary.)
-  const local = join(import.meta.dir, "..", "..", "node_modules", ".bin", "claude-agent-acp");
-  return existsSync(local) ? local : undefined;
+  // A checkout: the adapter is a dependency of the app package, next to the sources or to app/dist/agflow.
+  const candidates = [
+    join(import.meta.dir, "..", "..", "node_modules", ".bin", "claude-agent-acp"),
+    join(process.execPath, "..", "..", "node_modules", ".bin", "claude-agent-acp"),
+  ];
+  return candidates.find((path) => existsSync(path));
 }
 
 function claudeCommand(): { command: string; args: string[] } {

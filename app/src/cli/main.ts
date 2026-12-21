@@ -15,7 +15,9 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
                                         --tailscale also publishes it on your tailnet over HTTPS
   agflow password                       set the web app's password
   agflow status                         projects, live sessions, pending permissions, quota
-  agflow install-service [--print]      run agflow as a systemd user service (--print shows the unit)
+  agflow install-service [--port 7777] [--tailscale] [--print]
+                                        run agflow as a systemd user service with those serve options
+                                        (--print shows the unit)
   agflow uninstall-service
 
   agflow project add <path> [--name n]  register a project (a folder with .agents-flow.conf)
@@ -81,7 +83,8 @@ async function main(argv: string[]): Promise<void> {
       return setPassword();
     case "install-service": {
       const { installService } = await import("./service.ts");
-      return installService(values.print === true);
+      const serveArgs = [...(values.port ? ["--port", String(Number(values.port))] : []), ...(values.tailscale ? ["--tailscale"] : [])];
+      return installService(values.print === true, serveArgs);
     }
     case "uninstall-service": {
       const { uninstallService } = await import("./service.ts");
