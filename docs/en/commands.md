@@ -70,6 +70,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 | Command | What it does |
 |---|---|
 | `wt create 12 feat/12-button` | creates `.worktrees/t12` from an up-to-date `origin/develop` and sets it up through the adapter. **Laravel:** copies your database, creates an empty test database, writes its `.env`, installs Composer and pnpm, builds and publishes `https://<site>-t12.phpforge.dev`. **Node:** installs, builds and assigns port 3012. Usually not run by hand: `take` calls it |
+| `wt setup 12` | runs the room's setup again (dependencies, databases, site), for when `create` failed half-way, e.g. because DevForge was down. **Laravel:** recreates the room's databases from the main one |
 | `wt delete 12` | deletes the room and everything it created. `finish` uses it |
 | `wt list` | which rooms exist and on which branch |
 | `wt test 12` | runs the tests **of that room** against **its own** test database. Accepts extra options: `wt test 12 --filter=Invoice` |

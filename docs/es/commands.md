@@ -70,6 +70,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 | Comando | Qué hace |
 |---|---|
 | `wt create 12 feat/12-boton` | crea `.worktrees/t12` desde `origin/develop` actualizado y lo prepara según el adaptador. **Laravel:** copia tu base, crea una base de pruebas vacía, arma su `.env`, instala Composer y pnpm, compila y publica `https://<sitio>-t12.phpforge.dev`. **Node:** instala, compila y le asigna el puerto 3012. Normalmente no se usa a mano: `take` lo llama |
+| `wt setup 12` | repite la preparación del cuarto (dependencias, bases de datos, sitio), para cuando `create` falló a medias, por ejemplo porque DevForge estaba caído. **Laravel:** vuelve a crear las bases del cuarto desde la principal |
 | `wt delete 12` | borra el cuarto y todo lo que creó. Lo usa `finish` |
 | `wt list` | qué cuartos existen y en qué rama está cada uno |
 | `wt test 12` | corre los tests **de ese cuarto** contra **su propia** base de pruebas. Acepta opciones extra: `wt test 12 --filter=Presupuesto` |

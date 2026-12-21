@@ -62,6 +62,10 @@ $F ticket take 1 'Bad name!' feat/1-x >/dev/null 2>&1
 expect "invalid session refused" 1 $?
 $F ticket take 1 claude feat/1-sum-strings >/dev/null
 expect "take creates the worktree" yes "$([[ -d .worktrees/t1 ]] && echo yes)"
+$F wt setup 1 >/dev/null 2>&1
+expect "wt setup runs again on an existing worktree" 0 $?
+$F wt setup 99 >/dev/null 2>&1
+expect "wt setup without a worktree fails" 1 $?
 $F ticket take 1 antigravity feat/1-other >/dev/null 2>&1
 expect "another session cannot take it" 1 $?
 
