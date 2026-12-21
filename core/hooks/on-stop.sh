@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Stop hook for Claude Code and Antigravity.
 #
-#   bash "$(dirname "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" claude
+#   bash "$(dirname "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)")/.agflow/hooks/on-stop.sh" claude
 #                                                                         → .claude/settings.json
-#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" antigravity
+#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agflow/hooks/on-stop.sh" antigravity
 #                                                                         → .agents/hooks.json
 #
 # Both paths point at the main folder's copy, also when the agent was started inside a worktree
@@ -13,7 +13,7 @@
 #
 # Reads the event JSON on stdin. Works out which ticket the conversation is on (from the cwd or,
 # failing that, from the last mention of .worktrees/t<n> in the transcript) and runs
-# `flow check <n>`. If it fails, asks the agent to keep working; after 3 attempts in a row it tells
+# `crew check <n>`. If it fails, asks the agent to keep working; after 3 attempts in a row it tells
 # the agent to stop fixing and report on the ticket, and the next stop is let through so the agent
 # never loops forever.
 #
@@ -74,7 +74,7 @@ dir="$main_root/.worktrees/t$number"
 
 tries_file="$(git -C "$dir" rev-parse --path-format=absolute --git-path check-tries)"
 
-if output="$(bash "$af_home/flow" check "$number" 2>&1)"; then
+if output="$(bash "$af_home/crew" check "$number" 2>&1)"; then
     rm -f "$tries_file"
     allow_stop
 fi
@@ -86,7 +86,7 @@ if (( tries > MAX_TRIES + 1 )); then
     allow_stop
 fi
 if (( tries > MAX_TRIES )); then
-    keep_working "The check of ticket #$number still fails after $MAX_TRIES attempts. Stop fixing: comment on the ticket what fails (.agents-flow/flow check $number shows the details), tell the user, and finish."
+    keep_working "The check of ticket #$number still fails after $MAX_TRIES attempts. Stop fixing: comment on the ticket what fails (.agflow/crew check $number shows the details), tell the user, and finish."
 fi
 
 keep_working "$output

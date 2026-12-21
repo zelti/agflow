@@ -4,7 +4,7 @@
 #   ./install.sh [--dry-run] [--yes] <project-path>
 #
 # The first time it asks for the repository, the board, the stack adapter and the site name, and
-# writes .agents-flow.conf (owned by the project afterwards). Then it writes every managed file,
+# writes .agflow.conf (owned by the project afterwards). Then it writes every managed file,
 # exactly like update.sh. If the conf already exists, it is reused and nothing is asked.
 #
 # Answers can come from the environment instead of the prompts: REPO, BOARD, BOARD_PROJECT,
@@ -46,9 +46,10 @@ done
 # shellcheck source=installer/sync.sh
 source "$AF_SRC/installer/sync.sh"
 
-conf="$PROJECT/.agents-flow.conf"
+conf="$PROJECT/.agflow.conf"
+[[ -f "$conf" ]] || [[ ! -f "$PROJECT/.agents-flow.conf" ]] || conf="$PROJECT/.agents-flow.conf"
 if [[ -f "$conf" ]]; then
-    say "Using the existing .agents-flow.conf (edit it by hand to change the answers)."
+    say "Using the existing $(basename "$conf") (edit it by hand to change the answers)."
     sync_project "$conf"
     exit 0
 fi
@@ -145,5 +146,5 @@ optional_keys() { # file
 EOF
 } > "$SYNC_TMP/conf"
 
-put_generated .agents-flow.conf "$SYNC_TMP/conf"
+put_generated .agflow.conf "$SYNC_TMP/conf"
 sync_project "$SYNC_TMP/conf"

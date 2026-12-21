@@ -9,7 +9,7 @@ agflow tiene dos partes:
 - **El kit del proyecto:** un conjunto pequeño de scripts, hooks y reglas que se instala dentro de un proyecto. Funciona con Claude Code y Antigravity, con una o varias sesiones de cada uno. Este README habla sobre todo de él.
 - **El panel** (en construcción, en `app/`): un servicio local y el comando `agflow`, que lanzan los agentes por ti, muestran lo que hacen y te dejan responder sus pedidos de permiso desde la terminal o, más adelante, desde el celular. Usa el kit; el kit funciona sin él.
 
-(El kit se llamaba agents-flow. Dentro de los proyectos sus archivos mantienen ese nombre por ahora: `.agents-flow/` y `.agents-flow.conf`.)
+(El kit se llamaba agents-flow. Desde la 2.0 sus archivos en un proyecto son `.agflow/` y `.agflow.conf`, y los agentes lo usan como `.agflow/crew`; `update.sh` migra un proyecto 1.x.)
 
 ## El problema
 

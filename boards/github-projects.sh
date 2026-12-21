@@ -7,7 +7,7 @@
 # when GitHub closes the issue.
 #
 # The Project's internal IDs (project, Status field, options) are discovered with
-# `gh project view/field-list` and cached in .agents-flow/cache/board.json (git-ignored).
+# `gh project view/field-list` and cached in .agflow/cache/board.json (git-ignored).
 # Delete that file if the Project changes.
 #
 # Conf keys:
@@ -17,7 +17,7 @@
 #   BOARD_STATUS_FIELD=Status
 #   BOARD_STATUS_TODO=Todo
 #   BOARD_STATUS_IN_PROGRESS="In Progress"
-# Sourced by .agents-flow/lib.sh; see docs/boards.md.
+# Sourced by .agflow/lib.sh; see docs/boards.md.
 
 # shellcheck source=github-issues.sh
 if [[ -f "${AF_HOME:-}/boards/github-issues.sh" ]]; then
@@ -52,12 +52,12 @@ c = json.load(open(sys.argv[1]))
 key = sys.argv[2]
 value = c["options"].get(key[7:]) if key.startswith("option:") else c.get(key)
 if not value:
-    sys.exit("agents-flow: no " + key + " in the Project (" + sys.argv[1] + ")")
+    sys.exit("agflow: no " + key + " in the Project (" + sys.argv[1] + ")")
 print(value)' "$cache" "$1"
 }
 
 _gp_discover() {
-    [[ -n "${BOARD_PROJECT:-}" ]] || { echo "agents-flow: BOARD_PROJECT is not set in .agents-flow.conf" >&2; return 1; }
+    [[ -n "${BOARD_PROJECT:-}" ]] || { echo "agflow: BOARD_PROJECT is not set in .agflow.conf" >&2; return 1; }
     local project fields
     project="$(gh project view "$BOARD_PROJECT" --owner "$BOARD_OWNER" --format json)" || return 1
     fields="$(gh project field-list "$BOARD_PROJECT" --owner "$BOARD_OWNER" --format json)" || return 1
@@ -67,7 +67,7 @@ project, fields = json.loads(sys.argv[1]), json.loads(sys.argv[2])
 name = sys.argv[5]
 field = next((f for f in fields["fields"] if f["name"] == name and f.get("options")), None)
 if field is None:
-    sys.exit("agents-flow: the Project has no single-select field named " + name)
+    sys.exit("agflow: the Project has no single-select field named " + name)
 print(json.dumps({
     "project": sys.argv[3], "owner": sys.argv[4], "project_id": project["id"],
     "field_id": field["id"], "options": {o["name"]: o["id"] for o in field["options"]},

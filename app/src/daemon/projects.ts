@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { ProjectRegistry } from "../shared/contracts";
+import { kitConf } from "../shared/kit";
 import { configDir } from "../shared/paths";
 import type { Project } from "../shared/types";
 
@@ -26,7 +27,7 @@ function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
 }
 
 /**
- * Parses a shell-style KEY=value file (.agents-flow.conf) without executing it.
+ * Parses a shell-style KEY=value file (.agflow.conf) without executing it.
  * Supports single quotes, double quotes, bash-escaped unquoted values (`printf %q`),
  * optional `export ` prefixes, and `#` comments.
  */
@@ -164,14 +165,14 @@ export class FileProjectRegistry implements ProjectRegistry {
 
   async add(path: string, name?: string): Promise<Project> {
     const mainCheckout = await resolveMainCheckout(path);
-    const confPath = join(mainCheckout, ".agents-flow.conf");
+    const confPath = kitConf(mainCheckout);
 
     let confText: string;
     try {
       confText = await readFile(confPath, "utf8");
     } catch (err) {
       if (isErrnoException(err) && err.code === "ENOENT") {
-        throw new Error(`Missing .agents-flow.conf in ${mainCheckout}`);
+        throw new Error(`Missing .agflow.conf in ${mainCheckout}`);
       }
       throw err;
     }

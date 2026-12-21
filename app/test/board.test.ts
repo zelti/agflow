@@ -89,7 +89,7 @@ describe("FlowBoard (real local board)", () => {
   });
 
   test("lists available tickets, shows details, takes worktree, comments, and releases", async () => {
-    const flowBin = join(project.path, ".agents-flow", "flow");
+    const flowBin = join(project.path, ".agflow", "crew");
     execFileSync(flowBin, ["ticket", "new", "First ticket", "Body of first ticket"], {
       cwd: project.path,
       stdio: "pipe",

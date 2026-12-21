@@ -22,10 +22,14 @@
         "ask": [
             "Bash(git checkout -- *)",
             "Bash(git restore *)",
+            "Edit(./.agflow/**)",
+            "Edit(./.agflow.conf)",
             "Edit(./.agents-flow/**)",
             "Edit(./.agents-flow.conf)",
             "Edit(./.claude/settings.json)",
             "Edit(./.agents/hooks.json)",
+            "Edit(./.worktrees/*/.agflow/**)",
+            "Edit(./.worktrees/*/.agflow.conf)",
             "Edit(./.worktrees/*/.agents-flow/**)",
             "Edit(./.worktrees/*/.agents-flow.conf)",
             "Edit(./.worktrees/*/.claude/settings.json)",
@@ -38,7 +42,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "bash \"$(dirname \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)\")/.agents-flow/hooks/on-stop.sh\" claude",
+                        "command": "m=\"$(dirname \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)\")\"; h=\"$m/.agflow/hooks/on-stop.sh\"; [ -f \"$h\" ] || h=\"$m/.agents-flow/hooks/on-stop.sh\"; bash \"$h\" claude",
                         "timeout": 900
                     }
                 ]

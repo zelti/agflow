@@ -19,15 +19,15 @@ export type Role = "chat" | "coordinator" | "planner" | "worker";
 
 export const READ_ONLY_ROLES: readonly Role[] = ["chat", "planner"];
 
-/** A folder where agflow is installed (it has a .agents-flow.conf). */
+/** A folder where agflow is installed (it has a .agflow.conf). */
 export interface Project {
   /** Short unique name used on the command line, e.g. "drhidraulica". */
   name: string;
   /** Absolute path of the main checkout (not a worktree). */
   path: string;
-  /** Board adapter from .agents-flow.conf: github-projects, github-issues or local. */
+  /** Board adapter from .agflow.conf: github-projects, github-issues or local. */
   board: string;
-  /** Stack adapter from .agents-flow.conf, if any. */
+  /** Stack adapter from .agflow.conf, if any. */
   stack?: string;
 }
 

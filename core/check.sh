@@ -2,8 +2,8 @@
 # Checks a ticket before it is considered finished. Used by the on-stop hooks of Claude Code and
 # Antigravity, and runnable by hand:
 #
-#   flow check <n>            check .worktrees/t<n>
-#   flow check <n> --force    check even if nothing changed since the last passing check
+#   crew check <n>            check .worktrees/t<n>
+#   crew check <n> --force    check even if nothing changed since the last passing check
 #
 # Only what the ticket changed against the integration branch is checked (merge-base, untracked
 # files included). For each changed file the stack adapter's af_check_plan says what it triggers:
@@ -63,7 +63,7 @@ while IFS= read -r file; do
     done
 done <<< "$changed"
 
-flow=".agents-flow/flow"
+crew=".agflow/crew"
 failures=()
 : > "$log_file"
 
@@ -75,7 +75,7 @@ done
 
 if ((${#format_files[@]})) && has_fn af_format_check; then
     if ! (cd "$AF_ROOT" && af_format_check "$number" "$dir" "${format_files[@]}") >>"$log_file" 2>&1; then
-        hint="${AF_FORMAT_FIX:+ Fix it with: $flow wt run $number $AF_FORMAT_FIX}"
+        hint="${AF_FORMAT_FIX:+ Fix it with: $crew wt run $number $AF_FORMAT_FIX}"
         failures+=("Formatting is off.$hint")
     fi
 fi
@@ -88,7 +88,7 @@ fi
 
 if [[ "$needs_tests" == true ]]; then
     if ! (cd "$AF_ROOT" && af_test "$number" "$dir") >>"$log_file" 2>&1; then
-        failures+=("Tests are failing ($flow wt test $number)")
+        failures+=("Tests are failing ($crew wt test $number)")
     fi
 fi
 

@@ -42,7 +42,7 @@ export function renderUnit(serveArgs: string[] = []): string {
   else console.error("note: claude-agent-acp not found, so Claude sessions won't start until you install it and reinstall the service.");
   if (process.env.AGFLOW_HOME) env.push(`AGFLOW_HOME=${process.env.AGFLOW_HOME}`);
   return `[Unit]
-Description=agflow: Claude Code and Antigravity sessions for agents-flow projects
+Description=agflow: Claude Code and Antigravity sessions for agflow projects
 
 [Service]
 Type=simple

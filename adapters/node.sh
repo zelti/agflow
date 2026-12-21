@@ -3,14 +3,14 @@
 #
 # Each worktree gets its own port, NODE_BASE_PORT + <n> (3000 + n by default), written as PORT in
 # the worktree's .env (copied from the main .env if there is one). Commands run through af_run get
-# PORT in their environment, so `flow wt run <n> pnpm run dev` serves the worktree on its own port.
+# PORT in their environment, so `crew wt run <n> pnpm run dev` serves the worktree on its own port.
 #
 # Conf keys (optional):
 #   NODE_BASE_PORT=3000
 #   NODE_PM=pnpm          # force a package manager; detected from the lockfile otherwise
 #   NODE_TEST_SCRIPT=test
 #   NODE_BUILD_SCRIPT=build
-# Sourced by .agents-flow/lib.sh; see docs/adapters.md for the contract.
+# Sourced by .agflow/lib.sh; see docs/adapters.md for the contract.
 
 NODE_BASE_PORT="${NODE_BASE_PORT:-3000}"
 NODE_TEST_SCRIPT="${NODE_TEST_SCRIPT:-test}"
@@ -112,7 +112,7 @@ af_site_url() { # n
 }
 
 af_describe() { # n dir
-    echo "Port:    $(_node_port "$1") (start the dev server with: .agents-flow/flow wt run $1 $(_node_pm "$2") run dev)"
+    echo "Port:    $(_node_port "$1") (start the dev server with: .agflow/crew wt run $1 $(_node_pm "$2") run dev)"
 }
 
 af_check_plan() { # file

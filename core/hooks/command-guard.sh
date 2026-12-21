@@ -2,7 +2,7 @@
 # PreToolUse hook for Antigravity: matcher run_command, plus a second entry for the file-writing
 # tools (write_file|edit_file and the older IDE names).
 #
-#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/command-guard.sh"
+#   bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agflow/hooks/command-guard.sh"
 #                                                                                → .agents/hooks.json
 # The path points at the main folder's copy, also when the agent works inside a worktree.
 #
@@ -15,7 +15,8 @@
 #   - git push straight to the release or integration branch (main / develop by default)
 #
 # For the file-writing tools it answers "force_ask" when the target is one of agflow's own
-# files (.agents-flow/**, .agents-flow.conf, .agents/hooks.json, .claude/settings.json), the same
+# files (.agflow/**, .agflow.conf, .agents/hooks.json, .claude/settings.json, and the 1.x names
+# .agents-flow/** and .agents-flow.conf while their forwarding copies exist), the same
 # files Claude Code's settings put under "ask": an agent can't quietly remove its hooks, also not
 # the copy inside its worktree.
 #
@@ -32,7 +33,7 @@
 # on input it can't read, or when python3 is missing. An empty command is allowed.
 set -uo pipefail
 
-conf="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/.agents-flow.conf"
+conf="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/.agflow.conf"
 conf_value() { # key default
     local value=""
     [[ -f "$conf" ]] && value="$(sed -nE "s/^$1=[\"']?([^\"' #]*)[\"']?.*/\1/p" "$conf" | tail -n 1)"
@@ -70,7 +71,7 @@ def deny(reason: str) -> None:
 UNREADABLE = "Blocked: the agflow command guard could not read this command, so it denies it to be safe. Tell the user (the hook input format may have changed)."
 
 WRITE_TOOLS = {"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}
-FLOW_FILES = (".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json")
+FLOW_FILES = (".agflow.conf", ".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json")
 
 
 READ_ONLY = os.environ.get("AGFLOW_READ_ONLY") == "1"
@@ -87,7 +88,7 @@ def ask(reason: str) -> None:
 
 def is_flow_file(path: str) -> bool:
     norm = "/" + path.replace("\\", "/").lstrip("/")
-    return "/.agents-flow/" in norm or any(norm.endswith("/" + name) for name in FLOW_FILES)
+    return "/.agflow/" in norm or "/.agents-flow/" in norm or any(norm.endswith("/" + name) for name in FLOW_FILES)
 
 
 try:

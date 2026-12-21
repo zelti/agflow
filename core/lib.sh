@@ -3,14 +3,14 @@
 #
 # Loads, in this order:
 #   1. defaults;
-#   2. the project's .agents-flow.conf (next to the .agents-flow/ folder these scripts live in);
+#   2. the project's .agflow.conf (next to the .agflow/ folder these scripts live in);
 #   3. the stack adapter (adapter.sh) and the board adapter (board.sh);
 #   4. the conf again, so functions defined there override the adapter's (e.g. af_test() { make test; }).
 #
 # Variables available to adapters:
-#   AF_HOME   folder holding these scripts (.agents-flow/)
+#   AF_HOME   folder holding these scripts (.agflow/)
 #   AF_ROOT   main repository folder (never a worktree), where .worktrees/ lives
-#   AF_CONF   path of the loaded .agents-flow.conf
+#   AF_CONF   path of the loaded .agflow.conf
 
 # --- locations -------------------------------------------------------------------------------
 
@@ -18,10 +18,12 @@ AF_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AF_CHECKOUT="$(dirname "$AF_HOME")"
 AF_ROOT="$(dirname "$(git -C "$AF_HOME" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
 if [[ -z "$AF_ROOT" || "$AF_ROOT" == "." ]]; then
-    echo "agents-flow: $AF_HOME is not inside a git repository." >&2
+    echo "agflow: $AF_HOME is not inside a git repository." >&2
     exit 1
 fi
-AF_CONF="${AF_CONF:-$AF_CHECKOUT/.agents-flow.conf}"
+AF_CONF="${AF_CONF:-$AF_CHECKOUT/.agflow.conf}"
+[[ -f "$AF_CONF" ]] || AF_CONF="$AF_ROOT/.agflow.conf"
+# Until the main folder gets agflow 2.0, its conf still has the 1.x name. (Goes away in 2.1.)
 [[ -f "$AF_CONF" ]] || AF_CONF="$AF_ROOT/.agents-flow.conf"
 
 # --- defaults --------------------------------------------------------------------------------
@@ -46,7 +48,7 @@ TAKE_RECHECK_SECONDS=2
 # --- helpers ---------------------------------------------------------------------------------
 
 die() { echo "$*" >&2; exit 1; }
-warn() { echo "agents-flow: $*" >&2; }
+warn() { echo "agflow: $*" >&2; }
 has_fn() { declare -F "$1" >/dev/null; }
 
 # Path of a ticket's worktree.
@@ -114,8 +116,8 @@ check_number() {
 
 # Shared cache for board adapters (git-ignored, shared by all worktrees).
 af_cache_dir() {
-    mkdir -p "$AF_ROOT/.agents-flow/cache"
-    echo "$AF_ROOT/.agents-flow/cache"
+    mkdir -p "$AF_ROOT/.agflow/cache"
+    echo "$AF_ROOT/.agflow/cache"
 }
 
 # --- code host (GitHub in v1; a GitLab host would replace these functions) -------------------
@@ -147,7 +149,7 @@ af_load_file() { # kind name
     file="$AF_HOME/$kind.sh"
     # Running from the agflow repo itself: use adapters/ and boards/ directly.
     [[ -f "$file" ]] || file="$AF_HOME/../${kind}s/$name.sh"
-    [[ -f "$file" ]] || die "agents-flow: $kind '$name' not found ($AF_HOME/$kind.sh)."
+    [[ -f "$file" ]] || die "agflow: $kind '$name' not found ($AF_HOME/$kind.sh)."
     # shellcheck disable=SC1090
     source "$file"
 }

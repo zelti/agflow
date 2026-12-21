@@ -12,7 +12,7 @@ export interface ProjectRegistry {
   get(name: string): Promise<Project | undefined>;
   /**
    * Adds a project. `path` may be any folder inside the main checkout or one of its worktrees;
-   * it is resolved to the main checkout. Fails if there is no .agents-flow.conf there.
+   * it is resolved to the main checkout. Fails if there is no .agflow.conf there.
    * `name` defaults to the folder's base name and must be unique.
    */
   add(path: string, name?: string): Promise<Project>;
@@ -34,7 +34,7 @@ export interface Ticket {
 }
 
 /**
- * Wrapper over the project's `.agents-flow/flow ticket …` commands.
+ * Wrapper over the project's `.agflow/crew ticket …` commands.
  * Calls for one project run one at a time (a per-project queue), because boards are not safe to edit concurrently.
  */
 export interface Board {

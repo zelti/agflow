@@ -52,7 +52,7 @@ Cada agente trabaja en su cuarto y no toca el de los demás. La carpeta principa
 flowchart TB
     subgraph main["proyecto/ (carpeta principal, en main, nunca se edita)"]
         direction TB
-        cfg[".agents-flow/ · AGENTS.md · .claude/ · .agents/"]
+        cfg[".agflow/ · AGENTS.md · .claude/ · .agents/"]
         subgraph wt[".worktrees/ (ignorada por git)"]
             t12["t12 · rama feat/12-…<br/>base miapp_t12 · sitio miapp-t12"]
             t13["t13 · rama fix/13-…<br/>base miapp_t13 · sitio miapp-t13"]
@@ -74,7 +74,7 @@ Cuando un agente quiere decir "terminé", corre sola una **revisión** de lo que
 sequenceDiagram
     participant A as Agente
     participant H as Hook al terminar
-    participant C as flow check 12
+    participant C as crew check 12
     A->>H: quiere terminar
     H->>C: revisa el ticket 12
     alt algo falla (intentos 1 a 3)

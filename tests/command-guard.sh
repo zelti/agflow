@@ -83,8 +83,10 @@ raw allow 'commandLine (lowercase)' '{"toolCall":{"args":{"commandLine":"git sta
 
 # File-writing tools: agflow's own files need the user's approval, other files pass.
 raw force_ask 'edit_file on the worktree hooks'  '{"toolCall":{"name":"edit_file","args":{"Path":"/p/.worktrees/t1/.agents/hooks.json","Target":"a","Replacement":"b"}}}'
-raw force_ask 'write_file on a flow script'      '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow/hooks/on-stop.sh","Content":"exit 0"}}}'
-raw force_ask 'write_file on the conf'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow.conf","Content":""}}}'
+raw force_ask 'write_file on a flow script'      '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agflow/hooks/on-stop.sh","Content":"exit 0"}}}'
+raw force_ask 'write_file on the conf'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agflow.conf","Content":""}}}'
+raw force_ask 'write_file on a 1.x forwarding copy' '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow/hooks/on-stop.sh","Content":"exit 0"}}}'
+raw force_ask 'write_file on the 1.x conf'       '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow.conf","Content":""}}}'
 raw force_ask 'old IDE tool on claude settings'  '{"toolCall":{"name":"replace_file_content","args":{"TargetFile":"/p/.claude/settings.json"}}}'
 raw allow     'write_file on app code'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.worktrees/t1/src/app.js","Content":"x"}}}'
 raw allow     'edit_file on a look-alike name'   '{"toolCall":{"name":"edit_file","args":{"Path":"/p/docs/agents-flow.md"}}}'

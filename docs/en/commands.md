@@ -2,7 +2,7 @@
 
 **English** · [Español](../es/commands.md) · [Back to README](../../README.md)
 
-Every command is run from the project folder (or from inside a room) and starts with `.agents-flow/flow`. Three groups:
+Every command is run from the project folder (or from inside a room) and starts with `.agflow/crew`. Three groups:
 
 - **`ticket`**: the task board;
 - **`wt`**: the rooms (worktrees);
@@ -19,7 +19,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 `ticket whoami 12` prints the automatic name. More in the [FAQ](faq.md#session-names).
 
-## 1. `flow ticket`: the board
+## 1. `crew ticket`: the board
 
 ### To look (they change nothing)
 
@@ -65,7 +65,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 **`ticket published`** is for **after** that merge. It closes the published tickets. On GitHub they're normally closed already thanks to `Closes #12`, so it only closes any that stayed open. On the local board it marks them done.
 
-## 2. `flow wt`: the rooms
+## 2. `crew wt`: the rooms
 
 | Command | What it does |
 |---|---|
@@ -78,7 +78,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 **Why `wt test` and `wt run` exist:** if an agent runs a plain `forge run php artisan test`, it runs in the main folder against the shared database and could trample someone else's data. These commands make sure it always acts on **its own** room.
 
-## 3. `flow check`: the inspector
+## 3. `crew check`: the inspector
 
 **`check 12`** checks only what ticket 12 changed compared to `develop`, and decides what to run from the files touched. With Laravel:
 
@@ -100,8 +100,8 @@ Normally **nobody calls it by hand**: the stop hook runs it every time the agent
 
 | Command | What it does |
 |---|---|
-| `flow version` | installed version |
-| `flow help`, `flow ticket help`, `flow wt help` | help |
+| `crew version` | installed version |
+| `crew help`, `crew ticket help`, `crew wt help` | help |
 
 And the installation commands, which live in `~/agflow`, not in the project:
 

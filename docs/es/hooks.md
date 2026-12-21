@@ -10,7 +10,7 @@ agflow instala **dos hooks**. En Claude Code además agrega una **lista de permi
 
 | Pieza | Cuándo corre | Agentes | Qué hace |
 |---|---|---|---|
-| `on-stop.sh`, el inspector | cuando el agente va a terminar su turno | Claude Code, Antigravity | ejecuta `flow check` del ticket y no deja terminar mientras falle |
+| `on-stop.sh`, el inspector | cuando el agente va a terminar su turno | Claude Code, Antigravity | ejecuta `crew check` del ticket y no deja terminar mientras falle |
 | `command-guard.sh`, el guardia | antes de cada comando de terminal | Antigravity | bloquea comandos destructivos o prohibidos |
 | `permissions` en `.claude/settings.json` | antes de cada herramienta | Claude Code | los mismos bloqueos que el guardia, incluidos en Claude Code; además te pregunta antes de tocar los archivos del propio flujo |
 
@@ -19,7 +19,7 @@ flowchart LR
     A[El agente quiere ejecutar un comando] --> G{Guardia / permisos}
     G -- permitido --> R[El comando corre]
     G -- denegado --> M[El agente recibe el motivo y cambia de plan]
-    S[El agente quiere terminar su turno] --> H{Inspector: flow check}
+    S[El agente quiere terminar su turno] --> H{Inspector: crew check}
     H -- pasa --> E[Termina]
     H -- falla --> K[Tiene que seguir trabajando]
 ```
@@ -30,7 +30,7 @@ flowchart LR
 
 1. **Averigua en qué ticket está el agente.** Primero por la carpeta actual: si es `.worktrees/t12`, el ticket es el 12. Si no, busca la última mención de `.worktrees/t<n>` en el historial de la conversación.
 2. **¿No hay ticket?** Deja terminar y no hace nada más. Una conversación normal nunca se ve afectada.
-3. **Encontró ticket:** ejecuta `flow check 12`, que:
+3. **Encontró ticket:** ejecuta `crew check 12`, que:
    - mira solo los archivos que cambiaron respecto a `develop`, incluidos los nuevos;
    - corre, según el adaptador del stack, el formato (Pint, Prettier…), el build y los tests que corresponden a esos archivos;
    - guarda una huella de esos archivos: si nada cambió desde el último check que pasó, no repite el trabajo.
@@ -43,11 +43,11 @@ Un test que no se puede arreglar, o una falla que no viene del cambio del agente
 
 ```mermaid
 flowchart TD
-    C[flow check falla] --> N{Intento}
+    C[crew check falla] --> N{Intento}
     N -- 1 a 3 --> F[Sigue trabajando: arréglalo]
     N -- 4 --> R[Deja de arreglar: comenta en el ticket qué falla, avisa al usuario y termina]
     N -- 5 --> L[Lo deja terminar sí o sí]
-    P[flow check pasa] --> Z[Contador a cero, termina]
+    P[crew check pasa] --> Z[Contador a cero, termina]
 ```
 
 El contador se guarda por cuarto, en la carpeta privada de git (`git rev-parse --git-path check-tries`): no se sube en ningún commit y cada ticket tiene el suyo.
@@ -56,10 +56,10 @@ El contador se guarda por cuarto, en la carpeta privada de git (`git rev-parse -
 
 | | Claude Code | Antigravity |
 |---|---|---|
-| Dónde se configura | `.claude/settings.json` → `hooks.Stop` | `.agents/hooks.json` → `agents-flow-on-stop` |
+| Dónde se configura | `.claude/settings.json` → `hooks.Stop` | `.agents/hooks.json` → `agflow-on-stop` |
 | Cómo dice "sigue trabajando" | código de salida 2, mensaje por stderr | siempre sale con 0, JSON `{"decision":"continue","reason":"…"}` |
 | Cómo dice "puedes terminar" | código de salida 0 | JSON `{"decision":"stop"}` |
-| Ruta del script | `.agents-flow/hooks/on-stop.sh` de la carpeta principal, encontrada a partir de `$CLAUDE_PROJECT_DIR` | `.agents-flow/hooks/on-stop.sh` de la carpeta principal, encontrada con `git rev-parse --git-common-dir` |
+| Ruta del script | `.agflow/hooks/on-stop.sh` de la carpeta principal, encontrada a partir de `$CLAUDE_PROJECT_DIR` | `.agflow/hooks/on-stop.sh` de la carpeta principal, encontrada con `git rev-parse --git-common-dir` |
 
 Antigravity ejecuta los hooks desde dentro de la carpeta `.agents/`. Con una ruta relativa el script "no existe" y el hook se salta sin avisar; por eso la ruta siempre es absoluta.
 
@@ -81,7 +81,7 @@ Justo **antes** de que Antigravity ejecute un comando de terminal: el evento `Pr
 | `git reset --hard`, `git clean` | borran trabajo sin commit, quizá el de otro agente |
 | `git stash drop`, `git stash clear` | lo mismo, con el trabajo guardado en el stash |
 | `git push --force`, `git push -f` | reescriben historia compartida |
-| push directo a `main` o `develop` | todo cambio va por PR; los nombres de las ramas salen de `.agents-flow.conf` |
+| push directo a `main` o `develop` | todo cambio va por PR; los nombres de las ramas salen de `.agflow.conf` |
 
 ### Cómo lee un comando
 
@@ -98,7 +98,7 @@ Claude Code ya trae esto de fábrica: la lista `permissions.deny` de `.claude/se
 
 ### También vigila las ediciones a los archivos del flujo
 
-El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agflow (`.agents-flow/`, `.agents-flow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
+El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agflow (`.agflow/`, `.agflow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
 
 ### Sesiones de solo lectura (agflow)
 
@@ -114,7 +114,7 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 
 - **`deny`**: los mismos bloqueos que el guardia. Claude ni siquiera puede intentar esos comandos.
 - **`ask`**: Claude te pide confirmación antes de:
-  - editar los archivos del propio flujo (`.agents-flow/`, `.agents-flow.conf`, `.claude/settings.json`, `.agents/hooks.json`, también dentro de los cuartos), para que un agente no pueda apagar su propio inspector sin que te enteres;
+  - editar los archivos del propio flujo (`.agflow/`, `.agflow.conf`, `.claude/settings.json`, `.agents/hooks.json`, también dentro de los cuartos), para que un agente no pueda apagar su propio inspector sin que te enteres;
   - ejecutar `git restore` o `git checkout --`, que descartan cambios.
 
 ## Conviene saber
@@ -122,17 +122,17 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 - **Es una red de seguridad, no un muro.** El guardia protege contra errores del agente, no contra alguien malicioso: un agente decidido podría escribir un script que haga el `reset --hard` por dentro. Y si el guardia se demora más de sus 10 segundos, Antigravity deja pasar el comando; eso no se puede evitar desde el script.
 - **El inspector solo conoce los tests que conoce el adaptador.** Si un ticket no tiene tests, el check pasa igual. Comprobar que la funcionalidad realmente funcione es trabajo de la skill `verify`.
 - **Los scripts siempre se ejecutan desde la carpeta principal**, que se queda en `main`. Editar la copia dentro de un cuarto no cambia nada. Lo que un agente en un cuarto *sí* podría hacer es editar el `.agents/hooks.json` o el `.claude/settings.json` del cuarto para quitar el hook. Los dos agentes te piden confirmación antes: Claude Code con sus permisos `ask` y Antigravity con el guardia (más abajo). Un comando de terminal como `sed -i` sobre esos archivos no se detecta; el guardia es una red de seguridad, no un muro.
-- **Tus propios hooks y permisos se conservan.** Ponlos en `.agents-flow/extra-claude-settings.json` y `.agents-flow/extra-agents-hooks.json`. `update.sh` los combina con los de agflow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
+- **Tus propios hooks y permisos se conservan.** Ponlos en `.agflow/extra-claude-settings.json` y `.agflow/extra-agents-hooks.json`. `update.sh` los combina con los de agflow en vez de sobrescribirlos. Si el proyecto ya tenía un `.claude/settings.json` o un `.agents/hooks.json` antes de instalar, se mueven solos a esos archivos.
 
 ## Probarlos a mano
 
 ```bash
 # El guardia: pásale un comando como lo haría Antigravity
-echo '{"toolCall":{"args":{"CommandLine":"git push -f origin x"}}}' | bash .agents-flow/hooks/command-guard.sh
+echo '{"toolCall":{"args":{"CommandLine":"git push -f origin x"}}}' | bash .agflow/hooks/command-guard.sh
 # → {"decision": "deny", "reason": "..."}
 
 # El inspector: lo que correría para el ticket 12
-.agents-flow/flow check 12
+.agflow/crew check 12
 ```
 
 Los detalles técnicos (comandos exactos, entradas, la búsqueda en el historial) están en la [referencia](../reference.md#hooks), en inglés.

@@ -37,7 +37,7 @@ La primera vez hace unas preguntas, casi todas con la respuesta adivinada:
 | Nombre del sitio | `tienda` | el nombre de la carpeta principal |
 | Ramas | `develop` / `main` | valores por defecto |
 
-Las respuestas quedan en **`.agents-flow.conf`**. Desde ese momento ese archivo es del proyecto: el instalador no lo vuelve a tocar. Para cambiar una respuesta, lo editas a mano.
+Las respuestas quedan en **`.agflow.conf`**. Desde ese momento ese archivo es del proyecto: el instalador no lo vuelve a tocar. Para cambiar una respuesta, lo editas a mano.
 
 Las respuestas también pueden venir de variables de entorno (`REPO`, `BOARD`, `BOARD_PROJECT`, `ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). Con `--yes` usa el valor por defecto para todo lo demás y no pregunta nada.
 
@@ -45,8 +45,8 @@ Las respuestas también pueden venir de variables de entorno (`REPO`, `BOARD`, `
 
 ```
 proyecto/
-├── .agents-flow.conf          ← tus respuestas (del proyecto)
-├── .agents-flow/              ← copia de los scripts (no se edita a mano)
+├── .agflow.conf          ← tus respuestas (del proyecto)
+├── .agflow/              ← copia de los scripts (no se edita a mano)
 │   ├── flow, ticket.sh, worktree.sh, check.sh, lib.sh
 │   ├── hooks/on-stop.sh, hooks/command-guard.sh
 │   ├── adapter.sh             ← el adaptador de stack elegido
@@ -61,11 +61,11 @@ proyecto/
 
 Detalles importantes:
 
-- **`AGENTS.md`:** el instalador solo escribe dentro de un bloque marcado `<!-- agents-flow:start -->` … `<!-- agents-flow:end -->`. Lo que escribiste fuera de las marcas se queda.
+- **`AGENTS.md`:** el instalador solo escribe dentro de un bloque marcado `<!-- agflow:start -->` … `<!-- agflow:end -->`. Lo que escribiste fuera de las marcas se queda.
 - **`CLAUDE.md`** pasa a ser la línea `@AGENTS.md` (Claude Code la importa) solo si no existe o si ya es esa línea.
-- **Proyectos con Laravel Boost** (`boost.json`): no toca `AGENTS.md`/`CLAUDE.md`. Escribe `.ai/guidelines/agents-flow.md` y te avisa que corras `php artisan boost:update`, porque Boost es quien genera esos archivos.
-- **Si ya tenías un `.claude/settings.json` propio**, no se pierde: queda en `.agents-flow/extra-claude-settings.json` y se combina con el administrado. Lo mismo con `.agents/hooks.json`.
-- **Producción:** ninguno de estos archivos hace falta para que la app funcione. Si el proyecto tiene `.dockerignore`, el instalador agrega un bloque (`# agents-flow:start` … `# agents-flow:end`) que los deja fuera de la imagen Docker; si tiene `.gitattributes`, pone la misma lista con `export-ignore`, para los despliegues con `git archive`. Tus líneas fuera del bloque se quedan. Un despliegue que hace `git pull` en el servidor no puede saltarse archivos versionados; están fuera de `public/`, así que la web nunca los sirve.
+- **Proyectos con Laravel Boost** (`boost.json`): no toca `AGENTS.md`/`CLAUDE.md`. Escribe `.ai/guidelines/agflow.md` y te avisa que corras `php artisan boost:update`, porque Boost es quien genera esos archivos.
+- **Si ya tenías un `.claude/settings.json` propio**, no se pierde: queda en `.agflow/extra-claude-settings.json` y se combina con el administrado. Lo mismo con `.agents/hooks.json`.
+- **Producción:** ninguno de estos archivos hace falta para que la app funcione. Si el proyecto tiene `.dockerignore`, el instalador agrega un bloque (`# agflow:start` … `# agflow:end`) que los deja fuera de la imagen Docker; si tiene `.gitattributes`, pone la misma lista con `export-ignore`, para los despliegues con `git archive`. Tus líneas fuera del bloque se quedan. Un despliegue que hace `git pull` en el servidor no puede saltarse archivos versionados; están fuera de `public/`, así que la web nunca los sirve.
 - **Plantilla de issues:** con un tablero de GitHub agrega `.github/ISSUE_TEMPLATE/task.yml`, salvo que el proyecto ya tenga plantillas propias.
 
 ### Instalar en la rama de un ticket
@@ -87,7 +87,9 @@ cd ~/agflow && git pull
 ./update.sh ~/ruta/al/proyecto
 ```
 
-Reescribe solo los archivos de agflow, y lleva una lista (`.agents-flow/MANIFEST`) para borrar los que una versión nueva ya no use. Si lo corres dos veces seguidas, la segunda no cambia nada.
+Reescribe solo los archivos de agflow, y lleva una lista (`.agflow/MANIFEST`) para borrar los que una versión nueva ya no use. Si lo corres dos veces seguidas, la segunda no cambia nada.
+
+**De 1.x a 2.0.** La versión 2.0 renombró el kit dentro de los proyectos: `.agents-flow/` → `.agflow/`, `.agents-flow.conf` → `.agflow.conf`, y el script `flow` → `crew` (`.agflow/crew ticket take 12`). `update.sh` migra el proyecto solo y en un orden seguro: primero mueve tu conf, tus archivos `extra-*.json` y el tablero local; después escribe los archivos nuevos; luego deja en `.agents-flow/` copias que reenvían `flow` y los dos hooks; y solo al final borra los archivos viejos. Esas copias existen para las sesiones y los worktrees abiertos antes de actualizar; se quedan toda la serie 2.0.x y se van en la 2.1. Los hooks además buscan los scripts 1.x cuando la carpeta principal todavía no tiene la 2.0, así que puedes actualizar con un ticket en `develop` antes de publicarlo en `main`.
 
 ### ¿Por qué copia los scripts en vez de llamarlos desde `~/agflow`?
 

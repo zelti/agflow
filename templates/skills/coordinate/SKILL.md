@@ -11,7 +11,7 @@ Talk to the user and write tickets in the project's language (see the project ru
 
 ## 1. See the state
 
-`.agents-flow/flow ticket board` shows in one call:
+`.agflow/crew ticket board` shows in one call:
 - what is available;
 - what is in progress and who has it;
 - what is blocked;
@@ -30,7 +30,7 @@ Signals to report:
 
 Split the request into tickets one session can finish alone in one PR. If two parts must ship together or touch the same files, they go in one ticket.
 
-Each ticket (`.agents-flow/flow ticket new "<title>" "<body>"`) has:
+Each ticket (`.agflow/crew ticket new "<title>" "<body>"`) has:
 - **What:** the result the user sees, in one or two sentences.
 - **Where:** likely files or screens. Check them with a quick search; don't read them whole.
 - **Done when:** checkable criteria (tests, screens at 412 and 1280 px, cases that must fail).
@@ -41,8 +41,8 @@ Before creating one, check that a similar ticket doesn't already exist.
 
 ## 3. Publish (only if the user asks)
 
-1. `.agents-flow/flow ticket pending`: confirm with the user what ships.
-2. `.agents-flow/flow ticket publish`: wait for CI, merge, check the deploy finished well, then `.agents-flow/flow ticket published`.
+1. `.agflow/crew ticket pending`: confirm with the user what ships.
+2. `.agflow/crew ticket publish`: wait for CI, merge, check the deploy finished well, then `.agflow/crew ticket published`.
 
 Never publish on your own initiative.
 

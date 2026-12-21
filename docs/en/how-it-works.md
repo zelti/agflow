@@ -52,7 +52,7 @@ Each agent works in its room and never touches another's. The project's main fol
 flowchart TB
     subgraph main["project/ (main folder, stays on main, never edited)"]
         direction TB
-        cfg[".agents-flow/ · AGENTS.md · .claude/ · .agents/"]
+        cfg[".agflow/ · AGENTS.md · .claude/ · .agents/"]
         subgraph wt[".worktrees/ (git-ignored)"]
             t12["t12 · branch feat/12-…<br/>DB myapp_t12 · site myapp-t12"]
             t13["t13 · branch fix/13-…<br/>DB myapp_t13 · site myapp-t13"]
@@ -74,7 +74,7 @@ When an agent wants to say "I'm done", a **check** runs by itself on what that t
 sequenceDiagram
     participant A as Agent
     participant H as Stop hook
-    participant C as flow check 12
+    participant C as crew check 12
     A->>H: wants to finish
     H->>C: check ticket 12
     alt something fails (attempts 1–3)

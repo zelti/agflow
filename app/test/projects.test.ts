@@ -17,7 +17,7 @@ function createTempGitRepo(root: string, name: string, conf?: string): string {
   git(dir, "config", "user.name", "Test");
   writeFileSync(join(dir, "README.md"), "# demo\n", "utf8");
   if (conf !== undefined) {
-    writeFileSync(join(dir, ".agents-flow.conf"), conf, "utf8");
+    writeFileSync(join(dir, ".agflow.conf"), conf, "utf8");
   }
   git(dir, "add", "-A");
   git(dir, "commit", "-m", "init");
@@ -108,14 +108,14 @@ describe("FileProjectRegistry", () => {
     });
   });
 
-  test("rejects folders without .agents-flow.conf or outside git", async () => {
+  test("rejects folders without .agflow.conf or outside git", async () => {
     const noConfRepo = createTempGitRepo(workDir, "no-conf");
     const notGit = join(workDir, "plain-dir");
     mkdirSync(notGit, { recursive: true });
-    writeFileSync(join(notGit, ".agents-flow.conf"), "BOARD=local\n", "utf8");
+    writeFileSync(join(notGit, ".agflow.conf"), "BOARD=local\n", "utf8");
 
     const registry = new FileProjectRegistry();
-    await expect(registry.add(noConfRepo)).rejects.toThrow("Missing .agents-flow.conf");
+    await expect(registry.add(noConfRepo)).rejects.toThrow("Missing .agflow.conf");
     await expect(registry.add(notGit)).rejects.toThrow("Not inside a git repository");
   });
 

@@ -8,6 +8,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
 import type { Project, QuotaSnapshot, Role, SessionInfo, StoredEvent } from "../shared/types.ts";
+import { kitVersionFile } from "../shared/kit.ts";
 import { chooseModel, loadConfig } from "./config.ts";
 import type { SessionManager } from "./manager.ts";
 
@@ -214,7 +215,7 @@ async function requireProject(projects: ProjectRegistry, name: string): Promise<
 }
 
 function requireReadOnlyGuard(project: Project): void {
-  const file = join(project.path, ".agents-flow", "VERSION");
+  const file = kitVersionFile(project.path);
   const version = existsSync(file) ? readFileSync(file, "utf8").trim() : "0";
   const parts = version.split(".").map((n) => Number.parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i++) {

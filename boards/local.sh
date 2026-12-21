@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # agflow board adapter: a JSON file shared by every session on this machine.
 #
-# The board lives in the MAIN repo folder, .agents-flow/board/board.json (git-ignored), so every
+# The board lives in the MAIN repo folder, .agflow/board/board.json (git-ignored), so every
 # worktree sees the same file. Every change runs under flock, which makes `take` atomic: no
 # double check is needed. Good for solo or offline projects; nobody else sees the tickets.
 #
 # States: todo → in-progress → in-develop → done. Labels: blocked.
-# Sourced by .agents-flow/lib.sh; see docs/boards.md.
+# Sourced by .agflow/lib.sh; see docs/boards.md.
 
-_lb_dir() { mkdir -p "$AF_ROOT/.agents-flow/board" && echo "$AF_ROOT/.agents-flow/board"; }
+_lb_dir() {
+    # agflow 1.x kept the board in .agents-flow/board/: move it over the first time. (Goes away in 2.1.)
+    if [[ ! -d "$AF_ROOT/.agflow/board" && -d "$AF_ROOT/.agents-flow/board" ]]; then
+        mkdir -p "$AF_ROOT/.agflow" && mv "$AF_ROOT/.agents-flow/board" "$AF_ROOT/.agflow/board"
+    fi
+    mkdir -p "$AF_ROOT/.agflow/board" && echo "$AF_ROOT/.agflow/board"
+}
 
 # Runs one operation on the board under an exclusive lock: _lb op args…
 _lb() {
@@ -154,7 +160,7 @@ PY
 }
 
 bd_describe() {
-    echo "local file board \`.agents-flow/board/board.json\` in the main folder (only this machine sees it; use \`.agents-flow/flow ticket show <n>\` to read a ticket)"
+    echo "local file board \`.agflow/board/board.json\` in the main folder (only this machine sees it; use \`.agflow/crew ticket show <n>\` to read a ticket)"
 }
 
 bd_available() { _lb available; }

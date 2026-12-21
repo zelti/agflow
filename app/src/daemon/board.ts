@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { kitCrew } from "../shared/kit";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Board, Ticket } from "../shared/contracts";
@@ -9,7 +10,7 @@ const execFileAsync = promisify(execFile);
 export type FlowTicketRunner = (project: Project, args: readonly string[]) => Promise<string>;
 
 export interface FlowBoardOptions {
-  /** Override `.agents-flow/flow ticket …` execution for tests. */
+  /** Override `.agflow/crew ticket …` execution for tests. */
   runner?: FlowTicketRunner;
 }
 
@@ -18,7 +19,7 @@ export interface ParsedTicketShow {
   owner?: string;
 }
 
-/** Parses `flow ticket available` lines (`#<number>\t<title>`). */
+/** Parses `crew ticket available` lines (`#<number>\t<title>`). */
 export function parseAvailableOutput(stdout: string): Ticket[] {
   const tickets: Ticket[] = [];
   for (const rawLine of stdout.split(/\r?\n/)) {
@@ -36,7 +37,7 @@ export function parseAvailableOutput(stdout: string): Ticket[] {
 }
 
 /**
- * Parses `flow ticket show <n>` output from either the `local` board adapter
+ * Parses `crew ticket show <n>` output from either the `local` board adapter
  * or `gh issue view` (`github-issues` / `github-projects`).
  */
 export function parseShowOutput(stdout: string, fallbackNumber: number): ParsedTicketShow {
@@ -120,7 +121,7 @@ export function parseTakeWorktreePath(stdout: string, projectPath: string, ticke
 }
 
 async function defaultRunner(project: Project, args: readonly string[]): Promise<string> {
-  const flowBin = join(project.path, ".agents-flow", "flow");
+  const flowBin = kitCrew(project.path);
   try {
     const { stdout } = await execFileAsync(flowBin, ["ticket", ...args], {
       cwd: project.path,
@@ -135,7 +136,7 @@ async function defaultRunner(project: Project, args: readonly string[]): Promise
       err instanceof Error && "stdout" in err && typeof err.stdout === "string" ? err.stdout.trim() : "";
     const detail = stderr || stdout || (err instanceof Error ? err.message : String(err));
     const sub = args[0] ?? "";
-    throw new Error(`flow ticket ${sub} failed: ${detail}`);
+    throw new Error(`crew ticket ${sub} failed: ${detail}`);
   }
 }
 

@@ -20,9 +20,11 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
                                         (--print shows the unit)
   agflow uninstall-service
 
-  agflow project add <path> [--name n]  register a project (a folder with .agents-flow.conf)
+  agflow project add <path> [--name n]  register a project (a folder with .agflow.conf)
   agflow project list | remove <name>
   agflow tickets <project>              tickets available on the board
+  agflow ticket <project> <command> …   run the project's own .agflow/crew ticket (crew ticket help),
+                                        e.g. agflow ticket shop new --number "Title" "Body"
 
   agflow ask <project> "<question>"     free chat about the project (read-only); continues the open chat
   agflow plan <project> <ticket>        plan a ticket (read-only); the plan is saved as a ticket comment
@@ -48,6 +50,13 @@ async function main(argv: string[]): Promise<void> {
   if (argv[0] === "init" || argv[0] === "update") {
     const { runKit } = await import("./kit.ts");
     process.exit(runKit(argv[0] === "init" ? "install.sh" : "update.sh", argv.slice(1)));
+  }
+  // ticket passes everything after the project name through to the project's crew.
+  if (argv[0] === "ticket" && argv[1] && !argv[1].startsWith("-")) {
+    const project = (await call<Project[]>("GET", "/projects")).find((p) => p.name === argv[1]);
+    if (!project) throw new DaemonError(`no project ${argv[1]}; see agflow project list`);
+    const { runCrewTicket } = await import("./kit.ts");
+    process.exit(runCrewTicket(project.path, argv.slice(2)));
   }
   const { values, positionals } = parseArgs({
     args: argv,

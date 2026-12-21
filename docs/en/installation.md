@@ -37,7 +37,7 @@ The first time it asks a few questions, most with a guessed answer:
 | Site name | `shop` | the main folder's name |
 | Branches | `develop` / `main` | defaults |
 
-The answers are saved in **`.agents-flow.conf`**. From then on that file belongs to the project: the installer never touches it again. To change an answer, edit it by hand.
+The answers are saved in **`.agflow.conf`**. From then on that file belongs to the project: the installer never touches it again. To change an answer, edit it by hand.
 
 The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PROJECT`, `ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). With `--yes`, it takes the default for everything else and asks nothing.
 
@@ -45,8 +45,8 @@ The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PR
 
 ```
 project/
-├── .agents-flow.conf          ← your answers (the project's)
-├── .agents-flow/              ← copy of the scripts (never edited by hand)
+├── .agflow.conf          ← your answers (the project's)
+├── .agflow/              ← copy of the scripts (never edited by hand)
 │   ├── flow, ticket.sh, worktree.sh, check.sh, lib.sh
 │   ├── hooks/on-stop.sh, hooks/command-guard.sh
 │   ├── adapter.sh             ← the chosen stack adapter
@@ -61,11 +61,11 @@ project/
 
 Things worth knowing:
 
-- **`AGENTS.md`:** the installer only writes inside a block marked `<!-- agents-flow:start -->` … `<!-- agents-flow:end -->`. Whatever you wrote outside it stays.
+- **`AGENTS.md`:** the installer only writes inside a block marked `<!-- agflow:start -->` … `<!-- agflow:end -->`. Whatever you wrote outside it stays.
 - **`CLAUDE.md`** becomes the single line `@AGENTS.md` (Claude Code imports it) only if it doesn't exist or already is that line.
-- **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agents-flow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
-- **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agents-flow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
-- **Production:** none of these files are needed to run the app. If the project has a `.dockerignore`, the installer adds a block (`# agents-flow:start` … `# agents-flow:end`) that leaves them out of the Docker image; if it has a `.gitattributes`, the same list goes there with `export-ignore`, for deploys made with `git archive`. Your own lines outside the block stay. A deploy that does `git pull` on the server can't skip committed files; they are outside `public/`, so the web never serves them.
+- **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agflow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
+- **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agflow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
+- **Production:** none of these files are needed to run the app. If the project has a `.dockerignore`, the installer adds a block (`# agflow:start` … `# agflow:end`) that leaves them out of the Docker image; if it has a `.gitattributes`, the same list goes there with `export-ignore`, for deploys made with `git archive`. Your own lines outside the block stay. A deploy that does `git pull` on the server can't skip committed files; they are outside `public/`, so the web never serves them.
 - **Issue template:** with a GitHub board it adds `.github/ISSUE_TEMPLATE/task.yml`, unless the project already has templates of its own.
 
 ### Installing on a ticket's branch
@@ -87,7 +87,9 @@ cd ~/agflow && git pull
 ./update.sh ~/path/to/project
 ```
 
-It rewrites only agflow's files, and keeps a list (`.agents-flow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
+It rewrites only agflow's files, and keeps a list (`.agflow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
+
+**From 1.x to 2.0.** Version 2.0 renamed the kit inside projects: `.agents-flow/` → `.agflow/`, `.agents-flow.conf` → `.agflow.conf`, and the `flow` script → `crew` (`.agflow/crew ticket take 12`). `update.sh` migrates the project on its own and in a safe order: it moves your conf, your `extra-*.json` files and the local board first, then writes the new files, then leaves small forwarding copies of `flow` and the two hooks in `.agents-flow/`, and only then removes the old files. The forwarding copies are there for sessions and worktrees opened before the update; they stay for the whole 2.0.x series and go away in 2.1. The hooks also look for the 1.x scripts when the main folder has not received 2.0 yet, so you can update through a ticket on `develop` before publishing it to `main`.
 
 ### Why copy the scripts instead of calling them from `~/agflow`?
 

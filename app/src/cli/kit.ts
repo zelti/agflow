@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { kitCrew } from "../shared/kit.ts";
 
 /** The checkout that holds install.sh: AGFLOW_SRC, or found from this program's location. */
 export function kitRoot(): string {
@@ -18,5 +19,14 @@ export function kitRoot(): string {
 /** Runs the kit script with the user's arguments and terminal, and returns its exit code. */
 export function runKit(script: "install.sh" | "update.sh", args: string[]): number {
   const result = spawnSync("bash", [join(kitRoot(), script), ...args], { stdio: "inherit" });
+  return result.status ?? 1;
+}
+
+/**
+ * `agflow ticket <project> …`: runs the project's own `.agflow/crew ticket …` (the kit version that
+ * project has installed), in its main folder, with the user's terminal. Returns the exit code.
+ */
+export function runCrewTicket(projectPath: string, args: string[]): number {
+  const result = spawnSync(kitCrew(projectPath), ["ticket", ...args], { cwd: projectPath, stdio: "inherit" });
   return result.status ?? 1;
 }

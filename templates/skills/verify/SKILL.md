@@ -11,8 +11,8 @@ Write the PR evidence in the project's language (see the project rules), even th
 
 ## Before starting
 
-- The worktree must be built: `.agents-flow/flow check <n>` builds it when the frontend changed.
-- The ticket's site: `{{SITE_URL_PATTERN}}` (`.agents-flow/flow wt url <n>` prints it). It has its own data, so you can create records without affecting anyone.
+- The worktree must be built: `.agflow/crew check <n>` builds it when the frontend changed.
+- The ticket's site: `{{SITE_URL_PATTERN}}` (`.agflow/crew wt url <n>` prints it). It has its own data, so you can create records without affecting anyone.
 {{VERIFY_NOTES}}
 ## What to check
 

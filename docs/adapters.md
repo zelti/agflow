@@ -1,6 +1,6 @@
 # Writing a stack adapter
 
-A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. It is a bash file in `adapters/<name>.sh`; `install.sh` copies it to the project as `.agents-flow/adapter.sh`, and `.agents-flow/lib.sh` sources it.
+A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. It is a bash file in `adapters/<name>.sh`; `install.sh` copies it to the project as `.agflow/adapter.sh`, and `.agflow/lib.sh` sources it.
 
 Shipped adapters:
 
@@ -23,22 +23,22 @@ Functions are prefixed `af_`. `n` is the ticket number, `dir` the absolute workt
 | `af_format_check n dir files…` | no | the formatter in check mode on the changed files only (Pint `--test`, Prettier `--check`) |
 | `af_build n dir` | no | production build |
 | `af_site_url n` | no | URL of the worktree's site. Its presence installs the `verify` skill. Must also accept the literal `<n>` and return a pattern, used in docs and skills |
-| `af_describe n dir` | no | extra lines printed after `flow wt create` (databases, port…) |
+| `af_describe n dir` | no | extra lines printed after `crew wt create` (databases, port…) |
 
-Optional variable: `AF_FORMAT_FIX`, the command (run through `af_run`) that fixes formatting; `flow check` shows it in its failure message.
+Optional variable: `AF_FORMAT_FIX`, the command (run through `af_run`) that fixes formatting; `crew check` shows it in its failure message.
 
 `af_test`, `af_format_check` and `af_build` run with cwd = main folder; use `af_run` to run inside the worktree.
 
 ## What the adapter can use
 
-From `.agents-flow/lib.sh`: `AF_ROOT` (main folder), `AF_HOME` (`.agents-flow/`), every conf key (`SITE_NAME`, `INTEGRATION_BRANCH`…), and the helpers `die`, `warn`, `has_fn`, `wt_path n`.
+From `.agflow/lib.sh`: `AF_ROOT` (main folder), `AF_HOME` (`.agflow/`), every conf key (`SITE_NAME`, `INTEGRATION_BRANCH`…), and the helpers `die`, `warn`, `has_fn`, `wt_path n`.
 
 Rules:
 
 - **No side effects when sourced.** `install.sh` sources the adapter to see which functions it offers and calls `af_site_url '<n>'`. Run external commands lazily, inside functions.
-- **Own conf keys** go in the header between `# Conf keys` and `# Sourced by`, one per line as `#   KEY=default  # comment`; `install.sh` copies them as comments into a new `.agents-flow.conf`. Read them with defaults: `PG_CONTAINER="${PG_CONTAINER:-postgres18dev}"`.
+- **Own conf keys** go in the header between `# Conf keys` and `# Sourced by`, one per line as `#   KEY=default  # comment`; `install.sh` copies them as comments into a new `.agflow.conf`. Read them with defaults: `PG_CONTAINER="${PG_CONTAINER:-postgres18dev}"`.
 - **Isolation is the point.** Everything a worktree creates (database, site, port, cache) must be named after `n` so two tickets never share state, and `af_teardown` must remove all of it.
-- A project can override any function in its `.agents-flow.conf`, which is sourced again after the adapter: `af_test() { local n="$1" dir="$2"; shift 2; af_run "$n" "$dir" make test "$@"; }`.
+- A project can override any function in its `.agflow.conf`, which is sourced again after the adapter: `af_test() { local n="$1" dir="$2"; shift 2; af_run "$n" "$dir" make test "$@"; }`.
 
 Add the matching rules for agents in `templates/rules/adapters/<name>.md` (how to run commands, tests, the site; `{{SITE_URL_PATTERN}}` is replaced) and, if it has a site, verify-skill notes in `templates/skills/verify/adapters/<name>.md` (e.g. how to create a temporary user).
 
@@ -50,7 +50,7 @@ Add the matching rules for agents in `templates/rules/adapters/<name>.md` (how t
 #
 # Conf keys (optional):
 #   MY_KEY=default        # what it does
-# Sourced by .agents-flow/lib.sh; see docs/adapters.md for the contract.
+# Sourced by .agflow/lib.sh; see docs/adapters.md for the contract.
 
 MY_KEY="${MY_KEY:-default}"
 
@@ -66,4 +66,4 @@ af_check_plan() {
 }
 ```
 
-Test it with `tests/e2e-local.sh` as a model: a throwaway repo, `install.sh --yes`, `flow ticket take`, a broken change, `flow check`.
+Test it with `tests/e2e-local.sh` as a model: a throwaway repo, `install.sh --yes`, `crew ticket take`, a broken change, `crew check`.

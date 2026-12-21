@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Disposable worktrees, one per ticket, in .worktrees/ (git-ignored) of the main folder.
 #
-#   flow wt create <n> <branch>   create .worktrees/t<n> from <remote>/<integration branch> and set it
+#   crew wt create <n> <branch>   create .worktrees/t<n> from <remote>/<integration branch> and set it
 #                                 up with the stack adapter (deps, build, own databases, own site)
-#   flow wt delete <n>            remove its site, databases, worktree and local branch
-#   flow wt list                  active worktrees
-#   flow wt test <n> [args]       the worktree's tests (against its own test database)
-#   flow wt run <n> <cmd…>        run a command in the worktree's environment
-#   flow wt url <n>               the worktree's local site, if the stack has one
+#   crew wt delete <n>            remove its site, databases, worktree and local branch
+#   crew wt list                  active worktrees
+#   crew wt test <n> [args]       the worktree's tests (against its own test database)
+#   crew wt run <n> <cmd…>        run a command in the worktree's environment
+#   crew wt url <n>               the worktree's local site, if the stack has one
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -71,13 +71,13 @@ case "$cmd" in
     test)
         number="$(check_number "${1:-}")"
         shift
-        [[ -d "$(wt_path "$number")" ]] || die "No worktree for ticket #$number (create it with: flow ticket take)."
+        [[ -d "$(wt_path "$number")" ]] || die "No worktree for ticket #$number (create it with: crew ticket take)."
         af_test "$number" "$(wt_path "$number")" "$@"
         ;;
     run)
         number="$(check_number "${1:-}")"
         shift
-        [[ -d "$(wt_path "$number")" ]] || die "No worktree for ticket #$number (create it with: flow ticket take)."
+        [[ -d "$(wt_path "$number")" ]] || die "No worktree for ticket #$number (create it with: crew ticket take)."
         [[ $# -gt 0 ]] || die "Missing the command to run."
         af_run "$number" "$(wt_path "$number")" "$@"
         ;;
