@@ -93,8 +93,12 @@ raw allow     'edit_file on a look-alike name'   '{"toolCall":{"name":"edit_file
 raw deny      'write_file without a path'        '{"toolCall":{"name":"write_file","args":{"Content":"x"}}}'
 
 # Read-only agflow sessions (AGFLOW_READ_ONLY=1): no file writes, only read-only commands.
-ro_allow=("ls -la" "git status" "git -C sub log --oneline -5" "grep -rn foo src | head -20" "find . -name '*.ts'" "cat README.md && git diff --stat")
-ro_deny=("touch b.txt" "echo hi > b.txt" "git commit -m x" "find . -name x -delete" "rm -rf build" "ls \$(rm x)" "npm install" "sed -i s/a/b/ f")
+ro_allow=("ls -la" "git status" "git -C sub log --oneline -5" "grep -rn foo src | head -20" "find . -name '*.ts'" "cat README.md && git diff --stat"
+    ".agflow/crew ticket board" ".agflow/crew ticket show 12" ".agents-flow/flow ticket available" ".agflow/crew wt list" ".agflow/crew version"
+    "git log --oneline -n 30; echo ---; ls -la .worktrees 2>&1 || true" "git status >/dev/null 2>&1")
+ro_deny=("touch b.txt" "echo hi > b.txt" "git commit -m x" "find . -name x -delete" "rm -rf build" "ls \$(rm x)" "npm install" "sed -i s/a/b/ f"
+    ".agflow/crew ticket take 12 s feat/x" ".agflow/crew ticket comment 12 hi" ".agflow/crew wt create 12 b" ".agflow/crew check 12"
+    "ls 2>&1 > out.txt" "ls >/dev/nullx" "cat < /etc/passwd")
 for c in "${ro_allow[@]}"; do AGFLOW_READ_ONLY=1 check allow "$c"; done
 for c in "${ro_deny[@]}"; do AGFLOW_READ_ONLY=1 check deny "$c"; done
 export AGFLOW_READ_ONLY=1

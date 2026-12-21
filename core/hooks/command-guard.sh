@@ -76,7 +76,11 @@ FLOW_FILES = (".agflow.conf", ".agents-flow.conf", ".agents/hooks.json", ".claud
 
 READ_ONLY = os.environ.get("AGFLOW_READ_ONLY") == "1"
 READ_ONLY_DENY = "Blocked: this is a read-only agflow session (free chat or planning). Do not change files or run commands that change anything; describe the change in your answer instead."
-READ_ONLY_COMMANDS = {"ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "pwd", "tree", "stat", "file", "du", "echo", "sort", "uniq", "cut", "diff"}
+READ_ONLY_COMMANDS = {"ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "pwd", "tree", "stat", "file", "du", "echo", "sort", "uniq", "cut", "diff", "true"}
+# Commands of the kit itself that only read the board or the worktrees (crew, and flow before 2.0).
+READ_ONLY_CREW = {"ticket": {"board", "available", "mine", "show", "pending", "whoami", "help"}, "wt": {"list", "url", "help"}}
+# Redirections that only drop or merge output; anything else (> file, <, here-docs) may write.
+HARMLESS_REDIRECT = re.compile(r"(?:\d?>|&>)\s*(?:&\d|/dev/null)(?=\s|;|&|\||$)")
 READ_ONLY_GIT = {"status", "log", "diff", "show", "rev-parse", "ls-files", "blame", "grep", "shortlog", "describe"}
 FIND_WRITES = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 
@@ -201,6 +205,10 @@ def read_only_segment(tokens: list[str]) -> bool:
         return not any(t in FIND_WRITES for t in tokens[1:])
     if cmd in READ_ONLY_COMMANDS:
         return True
+    if cmd.endswith(".agflow/crew") or cmd.endswith(".agents-flow/flow"):
+        if len(tokens) >= 2 and tokens[1] in {"version", "help"}:
+            return True
+        return len(tokens) >= 3 and tokens[2] in READ_ONLY_CREW.get(tokens[1], set())
     if cmd == "git":
         i = 1
         while i < len(tokens) and tokens[i].startswith("-"):
@@ -236,10 +244,12 @@ def inspect_segment(tokens: list[str]) -> str | None:
 
 try:
     if READ_ONLY:
-        # Redirections and command substitution can write or run anything: not read-only.
-        if re.search(r"[<>`]|[$][(]", command):
+        # Redirections and command substitution can write or run anything: not read-only. Only
+        # 2>&1 and >/dev/null style redirections are let through.
+        plain = HARMLESS_REDIRECT.sub(" ", command)
+        if re.search(r"[<>`]|[$][(]", plain):
             deny(READ_ONLY_DENY)
-        if not all(read_only_segment(segment) for segment in split_segments(command)):
+        if not all(read_only_segment(segment) for segment in split_segments(plain)):
             deny(READ_ONLY_DENY)
     for segment in split_segments(command):
         reason = inspect_segment(segment)
