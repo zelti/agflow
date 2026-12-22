@@ -10,6 +10,7 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
 
   agflow init <path> [--dry-run]        install the project kit into a project (runs install.sh)
   agflow update <path>                  update a project's kit (runs update.sh)
+  agflow hook guard [agent]             run the PreToolUse command guard (stdin JSON → stdout JSON)
   agflow kit status                     global kit version and pending updates per project
   agflow kit install                    install or refresh the global kit (runs install-kit.sh)
   agflow kit update [<project>|--all] [--no-merge]
@@ -53,6 +54,11 @@ const yellow = (s: string) => (process.stdout.isTTY ? `\x1b[33m${s}\x1b[0m` : s)
 const red = (s: string) => (process.stdout.isTTY ? `\x1b[31m${s}\x1b[0m` : s);
 
 async function main(argv: string[]): Promise<void> {
+  // Hook fast path: runs on every tool call without touching the daemon or parseArgs.
+  if (argv[0] === "hook" && argv[1] === "guard") {
+    const { runGuardHook } = await import("../hooks/cli.ts");
+    process.exit(runGuardHook(argv[2]));
+  }
   // init and update pass every argument (--dry-run, --yes…) through to the kit's scripts.
   if (argv[0] === "init" || argv[0] === "update") {
     const { runKit } = await import("./kit.ts");

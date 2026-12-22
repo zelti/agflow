@@ -4,6 +4,11 @@
 
 import type { AgentKind, Pool } from "./types.ts";
 
+export interface GuardDecision {
+  decision: "allow" | "deny" | "force_ask";
+  reason?: string;
+}
+
 export interface ModelOption {
   /** The id the agent expects. */
   id: string;
@@ -29,6 +34,8 @@ export interface AgentInfo {
   poolOf(model: string): Pool;
   /** The shell command that reopens a conversation in the agent's own app. */
   resumeCommand(cwd: string, acpSessionId: string): string;
+  /** Formats a PreToolUse guard decision into the JSON protocol this agent expects on stdout. */
+  formatGuardReply(result: GuardDecision): string;
 }
 
 export const AGENTS: Record<AgentKind, AgentInfo> = {
@@ -47,6 +54,8 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     // Claude models inside Antigravity spend Antigravity's own Claude quota.
     poolOf: (model) => (model.startsWith("claude-") ? "agy:claude" : "agy:gemini"),
     resumeCommand: (cwd, id) => `cd ${cwd} && agy --conversation ${id}`,
+    formatGuardReply: (result) =>
+      JSON.stringify(result.reason ? { decision: result.decision, reason: result.reason } : { decision: result.decision }),
   },
   claude: {
     kind: "claude",
@@ -62,6 +71,16 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     ],
     poolOf: () => "claude-code",
     resumeCommand: (cwd, id) => `cd ${cwd} && claude --resume ${id}`,
+    formatGuardReply: (result) => {
+      const permissionDecision = result.decision === "force_ask" ? "ask" : result.decision;
+      return JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision,
+          ...(result.reason ? { permissionDecisionReason: result.reason } : {}),
+        },
+      });
+    },
   },
 };
 

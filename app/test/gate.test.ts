@@ -23,7 +23,7 @@ describe("read-only gate", () => {
 });
 
 describe("read-only gate with the project's guard", () => {
-  const { mkdtempSync, mkdirSync, copyFileSync, rmSync } = require("node:fs") as typeof import("node:fs");
+  const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, chmodSync, rmSync } = require("node:fs") as typeof import("node:fs");
   const { join } = require("node:path") as typeof import("node:path");
   const { tmpdir } = require("node:os") as typeof import("node:os");
 
@@ -31,6 +31,11 @@ describe("read-only gate with the project's guard", () => {
     const dir = mkdtempSync(join(tmpdir(), "agflow-gate-"));
     mkdirSync(join(dir, ".agflow", "hooks"), { recursive: true });
     copyFileSync(join(import.meta.dir, "..", "..", "core", "hooks", "command-guard.sh"), join(dir, ".agflow", "hooks", "command-guard.sh"));
+    const fakeBin = join(dir, "agflow-bin");
+    writeFileSync(fakeBin, `#!/usr/bin/env bash\nexec "${process.execPath}" "${join(import.meta.dir, "..", "src", "cli", "main.ts")}" "$@"\n`);
+    chmodSync(fakeBin, 0o755);
+    const prevBin = process.env.AGFLOW_BIN;
+    process.env.AGFLOW_BIN = fakeBin;
     try {
       const { gateWithGuard } = await import("../src/daemon/gate.ts");
       expect(await gateWithGuard("execute", "git log --oneline -n 30; echo ---; ls -la .worktrees 2>&1 || true", dir)).toBe("allow");
@@ -39,6 +44,8 @@ describe("read-only gate with the project's guard", () => {
       expect(await gateWithGuard("execute", "echo hi > out.txt", dir)).toBe("ask-user");
       expect(await gateWithGuard("edit", undefined, dir)).toBe("reject");
     } finally {
+      if (prevBin === undefined) delete process.env.AGFLOW_BIN;
+      else process.env.AGFLOW_BIN = prevBin;
       rmSync(dir, { recursive: true, force: true });
     }
   });
