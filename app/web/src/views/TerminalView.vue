@@ -200,6 +200,25 @@ watch(paneId, (id) => {
   void read();
 });
 
+// A swipe from the left edge opens the drawer; a swipe left closes it.
+let touchX = -1;
+let touchY = 0;
+function touchStart(e: TouchEvent) {
+  const p = e.touches[0];
+  if (!p) return;
+  touchX = drawer.value || p.clientX < 28 ? p.clientX : -1;
+  touchY = p.clientY;
+}
+function touchEnd(e: TouchEvent) {
+  const p = e.changedTouches[0];
+  if (!p || touchX < 0 || !state.value?.unlocked) return;
+  const dx = p.clientX - touchX;
+  if (Math.abs(p.clientY - touchY) > 60) return;
+  if (!drawer.value && dx > 60) drawer.value = true;
+  else if (drawer.value && dx < -60) drawer.value = false;
+  touchX = -1;
+}
+
 // The page's height follows the visible viewport, so the input stays above the phone's keyboard.
 const height = ref("100dvh");
 const fitViewport = () => {
@@ -253,12 +272,24 @@ const statusText = (p: Pane) => {
 </script>
 
 <template>
-  <div class="flex flex-col overflow-hidden bg-plate" :style="{ height }">
-    <TopBar back="/" :title="pane ? `${workspace?.label ?? ''}` : t('terminal.title')" :sub="pane ? pane.title : undefined">
-      <button v-if="state?.unlocked" class="grid size-11 place-items-center hover:bg-black" :aria-label="t('terminal.menu')" :aria-expanded="drawer" @click="drawer = !drawer">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16" /></svg>
-      </button>
-    </TopBar>
+  <div class="flex flex-col overflow-hidden bg-plate" :style="{ height }" @touchstart.passive="touchStart" @touchend.passive="touchEnd">
+    <TopBar back="/" :title="t('terminal.title')" />
+
+    <!-- Where you are; tap it (or swipe from the left edge) for the workspaces and their terminals -->
+    <button
+      v-if="state?.unlocked"
+      type="button"
+      class="flex min-h-12 w-full items-center gap-2.5 border-b-2 border-ink bg-plate-2 px-3 text-left"
+      :aria-expanded="drawer"
+      @click="drawer = true"
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" class="shrink-0"><path d="M3 4h7v16H3ZM14 7h7M14 12h7M14 17h5" /></svg>
+      <span class="min-w-0 flex-1 leading-tight">
+        <span class="block truncate font-bold">{{ workspace?.label ?? t("terminal.choose") }}</span>
+        <span v-if="pane" class="block truncate font-mono text-[0.78rem] text-ink-2">{{ pane.title }}<template v-if="pane.agent"> · {{ statusText(pane) }}</template></span>
+      </span>
+      <span class="shrink-0 text-[0.85rem] font-bold underline underline-offset-2">{{ t("terminal.change") }}</span>
+    </button>
 
     <!-- Not available, or locked: say why and what to do -->
     <main v-if="!state || !state.enabled || locked" class="mx-auto w-full max-w-xl flex-1 overflow-auto px-4 pt-6">
