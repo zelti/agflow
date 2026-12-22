@@ -75,7 +75,8 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 | `wt list` | which rooms exist and on which branch |
 | `wt test 12` | runs the tests **of that room** against **its own** test database. Accepts extra options: `wt test 12 --filter=Invoice` |
 | `wt run 12 <command>` | runs any command **in that room's environment**: `wt run 12 php artisan migrate`, `wt run 12 pnpm run build`. With Laravel it runs `forge run -C .worktrees/t12 …` for you |
-| `wt url 12` | the ticket's site address |
+| `wt url 12 [--json]` | the ticket's site address; `--json` adds its public address and whether it is published |
+| `wt publish 12` / `wt unpublish 12` | **Laravel with `tunnelHost`:** puts the ticket's site on the internet behind your DevForge password (`forge tunnel add … --protect`), to look at it from the phone, or takes it off. `finish` takes it off too. The user does it from the panel ("Publish for the phone"); agents don't |
 
 **Why `wt test` and `wt run` exist:** if an agent runs a plain `forge run php artisan test`, it runs in the main folder against the shared database and could trample someone else's data. These commands make sure it always acts on **its own** room.
 
@@ -131,3 +132,17 @@ ticket publish                           one PR develop → main
   …green CI, merge…
 ticket published                         tickets closed
 ```
+
+## The phone's terminal
+
+The panel can show your **herdr** session on the phone: the same workspaces and terminals as on the PC. Type a command on the phone and it appears in that terminal on the PC too. ☰ lists herdr's workspaces and their terminals; the key bar has Tab, Esc, arrows, Ctrl-C and Paste.
+
+It is off until you turn it on **from the PC**, so the panel's password alone never opens a terminal:
+
+| Command | What it does |
+|---|---|
+| `agflow terminal enable` | turns it on and gives you 15 minutes to register the phone: in the panel, Settings → Terminal → Register this phone (its fingerprint, face or PIN, as a passkey) |
+| `agflow terminal disable [--forget]` | turns it off; `--forget` also drops the registered phones |
+| `agflow terminal status` | on or off, and which phones are registered |
+
+Opening it asks for the phone's fingerprint; it locks itself after 20 idle minutes. What you type is never logged. Writing to a terminal where an agent is working asks first.

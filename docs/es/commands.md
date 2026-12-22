@@ -75,7 +75,8 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 | `wt list` | qué cuartos existen y en qué rama está cada uno |
 | `wt test 12` | corre los tests **de ese cuarto** contra **su propia** base de pruebas. Acepta opciones extra: `wt test 12 --filter=Presupuesto` |
 | `wt run 12 <comando>` | ejecuta cualquier comando **en el entorno de ese cuarto**: `wt run 12 php artisan migrate`, `wt run 12 pnpm run build`. Con Laravel hace por ti `forge run -C .worktrees/t12 …` |
-| `wt url 12` | la dirección del sitio del ticket |
+| `wt url 12 [--json]` | la dirección del sitio del ticket; `--json` agrega su dirección pública y si está publicado |
+| `wt publish 12` / `wt unpublish 12` | **Laravel con `tunnelHost`:** pone el sitio del ticket en internet detrás de tu contraseña de DevForge (`forge tunnel add … --protect`), para verlo desde el teléfono, o lo quita. `finish` también lo quita. Lo hace el usuario desde el panel ("Publicar para el teléfono"); los agentes no |
 
 **Por qué existen `wt test` y `wt run`:** si un agente corre `forge run php artisan test` a secas, lo ejecuta en la carpeta principal y contra la base compartida, y podría pisar los datos de otro. Estos comandos aseguran que siempre actúe sobre **su** cuarto.
 
@@ -131,3 +132,17 @@ ticket publish                           un PR develop → main
   …CI en verde, merge…
 ticket published                         se cierran los tickets
 ```
+
+## La terminal del teléfono
+
+El panel puede mostrar tu sesión de **herdr** en el teléfono: los mismos espacios y terminales que en la PC. Lo que escribes en el teléfono aparece también en esa terminal de la PC. El ☰ lista los espacios de herdr y sus terminales; la barra de teclas tiene Tab, Esc, flechas, Ctrl-C y Pegar.
+
+Viene apagada hasta que la enciendes **desde la PC**, así la contraseña del panel sola nunca abre una terminal:
+
+| Comando | Qué hace |
+|---|---|
+| `agflow terminal enable` | la enciende y te da 15 minutos para registrar el teléfono: en el panel, Ajustes → Terminal → Registrar este teléfono (su huella, cara o PIN, como llave de acceso) |
+| `agflow terminal disable [--forget]` | la apaga; `--forget` también olvida los teléfonos registrados |
+| `agflow terminal status` | si está encendida y qué teléfonos están registrados |
+
+Al abrirla pide la huella del teléfono, y se bloquea sola tras 20 minutos sin uso. Lo que escribes no se guarda. Antes de escribir en una terminal donde un agente está trabajando, pregunta.

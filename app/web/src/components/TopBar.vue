@@ -2,6 +2,9 @@
 import { RouterLink } from "vue-router";
 import Icon from "./Icon.vue";
 import { t } from "../i18n.ts";
+import { checkTerminalOnce, terminalOn } from "../passkey.ts";
+
+checkTerminalOnce();
 
 defineProps<{ title?: string; sub?: string; back?: string }>();
 </script>
@@ -21,6 +24,9 @@ defineProps<{ title?: string; sub?: string; back?: string }>();
       </div>
       <div v-else class="flex-1" />
       <slot />
+      <RouterLink v-if="terminalOn" to="/terminal" class="grid size-11 place-items-center hover:bg-black" :aria-label="t('nav.terminal')">
+        <Icon name="terminal" />
+      </RouterLink>
       <RouterLink to="/settings" class="grid size-11 place-items-center hover:bg-black" :aria-label="t('nav.settings')">
         <Icon name="settings" />
       </RouterLink>

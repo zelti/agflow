@@ -22,6 +22,10 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
                                         https://<machine>.<tailnet>.ts.net:8443 (not 443, which local
                                         web servers need)
   agflow password                       set the web app's password
+  agflow terminal enable                turn on the phone's terminal (your herdr session in the panel) and
+                                        open 15 minutes to register the phone's passkey in Settings
+  agflow terminal disable [--forget]    turn it off (--forget also drops the registered passkeys)
+  agflow terminal status
   agflow status                         projects, live sessions, pending permissions, quota
   agflow install-service [--port 7777] [--tailscale] [--tailscale-port 8443] [--print]
                                         run agflow as a systemd user service with those serve options
@@ -101,6 +105,7 @@ async function main(argv: string[]): Promise<void> {
       name: { type: "string" },
       always: { type: "boolean" },
       all: { type: "boolean" },
+      forget: { type: "boolean" },
       "no-merge": { type: "boolean" },
       print: { type: "boolean" },
       port: { type: "string" },
@@ -130,6 +135,8 @@ async function main(argv: string[]): Promise<void> {
       return status();
     case "password":
       return setPassword();
+    case "terminal":
+      return terminalCommand(args, values.forget === true);
     case "install-service": {
       const { installService } = await import("./service.ts");
       const serveArgs = [
@@ -272,6 +279,30 @@ async function status(): Promise<void> {
     console.log(bold("Quota left"));
     for (const q of s.quota) console.log(`  ${q.pool.padEnd(12)} 5h ${pct(q.fiveHourRemaining)}  week ${pct(q.weeklyRemaining)}  ${dim(new Date(q.readAt).toTimeString().slice(0, 5))}`);
   }
+}
+
+/** The phone's terminal: on, off, and who can open it. Only from here (the socket), never from the panel. */
+async function terminalCommand(args: string[], forget: boolean): Promise<void> {
+  const [what] = args;
+  if (what === "enable") {
+    const { pairingUntil } = await call<{ pairingUntil: string }>("POST", "/terminal/enable", {});
+    console.log("The phone's terminal is on.");
+    console.log(`Until ${new Date(pairingUntil).toLocaleTimeString()} you can register a phone: in the panel, Settings → Terminal → Register this phone.`);
+    return;
+  }
+  if (what === "disable") {
+    await call("POST", "/terminal/disable", { forget });
+    console.log(forget ? "The phone's terminal is off, and its passkeys are forgotten." : "The phone's terminal is off.");
+    return;
+  }
+  if (what === "status" || !what) {
+    const s = await call<{ enabled: boolean; pairing: boolean; passkeys: { label: string; rpId: string; createdAt: string }[] }>("GET", "/terminal/status");
+    console.log(`Terminal: ${s.enabled ? "on" : "off"}${s.pairing ? " (a phone can be registered now)" : ""}`);
+    for (const p of s.passkeys) console.log(`  ${p.label} · ${p.rpId} · ${p.createdAt.slice(0, 10)}`);
+    if (!s.passkeys.length) console.log(dim("  no phone registered"));
+    return;
+  }
+  throw new DaemonError("usage: agflow terminal enable | disable [--forget] | status");
 }
 
 /** Reads the password twice without echo and hands it to the running service (or writes it directly). */
