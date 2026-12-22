@@ -5,7 +5,7 @@
 #   ./install-kit.sh --no-global      only the kit (projects with AGENT_SETUP=project need no more)
 #   ./install-kit.sh --remove-global  takes agflow's skills and hooks out of this user's config
 #
-# Copies the scripts (crew, lib.sh, ticket.sh, worktree.sh, check.sh, hooks/, adapters/, agents/; the boards are in the agflow binary)
+# Copies the scripts (crew, lib.sh, hooks/, adapters/, agents/; the crew commands themselves run in the agflow binary)
 # to ${AGFLOW_KIT_HOME:-${XDG_DATA_HOME:-~/.local/share}/agflow/kit}/<version>/ and points
 # current at it. Projects (.agflow/crew, .claude/settings.json, .agents/hooks.json) use current,
 # so a fix reaches every project without a pull request in each. To go back, point current at an
@@ -37,12 +37,12 @@ tmp="$(mktemp -d "$home/.install-XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/hooks" "$tmp/adapters" "$tmp/agents" "$tmp/skills"
 cp "$src/VERSION" "$tmp/VERSION"
-for f in crew lib.sh agflow-bin.sh ticket.sh worktree.sh check.sh; do cp "$src/core/$f" "$tmp/$f"; done
+for f in crew lib.sh agflow-bin.sh; do cp "$src/core/$f" "$tmp/$f"; done
 cp "$src"/core/hooks/*.sh "$tmp/hooks/"
 cp "$src"/adapters/*.sh "$tmp/adapters/"
 cp "$src"/agents/*.sh "$tmp/agents/"
 cp -R "$src"/templates/skills/agflow-* "$tmp/skills/"
-chmod 755 "$tmp" "$tmp"/{crew,lib.sh,ticket.sh,worktree.sh,check.sh} "$tmp"/hooks/*.sh
+chmod 755 "$tmp" "$tmp"/{crew,lib.sh} "$tmp"/hooks/*.sh
 chmod 755 "$tmp/hooks" "$tmp/adapters" "$tmp/agents" "$tmp/skills" "$tmp"/skills/*
 chmod 644 "$tmp"/skills/*/*
 chmod 644 "$tmp"/adapters/*.sh "$tmp"/agents/*.sh "$tmp/agflow-bin.sh" "$tmp/VERSION"

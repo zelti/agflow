@@ -20,13 +20,13 @@ Two or more AI agents (several Claude Code and Antigravity sessions) work on the
   - `agent:<session>`: who took it (created on demand);
   - `blocked`: waiting for a user decision;
   - `in-develop`: merged into the integration branch, not yet published.
-- A script (`ticket.sh`) wraps the board: available, mine, take, release, done, pending, publish, board, new, finish. It hides the Project's internal IDs and enforces checks (e.g. never take someone else's ticket).
+- A script (`ticket.sh`; since kit 2.4 `agflow crew ticket` in the binary) wraps the board: available, mine, take, release, done, pending, publish, board, new, finish. It hides the Project's internal IDs and enforces checks (e.g. never take someone else's ticket).
 - Issue template "Task": what, where, done when.
 - Coordination is written in tickets and PRs, not in chats: it's the only thing every agent reads and it survives closing sessions.
 
 ### 3. One disposable worktree per ticket
 - All agents open in the main repo folder, which stays on the integration branch (develop), kept up to date, and gets no commits: ticket work happens in worktrees. (Until kit 2.0.3 it stayed on the release branch; that meant kit updates and merged work only reached the main folder, the local site and free conversations after a deploy.)
-- `worktree.sh create <n> <branch>` creates `.worktrees/t<n>` (git-ignored) from `origin/develop`, with:
+- `worktree.sh create <n> <branch>` (since kit 2.4 `agflow crew wt`) creates `.worktrees/t<n>` (git-ignored) from `origin/develop`, with:
   - dependencies installed and a build;
   - its own local site (Laravel on DevForge: `<project>-t<n>.phpforge.dev` via `forge link`);
   - **its own databases**: a copy of the local one (`pg_dump | psql`) and an empty test database.
@@ -50,11 +50,11 @@ Two or more AI agents (several Claude Code and Antigravity sessions) work on the
 
 From the article "Rethinking Claude Code best practices": what is mandatory goes into the environment (hooks, permission blocks, CI), not into instructions.
 
-**`check.sh <n>`**
+**`check.sh <n>`** (since kit 2.4 `agflow crew check`, `app/src/kit/check.ts`)
 - Checks only what the ticket changed vs. develop (merge-base, including untracked files): tests, formatter, build and `bash -n`, depending on which files changed.
 - Stores a fingerprint in the worktree's gitdir (`git rev-parse --git-path check-ok`) and skips a check that already passed; `--force` overrides. Log in `--git-path check.log`; on failure prints the list and the last 40 lines to stderr and exits 1.
 
-**`hooks/on-stop.sh <claude|antigravity>`**: one script, one output mode per agent.
+**`hooks/on-stop.sh <claude|antigravity>`**: one script, one output mode per agent (since kit 2.4 it forwards to `agflow hook stop`; each agent's format is `formatStopReply` in `app/src/shared/agents.ts`).
 - Claude Code: in `.claude/settings.json` → `hooks.Stop`; on failure exits 2 with the message on stderr.
 - Antigravity: in `.agents/hooks.json` (object keyed by hook name → `{enabled, Stop:[{type,command,timeout}]}`); always exits 0 and prints `{"decision":"continue","reason":…}` or `{"decision":"stop"}`. A hook error equals no hook (fails open).
 - **Antigravity runs hook commands with cwd = `.agents/`**, not the repo root. Use `bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/<path>"` so it works from any cwd and always runs the main folder's copy (v1.3.0; before, `--show-toplevel` resolved to the worktree when the agent was started inside one).

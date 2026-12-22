@@ -26,6 +26,8 @@ flowchart LR
 
 ## 1. El inspector (`on-stop.sh`)
 
+Desde el kit 2.4, `on-stop.sh` le pasa el evento al binario agflow (`agflow hook stop <agente>`, `app/src/hooks/stop.ts`); sin el binario deja terminar al agente.
+
 ### Qué hace, paso a paso
 
 1. **Averigua en qué ticket está el agente.** Primero por la carpeta actual: si es `.worktrees/t12`, el ticket es el 12. Si no, busca la última mención de `.worktrees/t<n>` en el historial de la conversación.
