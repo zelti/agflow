@@ -4,7 +4,7 @@
 #   ./install.sh [--dry-run] [--yes] <project-path>
 #
 # The first time it asks for the repository, the board, the stack adapter and the site name, and
-# writes .agflow.conf (owned by the project afterwards). Then it writes every managed file,
+# writes .agflow.json (owned by the project afterwards). Then it writes every managed file,
 # exactly like update.sh. If the conf already exists, it is reused and nothing is asked.
 #
 # Answers can come from the environment instead of the prompts: REPO, BOARD, BOARD_PROJECT,

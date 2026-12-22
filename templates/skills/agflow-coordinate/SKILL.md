@@ -1,6 +1,6 @@
 ---
 name: agflow-coordinate
-description: Coordinator role for the ticket board. Use it when the user says "coordinate", asks to split work between agents, to turn a big request into tickets, to review how the board is going, or to prepare a deploy. The coordinator organizes; it does not code tickets. Only in projects that use agflow (a .agflow.conf at the repository's root); elsewhere ignore it.
+description: Coordinator role for the ticket board. Use it when the user says "coordinate", asks to split work between agents, to turn a big request into tickets, to review how the board is going, or to prepare a deploy. The coordinator organizes; it does not code tickets. Only in projects that use agflow (a .agflow.json or .agflow.conf at the repository's root); elsewhere ignore it.
 ---
 
 # Coordinate the work between agents

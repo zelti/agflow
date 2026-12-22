@@ -1,3 +1,4 @@
+import { confValuesFromJson } from "../shared/conf-json.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
@@ -24,6 +25,11 @@ const ProjectsFileSchema = z.array(ProjectSchema);
 
 function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
   return err instanceof Error && "code" in err;
+}
+
+/** The conf's KEY=value pairs, from .agflow.json or from a bash-style .agflow.conf (never executed). */
+export function readConfText(path: string, content: string): Record<string, string> {
+  return path.endsWith(".json") ? confValuesFromJson(content) : parseAgentsFlowConf(content);
 }
 
 /**
@@ -172,12 +178,12 @@ export class FileProjectRegistry implements ProjectRegistry {
       confText = await readFile(confPath, "utf8");
     } catch (err) {
       if (isErrnoException(err) && err.code === "ENOENT") {
-        throw new Error(`Missing .agflow.conf in ${mainCheckout}`);
+        throw new Error(`Missing .agflow.json (or .agflow.conf) in ${mainCheckout}`);
       }
       throw err;
     }
 
-    const conf = parseAgentsFlowConf(confText);
+    const conf = readConfText(confPath, confText);
     const board = conf["BOARD"]?.trim() || "local";
     // install.sh writes ADAPTER=...; accept STACK=... as fallback if present.
     const stack = conf["ADAPTER"]?.trim() || conf["STACK"]?.trim() || undefined;

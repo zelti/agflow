@@ -1,12 +1,13 @@
-// The project's .agflow.conf, read for the kit's TypeScript commands (agflow crew …).
+// The project's conf (.agflow.json since 2.8, or a bash-style .agflow.conf), read for the kit's TypeScript commands (agflow crew …).
 //
 // The conf is bash: KEY=value lines, sometimes quoted, sometimes with functions that override the
 // stack adapter (af_test() { make test; }). To read it exactly as the bash kit does, it is sourced
 // by bash in a clean environment and every variable it sets is listed, with the functions it
 // defines. That costs one bash start (a few ms) and reads the conf exactly as bash does.
 
+import { CONF_JSON, confValuesFromJson } from "../shared/conf-json.ts";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** The kit's defaults. SITE_NAME defaults to the main folder's name. */
@@ -34,6 +35,8 @@ export interface KitConf {
   readonly path?: string;
   /** Defaults, then what the conf sets. */
   readonly values: Readonly<Record<string, string>>;
+  /** Only what the conf file sets. */
+  readonly own: Readonly<Record<string, string>>;
   /** Functions the conf defines (overrides of the stack adapter, e.g. af_test). */
   readonly functions: readonly string[];
   /** A value; "" when unset. */
@@ -65,10 +68,18 @@ declare -F | sed 's/^declare -f[a-z]* //'
 `;
 
 export function loadConf(root: string = projectRoot(), env: NodeJS.ProcessEnv = process.env): KitConf {
-  const path = env.AF_CONF ?? [join(root, ".agflow.conf"), join(root, ".agents-flow.conf")].find((p) => existsSync(p));
+  const path =
+    env.AF_CONF ?? [join(root, CONF_JSON), join(root, ".agflow.conf"), join(root, ".agents-flow.conf")].find((p) => existsSync(p));
   const values: Record<string, string> = { ...CONF_DEFAULTS, SITE_NAME: root.split("/").pop() ?? "" };
+  const own: Record<string, string> = {};
   let functions: string[] = [];
-  if (path && existsSync(path)) {
+  if (path?.endsWith(".json") && existsSync(path)) {
+    try {
+      Object.assign(own, confValuesFromJson(readFileSync(path, "utf8")));
+    } catch (error) {
+      throw new Error(`agflow: could not read ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else if (path && existsSync(path)) {
     const res = spawnSync("bash", ["--noprofile", "--norc", "-c", READER, "agflow-conf", path], {
       encoding: "utf8",
       env: { PATH: env.PATH ?? "/usr/bin:/bin", HOME: env.HOME ?? "", AF_ROOT: root },
@@ -78,9 +89,10 @@ export function loadConf(root: string = projectRoot(), env: NodeJS.ProcessEnv = 
     const vars = end >= 0 ? res.stdout.slice(0, end + 1) : res.stdout;
     for (const pair of vars.split("\0")) {
       const eq = pair.indexOf("=");
-      if (eq > 0) values[pair.slice(0, eq)] = pair.slice(eq + 1);
+      if (eq > 0) own[pair.slice(0, eq)] = pair.slice(eq + 1);
     }
     if (end >= 0) functions = res.stdout.slice(end + 2).split("\n").map((s) => s.trim()).filter(Boolean);
   }
-  return { root, ...(path ? { path } : {}), values, functions, get: (key) => values[key] ?? "" };
+  Object.assign(values, own);
+  return { root, ...(path ? { path } : {}), values, own, functions, get: (key) => values[key] ?? "" };
 }

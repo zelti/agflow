@@ -1,8 +1,9 @@
-// Installs agflow in a project (creates .agflow.conf if missing, installs the global kit, and syncs).
+// Installs agflow in a project (creates .agflow.json if missing, installs the global kit, and syncs).
 // Replaces install.sh's logic (zero python3).
 
-import { STACK_CONF_KEYS, STACKS } from "../stacks/index.ts";
-import { BOARD_CONF_KEYS, BOARDS } from "../boards/index.ts";
+import { CONF_JSON, renderConfJson } from "../../shared/conf-json.ts";
+import { STACKS } from "../stacks/index.ts";
+import { BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, openSync, closeSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +24,7 @@ const INIT_HELP = `Installs agflow in a project.
   ./install.sh [--dry-run] [--yes] <project-path>
 
 The first time it asks for the repository, the board, the stack adapter and the site name, and
-writes .agflow.conf (owned by the project afterwards). Then it writes every managed file,
+writes .agflow.json (owned by the project afterwards). Then it writes every managed file,
 exactly like update.sh. If the conf already exists, it is reused and nothing is asked.
 
 Answers can come from the environment instead of the prompts: REPO, BOARD, BOARD_PROJECT,
@@ -36,12 +37,6 @@ function gitOutput(cwd: string, args: string[]): string | undefined {
 }
 
 /** Bash-compatible quoting matching `printf '%q'`. */
-function bashQuote(value: string): string {
-  if (value === "") return "''";
-  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
 function canReadTty(): boolean {
   try {
     const fd = openSync("/dev/tty", "r");
@@ -121,7 +116,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
     runInstallKit(kitSrc, env);
   }
 
-  const existingConf = [join(projectPath, ".agflow.conf"), join(projectPath, ".agents-flow.conf")].find((p) => existsSync(p));
+  const existingConf = [CONF_JSON, ".agflow.conf", ".agents-flow.conf"].map((f) => join(projectPath, f)).find((p) => existsSync(p));
   if (existingConf) {
     console.log(`Using the existing ${basename(existingConf)} (edit it by hand to change the answers).`);
     const result = syncProject(projectPath, { kitSrc, confPath: existingConf, dryRun, env });
@@ -172,48 +167,24 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
   const integrationBranch = ask("INTEGRATION_BRANCH", "Integration branch", "develop");
   const releaseBranch = ask("RELEASE_BRANCH", "Release branch", "main");
 
-  const confLines: string[] = [
-    "# agflow configuration. Owned by this project: install.sh and update.sh never rewrite it.",
-    '# Keys are documented in agflow\'s README ("Conf keys").',
-    `REPO=${bashQuote(repo)}`,
-    `BOARD=${bashQuote(board)}`,
-    ...(boardProject ? [`BOARD_PROJECT=${bashQuote(boardProject)}`] : []),
-    `ADAPTER=${bashQuote(adapter)}`,
-    `SITE_NAME=${bashQuote(siteName)}`,
-    `INTEGRATION_BRANCH=${bashQuote(integrationBranch)}`,
-    `RELEASE_BRANCH=${bashQuote(releaseBranch)}`,
-  ];
-
-  const adapterKeys = STACK_CONF_KEYS[adapter] ?? [];
-  if (adapterKeys.length > 0) {
-    confLines.push("", `# Optional keys of the ${adapter} adapter (defaults shown):`, ...adapterKeys);
-  }
-  const boardKeys = BOARD_CONF_KEYS[board] ?? [];
-  if (boardKeys.length > 0) {
-    confLines.push("", `# Optional keys of the ${board} board (defaults shown):`, ...boardKeys);
-  }
-  confLines.push(
-    "",
-    "# Labels and session names (defaults shown):",
-    '# LABEL_AGENT_PREFIX="agent:"',
-    "# LABEL_BLOCKED=blocked",
-    "# LABEL_READY=in-develop",
-    "# LABEL_IN_PROGRESS=in-progress",
-    "# SESSION_REGEX='^[a-z0-9][a-z0-9._-]{0,47}$'",
-    "",
-    "# Optional overrides of adapter functions, e.g.:",
-    '# af_test() { local n="$1" dir="$2"; shift 2; af_run "$n" "$dir" make test "$@"; }',
-    "",
-  );
-  const confContent = confLines.join("\n");
+  // The conf is the project's from now on; every key the kit reads is in docs/reference.md.
+  const confContent = renderConfJson({
+    REPO: repo,
+    BOARD: board,
+    ...(boardProject ? { BOARD_PROJECT: boardProject } : {}),
+    ADAPTER: adapter,
+    SITE_NAME: siteName,
+    INTEGRATION_BRANCH: integrationBranch,
+    RELEASE_BRANCH: releaseBranch,
+  });
 
   if (dryRun) {
     const tmpDir = mkdtempSync(join(tmpdir(), "agflow-init-"));
     try {
-      const tmpConf = join(tmpDir, "conf");
+      const tmpConf = join(tmpDir, CONF_JSON);
       writeFileSync(tmpConf, confContent, "utf8");
-      console.log("would create  .agflow.conf");
-      for (const line of formatDryRunDiff(".agflow.conf", undefined, confContent)) console.log(line);
+      console.log(`would create  ${CONF_JSON}`);
+      for (const line of formatDryRunDiff(CONF_JSON, undefined, confContent)) console.log(line);
       const result = syncProject(projectPath, { kitSrc, confPath: tmpConf, dryRun: true, initialChanges: 1, env });
       if (result.lines.length > 0) console.log(result.lines.join("\n"));
       return result.exitCode;
@@ -222,9 +193,9 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
     }
   }
 
-  const destConf = join(projectPath, ".agflow.conf");
+  const destConf = join(projectPath, CONF_JSON);
   writeFileSync(destConf, confContent, "utf8");
-  console.log("create  .agflow.conf");
+  console.log(`create  ${CONF_JSON}`);
   const result = syncProject(projectPath, { kitSrc, confPath: destConf, dryRun: false, initialChanges: 1, env });
   if (result.lines.length > 0) console.log(result.lines.join("\n"));
   return result.exitCode;

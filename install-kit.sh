@@ -15,7 +15,7 @@
 # Since 2.3 it also installs agflow's skills (agflow-coordinate, agflow-plan, agflow-verify) and its
 # hooks (Stop, and Antigravity's command guard) in Claude Code's and Antigravity's user config, with
 # installer/global.sh: only agflow's entries, with a backup of any settings file it changes. The
-# hooks do nothing in repositories without .agflow.conf.
+# hooks do nothing in repositories without .agflow.json or .agflow.conf.
 #
 # Running it again changes nothing when the version is already installed with the same files.
 # install.sh and update.sh run it for you. Prints the installed folder on its last line.

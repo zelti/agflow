@@ -129,7 +129,7 @@ export function runTicket(args: string[], conf: KitConf, env: NodeJS.ProcessEnv 
       const integration = conf.get("INTEGRATION_BRANCH");
       const release = conf.get("RELEASE_BRANCH");
       if (!conf.get("REPO")) {
-        throw new KitError(`No REPO in .agflow.conf: merge ${integration} into ${release} by hand, then run 'crew ticket published'.`);
+        throw new KitError(`No REPO in the project's conf: merge ${integration} into ${release} by hand, then run 'crew ticket published'.`);
       }
       const b = board();
       const numbers = numbersOf(b.pending());

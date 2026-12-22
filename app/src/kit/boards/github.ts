@@ -34,7 +34,7 @@ export class GitHubIssuesBoard implements Board {
 
   constructor(protected readonly conf: KitConf) {
     this.repo = conf.get("REPO");
-    if (!this.repo) throw new KitError(`agflow: the ${conf.get("BOARD")} board needs REPO=owner/name in .agflow.conf.`);
+    if (!this.repo) throw new KitError(`agflow: the ${conf.get("BOARD")} board needs REPO (owner/name) in the project's conf.`);
     this.prefix = conf.get("LABEL_AGENT_PREFIX");
     this.blocked = conf.get("LABEL_BLOCKED");
     this.ready = conf.get("LABEL_READY");
@@ -240,7 +240,7 @@ export class GitHubProjectsBoard extends GitHubIssuesBoard {
         if (c.project === this.number && c.owner === this.owner_) return (this.ids = c);
       } catch {}
     }
-    if (!this.number) throw new KitError("agflow: BOARD_PROJECT is not set in .agflow.conf");
+    if (!this.number) throw new KitError("agflow: boardProject (BOARD_PROJECT) is not set in the project's conf");
     const project = JSON.parse(gh(["project", "view", this.number, "--owner", this.owner_, "--format", "json"])) as { id: string };
     const fields = JSON.parse(gh(["project", "field-list", this.number, "--owner", this.owner_, "--format", "json"])) as {
       fields: { id: string; name: string; options?: { id: string; name: string }[] }[];

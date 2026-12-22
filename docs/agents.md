@@ -9,10 +9,10 @@ Shipped adapters:
 | `claude` | Claude Code | `.claude/settings.json` | `.claude/skills/` |
 | `antigravity` | Antigravity | `.agents/hooks.json` | `.agents/skills/` |
 
-A project picks its agents in `.agflow.conf` (default: both):
+A project picks its agents in `.agflow.json` (default: both):
 
-```bash
-AGENTS="claude antigravity"
+```json
+"agents": ["claude", "antigravity"]
 ```
 
 Leaving an agent out removes agflow's hooks file for it on the next update (the project's own extra settings stay in `.agflow/extra-*.json`) and stops installing its skills.

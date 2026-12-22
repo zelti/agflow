@@ -1,5 +1,6 @@
 // Syncs agflow's managed files into a project. Replaces installer/sync.sh (zero python3).
 
+import { CONF_JSON, renderConfJson } from "../../shared/conf-json.ts";
 import { STACKS, stackFor } from "../stacks/index.ts";
 import { boardFor, BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
@@ -195,9 +196,10 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
 
   let confPath = options.confPath;
   if (!confPath) {
-    if (existsSync(join(projectPath, ".agflow.conf"))) confPath = join(projectPath, ".agflow.conf");
+    if (existsSync(join(projectPath, CONF_JSON))) confPath = join(projectPath, CONF_JSON);
+    else if (existsSync(join(projectPath, ".agflow.conf"))) confPath = join(projectPath, ".agflow.conf");
     else if (existsSync(join(projectPath, ".agents-flow.conf"))) confPath = join(projectPath, ".agents-flow.conf");
-    else throw new Error(`No .agflow.conf in ${projectPath}: run install.sh first.`);
+    else throw new Error(`No ${CONF_JSON} in ${projectPath}: run install.sh first.`);
   } else if (confPath === join(projectPath, ".agents-flow.conf") && existsSync(join(projectPath, ".agflow.conf"))) {
     confPath = join(projectPath, ".agflow.conf");
   }
@@ -211,6 +213,15 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
   }
 
   const conf = loadConf(mainRoot, { ...env, AF_CONF: confPath });
+
+  // 2.8: the bash-style .agflow.conf becomes .agflow.json, with the same values. (A conf that still
+  // defines functions is refused below, by the board or the stack adapter, with what to do.)
+  if (confPath === join(projectPath, ".agflow.conf") && !existsSync(join(projectPath, CONF_JSON)) && !conf.functions.length) {
+    put(CONF_JSON, renderConfJson(conf.own), { generated: true });
+    remove(".agflow.conf");
+    if (!dryRun) confPath = join(projectPath, CONF_JSON);
+    note(`agflow 2.8 keeps the project's conf as JSON: .agflow.conf is now ${CONF_JSON}, with the same values. Edit that file from now on.`);
+  }
   const adapter = conf.get("ADAPTER");
   const board = conf.get("BOARD");
   const agentSetup = conf.get("AGENT_SETUP");
@@ -404,7 +415,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
   }
 
   // 6. Keep agents' files out of Docker builds and git archive.
-  const shipped = [".agflow", ".agflow.conf", ".worktrees", ".agents", ".claude", "AGENTS.md", "CLAUDE.md", "GEMINI.md"];
+  const shipped = [".agflow", ".agflow.json", ".agflow.conf", ".worktrees", ".agents", ".claude", "AGENTS.md", "CLAUDE.md", "GEMINI.md"];
   if (hasBoost) shipped.push(".ai/guidelines/agflow.md");
 
   const dockerignorePath = join(projectPath, ".dockerignore");

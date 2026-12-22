@@ -1,6 +1,6 @@
 # Writing a board adapter
 
-A board adapter tells agflow where tickets live. Since kit 2.4 boards are TypeScript classes in the agflow binary (`app/src/kit/boards/`): `crew ticket …` forwards to `agflow crew ticket …`, which loads `.agflow.conf` and picks the board named by `BOARD` from the registry in `boards/index.ts`. A conf that still redefines `bd_*` functions is refused with a clear message.
+A board adapter tells agflow where tickets live. Since kit 2.4 boards are TypeScript classes in the agflow binary (`app/src/kit/boards/`): `crew ticket …` forwards to `agflow crew ticket …`, which loads the project's `.agflow.json` and picks the board named by `BOARD` from the registry in `boards/index.ts`. A conf that still redefines `bd_*` functions is refused with a clear message.
 
 The board is independent of the stack, and of the **code host** (PRs, CI, merges), which is GitHub through `gh` (`app/src/kit/host.ts` for tickets; `host_pr_*` in `core/lib.sh` for the scripts still in bash).
 
@@ -14,7 +14,7 @@ Shipped boards:
 
 ## Vocabulary
 
-Same everywhere, configurable in `.agflow.conf`:
+Same everywhere, configurable in `.agflow.json` (`labels`):
 
 - owner: `LABEL_AGENT_PREFIX` + session (`agent:claude-fd71-t12`);
 - `LABEL_BLOCKED` (`blocked`): waiting for a user decision;

@@ -5,7 +5,7 @@
 #   global.sh <agent> stop|guard      (the hook event JSON on stdin)
 #
 # Those hooks run in every repository the user opens, so this file first steps aside:
-#   - in a repository without .agflow.conf (not an agflow project): allow, without starting anything
+#   - in a repository without .agflow.json or .agflow.conf (not an agflow project): allow, without starting anything
 #     else. A read-only session started by the panel (AGFLOW_READ_ONLY=1) is guarded anyway.
 #   - in a project that still carries agflow's hooks in its own files (AGENT_SETUP=project, or not
 #     updated since 2.2): allow, because the project's hook does the work and must not run twice.
@@ -34,7 +34,7 @@ if [[ "$input" =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then from="${
 common="$(git -C "$from" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
 root="${common%/*}"
 
-if [[ -z "$common" || ! -f "$root/.agflow.conf" ]]; then
+if [[ -z "$common" || ! ( -f "$root/.agflow.json" || -f "$root/.agflow.conf" ) ]]; then
     [[ "$kind" == guard && "${AGFLOW_READ_ONLY:-}" == 1 ]] || pass
 fi
 
