@@ -10,7 +10,7 @@ import { AGENT_KINDS, ROLES, type ModelChoice, type Project, type QuotaSnapshot,
 import { policy } from "../shared/roles.ts";
 import { driverFor } from "./agents/index.ts";
 import { ESTIMATE_FORMAT, parseEstimate, suggest, type Estimate } from "../shared/balancer.ts";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { readConfText } from "./projects.ts";
 import { chooseModel, loadConfig, updateConfig } from "./config.ts";
@@ -142,7 +142,7 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
-  app.get("/projects/:name/folder", async (c) => c.json(mainFolderState((await requireProject(projects, c.req.param("name"))).path)));
+  app.get("/projects/:name/folder", async (c) => c.json(await mainFolderState((await requireProject(projects, c.req.param("name"))).path)));
 
   /** The board's available tickets, each marked when agflow already has its plan (and the plan's size). */
   app.get("/projects/:name/tickets", async (c) => {
@@ -459,8 +459,11 @@ export function createApp(deps: ServerDeps): Hono {
 
   /** The ticket's estimate: from the ticket itself (it wins: the user may edit it), else from the plan agflow saved. */
   const ticketEstimate = async (project: Project, number: number): Promise<Estimate | undefined> => {
+    // The saved plan is local; the board is only asked when there is none (a few seconds on GitHub).
+    const planned = parseEstimate(manager.store.getPlan(project.name, number) ?? "");
+    if (planned) return planned;
     const body = await board.show(project, number).then((t) => t.body ?? "", () => "");
-    return parseEstimate(body) ?? parseEstimate(manager.store.getPlan(project.name, number) ?? "");
+    return parseEstimate(body);
   };
 
   app.post("/sessions", async (c) => c.json(await startSession(StartBody.parse(await c.req.json()))));
@@ -607,6 +610,9 @@ export function createApp(deps: ServerDeps): Hono {
     const stored = manager.store.getSession(id);
     if (!stored) throw new Error(`no session ${id}`);
     if (!stored.ticket) throw new Error("only a ticket session can be retried");
+    // Tried again already (a second tap): that open session is the answer.
+    const again = manager.list().find((s) => s.project === stored.project && s.ticket === stored.ticket && s.role === stored.role && s.createdAt > stored.createdAt && s.state !== "closed" && s.state !== "failed");
+    if (again) return c.json(again);
     if (stored.acpSessionId) throw new Error("this session has a conversation: resume it instead");
     if (!existsSync(stored.cwd)) throw new Error(`its folder is gone (${stored.cwd}): the ticket was probably finished`);
     const raw = await c.req.text();
@@ -718,9 +724,14 @@ export interface FolderState {
   behind: number;
 }
 
-function mainFolderState(path: string): FolderState {
+/** When each main folder last fetched its integration branch: once every few minutes is enough. */
+const lastFetch = new Map<string, number>();
+const FETCH_EVERY = 5 * 60_000;
+
+/** The main folder's branch, changes and how far behind it is. Async: git must not stop the service meanwhile. */
+async function mainFolderState(path: string): Promise<FolderState> {
   const git = (args: string[], timeout = 5000) =>
-    spawnSync("git", ["-C", path, ...args], { encoding: "utf8", timeout }).stdout?.trim() ?? "";
+    new Promise<string>((done) => execFile("git", ["-C", path, ...args], { encoding: "utf8", timeout }, (_e, out) => done(String(out ?? "").trim())));
   let expected = "develop";
   let remote = "origin";
   try {
@@ -731,12 +742,15 @@ function mainFolderState(path: string): FolderState {
   } catch {
     // No readable conf: keep the defaults.
   }
-  const branch = git(["branch", "--show-current"]) || git(["rev-parse", "--short", "HEAD"]);
-  const status = git(["status", "--porcelain"]);
+  const [current, status] = await Promise.all([git(["branch", "--show-current"]), git(["status", "--porcelain"])]);
+  const branch = current || (await git(["rev-parse", "--short", "HEAD"]));
   let behind = 0;
   if (branch === expected) {
-    git(["fetch", "--quiet", remote, expected], 10000);
-    behind = Number.parseInt(git(["rev-list", "--count", `HEAD..${remote}/${expected}`]), 10) || 0;
+    if (Date.now() - (lastFetch.get(path) ?? 0) > FETCH_EVERY) {
+      await git(["fetch", "--quiet", remote, expected], 10000);
+      lastFetch.set(path, Date.now());
+    }
+    behind = Number.parseInt(await git(["rev-list", "--count", `HEAD..${remote}/${expected}`]), 10) || 0;
   }
   return { branch, expected, changed: status ? status.split("\n").length : 0, behind };
 }
