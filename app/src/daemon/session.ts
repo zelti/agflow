@@ -50,8 +50,8 @@ interface Waiting {
 /** Read-only chats: the agent learns how the user lets it make changes, so it does not send them elsewhere. */
 const NOTE_CHAT =
   "[agflow: this conversation is read-only for now: do not change files or run commands that change anything. " +
-  "If the user wants something done, describe the change; the user can tap \"Allow changes\" in this same " +
-  "conversation and you will then be able to do it here. Do not tell them to open another session.]";
+  "If the user wants something done, describe the change; the user can tap \"Allow changes\" (\"Permitir cambios\" in Spanish) in " +
+  "this same conversation, and you then go on with it here on your own. Do not tell them to open another session.]";
 const NOTE_NOW_FREE =
   "[agflow: the user allowed changes in this conversation. From now on you may edit files and run commands in " +
   "this folder (the project's main folder); risky actions still ask the user. Read-only no longer applies.]";

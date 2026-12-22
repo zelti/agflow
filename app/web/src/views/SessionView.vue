@@ -129,6 +129,8 @@ async function allowChanges() {
   error.value = "";
   try {
     await api.post(`/sessions/${encodeURIComponent(props.id)}/allow-changes`);
+    // The agent asked for this to do what it proposed: it goes on without waiting for another message.
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/prompt`, { text: t("session.allowedGoOn") });
     await loadLive();
     await panel.refresh();
   } catch (e) {
