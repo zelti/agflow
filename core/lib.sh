@@ -9,8 +9,8 @@
 # Loads, in this order:
 #   1. defaults;
 #   2. the project's .agflow.conf (in its main folder);
-#   3. the stack adapter (adapters/<ADAPTER>.sh), the board adapter (boards/<BOARD>.sh) and the
-#      agent adapters (agents/<name>.sh, for each name in AGENTS);
+#   3. the stack adapter (adapters/<ADAPTER>.sh) and the agent adapters (agents/<name>.sh, for each
+#      name in AGENTS). The boards are in the agflow binary since kit 2.4 (crew ticket forwards to it);
 #   4. the conf again, so functions defined there override the adapter's (e.g. af_test() { make test; }).
 #
 # Variables available to adapters:
@@ -163,17 +163,11 @@ host_pr_summary() {
 
 # --- adapters ---------------------------------------------------------------------------------
 
-# Required contract for stack adapters (af_*) and board adapters (bd_*), checked on load.
-# Optional functions (af_format_check, af_build, af_site_url, af_describe, bd_show) are guarded
-# with has_fn by the scripts that call them.
+# Required contract for stack adapters (af_*), checked on load. Optional functions (af_format_check,
+# af_build, af_site_url, af_describe) are guarded with has_fn by the scripts that call them.
 AF_ADAPTER_API=(af_setup af_teardown af_run af_test af_check_plan)
 # Agent adapters: each function is prefixed with the agent's name (claude_detect…).
 AF_AGENT_API=(detect session_id stop skills_dir settings_file install)
-AF_BOARD_API=(
-    bd_describe bd_available bd_mine bd_owner bd_take bd_release bd_done
-    bd_pending bd_release_refs bd_released bd_new bd_comment bd_block
-    bd_unblock bd_summary
-)
 
 af_validate_api() { # kind name functions…
     local kind="$1" name="$2" fn missing=()
@@ -191,20 +185,18 @@ af_validate_api() { # kind name functions…
 af_load_file() { # kind name
     local kind="$1" name="$2" file
     file="$AF_HOME/${kind}s/$name.sh"
-    # Running from the agflow repo itself (core/): adapters/ and boards/ are next to it.
+    # Running from the agflow repo itself (core/): adapters/ is next to it.
     [[ -f "$file" ]] || file="$AF_HOME/../${kind}s/$name.sh"
     [[ -f "$file" ]] || die "agflow: $kind '$name' not found in $AF_HOME/${kind}s/."
     # shellcheck disable=SC1090
     source "$file"
     case "$kind" in
         adapter) af_validate_api "$kind" "$name" "${AF_ADAPTER_API[@]}" ;;
-        board) af_validate_api "$kind" "$name" "${AF_BOARD_API[@]}" ;;
         agent) af_validate_api "$kind" "$name" "${AF_AGENT_API[@]/#/${name}_}" ;;
     esac
 }
 
 af_load_file adapter "$ADAPTER"
-af_load_file board "$BOARD"
 for _agent in $AGENTS; do af_load_file agent "$_agent"; done
 unset _agent
 # Project overrides win over adapter functions.
