@@ -468,6 +468,13 @@ export function createApp(deps: ServerDeps): Hono {
 
   app.post("/sessions", async (c) => c.json(await startSession(StartBody.parse(await c.req.json()))));
 
+  /** The ticket's local site, to look at the work while it is built. */
+  app.get("/projects/:name/tickets/:n/site", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const number = z.coerce.number().int().positive().parse(c.req.param("n"));
+    return c.json({ url: (await siteUrl(project, number)) ?? null });
+  });
+
   /** Who should plan and build a ticket: the balancer's suggestion from its estimate and the quota left. */
   app.get("/projects/:name/tickets/:n/suggest", async (c) => {
     const project = await requireProject(projects, c.req.param("name"));
@@ -813,11 +820,21 @@ function slug(title: string): string {
 }
 
 /** The project's GitHub repo (REPO in its conf), or "". */
+/** Sites already asked for: a ticket's address does not change. */
+const sites = new Map<string, string | undefined>();
+
 /** The ticket's local site (`crew wt url`), when the project's stack has one. */
 async function siteUrl(project: Project, ticket: number): Promise<string | undefined> {
-  const out = spawnSync(".agflow/crew", ["wt", "url", String(ticket)], { cwd: project.path, encoding: "utf8", timeout: 15_000 });
-  const url = out.status === 0 ? out.stdout.trim().split("\n").at(-1) : undefined;
-  return url && /^https?:\/\//.test(url) ? url : undefined;
+  const key = `${project.path}#${ticket}`;
+  if (sites.has(key)) return sites.get(key);
+  const url = await new Promise<string | undefined>((done) =>
+    execFile(".agflow/crew", ["wt", "url", String(ticket)], { cwd: project.path, encoding: "utf8", timeout: 15_000 }, (error, out) =>
+      done(error ? undefined : String(out).trim().split("\n").at(-1)),
+    ),
+  );
+  const site = url && /^https?:\/\//.test(url) ? url : undefined;
+  sites.set(key, site);
+  return site;
 }
 
 function projectRepo(path: string): string {

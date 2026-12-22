@@ -96,6 +96,19 @@ async function resume() {
   }
 }
 
+/** The ticket's own site (a worker builds there), to look at the work at any time. */
+const site = ref<string>();
+watch(
+  () => (info.value?.role === "worker" && info.value.ticket ? `${info.value.project}/${info.value.ticket}` : ""),
+  async (key) => {
+    site.value = undefined;
+    if (!key || !info.value?.ticket) return;
+    const got = await api.get<{ url: string | null }>(`/projects/${encodeURIComponent(info.value.project)}/tickets/${info.value.ticket}/site`).catch(() => undefined);
+    site.value = got?.url ?? undefined;
+  },
+  { immediate: true },
+);
+
 /** A ticket session that failed before its agent got going starts again, in the same worktree. */
 const retryPreset = ref("");
 const retrying = ref(false);
@@ -304,6 +317,9 @@ function toolSign(status?: string) {
       <span v-if="state === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
         <span v-for="n in 3" :key="n" class="pulse size-1.5 bg-white" :style="{ animationDelay: `${n * 160}ms` }" />
       </span>
+      <a v-if="site" :href="site" target="_blank" rel="noopener" class="ml-auto flex min-h-11 items-center gap-1.5 font-bold underline underline-offset-4" :title="site">
+        {{ t("session.site") }} <span aria-hidden="true">↗</span>
+      </a>
     </div>
   </div>
 
