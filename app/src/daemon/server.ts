@@ -345,7 +345,7 @@ export function createApp(deps: ServerDeps): Hono {
     let prompt = body.prompt;
     if (rules.ticket) {
       if (!body.ticket) throw new Error(`a ${body.role} session needs a ticket number`);
-      prompt ??= defaultPrompt(body.role, body.ticket);
+      prompt ??= defaultPrompt(body.role, body.ticket, manager.store.getPlan(project.name, body.ticket));
     }
     const id = randomUUID().slice(0, 8);
     if (rules.worktree && body.ticket && !body.cwd) {
@@ -376,7 +376,8 @@ export function createApp(deps: ServerDeps): Hono {
           const reply = session.lastReply();
           if (rules.savesPlan && ticket && reply) {
             await board.comment(project, ticket, reply);
-            manager.store.savePlan(project.name, ticket, reply);
+            // A planner that says only the user can unblock the ticket wrote no plan to build from: keep the last one.
+            if (!(body.onPlanSaved && needsUser(reply))) manager.store.savePlan(project.name, ticket, reply);
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
             if (body.onPlanSaved) {
               body.onPlanSaved(reply);
@@ -646,14 +647,17 @@ function requireReadOnlyGuard(project: Project): void {
   }
 }
 
-function defaultPrompt(role: Role, ticket: number): string {
+function defaultPrompt(role: Role, ticket: number, plan?: string): string {
   if (role === "planner") {
     return `Plan ticket #${ticket} with the agflow-plan skill (plan in projects set up before kit 2.3). This session is read-only: do not edit files or the board. ` +
       "Reply with the plan, then end your reply with this estimate block filled in (keep the heading and the YAML keys; " +
       "agflow saves your reply to the ticket and uses the estimate to pick who builds it):\n\n" + ESTIMATE_FORMAT;
   }
-  return `Work on ticket #${ticket}. agflow already took it and created this worktree; you are inside it. ` +
+  const work = `Work on ticket #${ticket}. agflow already took it and created this worktree; you are inside it. ` +
     "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.";
+  if (!plan?.trim()) return work;
+  // A planner already wrote the plan: the worker follows it instead of planning again (and spending on it twice).
+  return `${work}\n\nThe ticket is planned already: the plan below is also on the ticket. Do not plan again; check it against the code you touch and follow it, commenting on the ticket only meaningful changes.\n\n## Plan\n\n${plan.trim()}`;
 }
 
 function slug(title: string): string {
