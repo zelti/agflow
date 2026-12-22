@@ -22,7 +22,7 @@ export function runCrew(args: string[], env: NodeJS.ProcessEnv = process.env): n
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message) process.stderr.write(`${error instanceof KitError ? message : `agflow: ${message}`}\n`);
+    if (message) process.stderr.write(`${error instanceof KitError || message.startsWith("agflow:") ? message : `agflow: ${message}`}\n`);
     return 1;
   }
 }
