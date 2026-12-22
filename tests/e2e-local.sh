@@ -186,6 +186,9 @@ got="$(echo '{"toolCall":{"args":{"CommandLine":"ls"}}}' | (cd "$L" && AGFLOW_KI
 expect "no kit installed: the hook command denies" deny "$got"
 new_stop="$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["agflow-on-stop"]["Stop"][0]["command"])' "$AF_SRC/templates/agents-hooks.json")"
 expect "no kit installed: the stop hook lets the agent stop" stop "$(echo '{}' | (cd "$L" && AGFLOW_KIT="$WORK/no-kit" sh -c "$new_stop") | decision)"
+claude_stop="$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["hooks"]["Stop"][0]["hooks"][0]["command"])' "$AF_SRC/templates/claude-settings.json")"
+got="$(echo '{}' | (cd "$L" && AGFLOW_KIT="$WORK/no-kit" CLAUDE_PROJECT_DIR="$L" sh -c "$claude_stop"); echo " exit $?")"
+expect "no kit installed: Claude's stop hook warns and lets it stop" yes "$([[ "$got" == *'"systemMessage"'*'kit is not installed'*' exit 0' ]] && echo yes)"
 
 out="$("$AF_SRC/update.sh" "$L" 2>&1)"
 expect "migration: conf renamed" yes "$([[ -f "$L/.agflow.conf" && ! -e "$L/.agents-flow.conf" ]] && echo yes)"

@@ -38,7 +38,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "h=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/on-stop.sh\"; if [ -f \"$h\" ]; then cd \"$CLAUDE_PROJECT_DIR\" && exec bash \"$h\" claude; fi",
+                        "command": "h=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/on-stop.sh\"; if [ -f \"$h\" ]; then cd \"$CLAUDE_PROJECT_DIR\" && exec bash \"$h\" claude; else printf '{\"systemMessage\": \"agflow: the kit is not installed on this machine (%s), so the ticket check did not run. Install it with install-kit.sh or agflow kit install.\"}\\n' \"$h\"; fi",
                         "timeout": 900
                     }
                 ]
