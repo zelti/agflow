@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { blocks, lines } from "../web/src/timeline.ts";
+import { blocks, commandParts, lines } from "../web/src/timeline.ts";
 
 test("fences: code stays code, a markdown fence becomes formatted prose in a box", () => {
   const text = "Te propongo:\n\n```markdown\n## Objetivo\nHacer X\n```\n\nY corre:\n```bash\nls -la\n```\nListo";
@@ -26,4 +26,15 @@ test("lines: headings, nested lists, numbers, quotes and paragraphs", () => {
     ["text", 0, "", ""],
     ["text", 0, "", "Otro"],
   ]);
+});
+
+test("a command's long markdown argument becomes its own formatted part; short ones stay in the command", () => {
+  const body = "## Objetivo\nCompletar los requisitos del ticket #59.\n\n## Alcance\n1. **Catálogo**\n   - Agregar 14 países";
+  const cmd = `.agflow/crew ticket new 'Completar ajustes (#59 / PR #71)' '${body}'`;
+  expect(commandParts(cmd)).toEqual([
+    { text: ".agflow/crew ticket new 'Completar ajustes (#59 / PR #71)' " },
+    { text: body, markdown: true },
+  ]);
+  expect(commandParts('gh pr comment 71 --body "short \\"note\\""')).toEqual([{ text: 'gh pr comment 71 --body "short \\"note\\""' }]);
+  expect(commandParts("ls -la")).toEqual([{ text: "ls -la" }]);
 });

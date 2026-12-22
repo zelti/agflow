@@ -168,6 +168,46 @@ export function inline(text: string): InlineRun[] {
   return runs;
 }
 
+/** A command split so that a long quoted argument written in markdown can show formatted. */
+export interface CommandPart {
+  text: string;
+  markdown?: boolean;
+}
+
+const MARKDOWN_HINT = /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s)|\*\*[^*\n]+\*\*/m;
+
+/** Finds the quoted arguments ('…' or "…") of a shell command; a long multi-line one with markdown becomes its own part. */
+export function commandParts(command: string): CommandPart[] {
+  const parts: CommandPart[] = [];
+  let plain = "";
+  let i = 0;
+  while (i < command.length) {
+    const quote = command[i];
+    if (quote !== "'" && quote !== '"') {
+      plain += command[i++];
+      continue;
+    }
+    // The quoted argument, up to its closing quote (a double-quoted one may escape quotes with a backslash).
+    let j = i + 1;
+    let value = "";
+    while (j < command.length && command[j] !== quote) {
+      if (quote === '"' && command[j] === "\\" && j + 1 < command.length) {
+        value += command[j + 1];
+        j += 2;
+      } else value += command[j++];
+    }
+    const raw = command.slice(i, Math.min(j + 1, command.length));
+    i = j + 1;
+    if (value.length > 80 && value.includes("\n") && MARKDOWN_HINT.test(value)) {
+      if (plain) parts.push({ text: plain });
+      plain = "";
+      parts.push({ text: value.trim(), markdown: true });
+    } else plain += raw;
+  }
+  if (plain.trim()) parts.push({ text: plain });
+  return parts.length ? parts : [{ text: command }];
+}
+
 /** A tool title without the kind word the agent often repeats ("Read sum.js" under kind read). */
 export function toolTitle(title: string, kind?: string): string {
   if (!kind) return title;
