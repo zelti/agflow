@@ -12,6 +12,8 @@ const props = defineProps<{
   latest?: string | undefined;
   layout?: "repo" | "global" | undefined;
   min?: string | undefined;
+  /** The global kit installed on this computer (shown in the long form). */
+  installed?: string | undefined;
   needsUpdate?: boolean | undefined;
   long?: boolean;
 }>();
@@ -39,7 +41,7 @@ const outdated = computed(() =>
     <template v-if="isGlobal">
       <span v-if="outdated" class="bg-warn px-1.5 py-px font-bold text-ink">{{ t("kit.pending") }}</span>
       <span v-else class="font-mono text-ink-2">{{ t("kit.upToDate") }}</span>
-      <span v-if="long && min" class="font-mono text-ink-2">{{ t("kit.globalMin", { min }) }}</span>
+      <span v-if="long && installed" class="font-mono text-ink-2">· {{ t("kit.installed", { v: installed }) }}</span>
     </template>
     <template v-else>
       <span class="font-mono text-ink-2">{{ version ? t("kit.version", { v: version }) : t("kit.unknown") }}</span>
