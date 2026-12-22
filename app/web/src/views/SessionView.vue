@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
 import ModelOptions from "../components/ModelOptions.vue";
+import Markdown from "../components/Markdown.vue";
+import CommandText from "../components/CommandText.vue";
 import SignIcon from "../components/SignIcon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
 import { api, ApiError, followEvents } from "../api.ts";
@@ -291,26 +293,7 @@ function toolSign(status?: string) {
         <div v-else-if="item.kind === 'agent'" class="max-w-[68ch]">
           <template v-for="(block, i) in blocks(item.text)" :key="i">
             <pre v-if="block.code" class="my-2 overflow-x-auto border-2 border-ink bg-white p-3 font-mono text-[0.85rem] leading-relaxed">{{ block.text }}</pre>
-            <div v-else class="my-2 text-[1.02rem] leading-relaxed" :class="block.boxed ? 'border-2 border-ink bg-white px-3 py-1' : ''">
-              <template v-for="(line, k) in lines(block.text)" :key="k">
-                <component
-                  :is="line.kind === 'heading' ? `h${Math.min(line.level + 2, 6)}` : line.kind === 'quote' ? 'blockquote' : 'p'"
-                  class="whitespace-pre-wrap break-words"
-                  :class="{
-                    'mt-3 mb-1 font-bold': line.kind === 'heading',
-                    'text-[1.15rem]': line.kind === 'heading' && line.level <= 2,
-                    'my-1.5': line.kind === 'text',
-                    'my-0.5 flex gap-2': line.kind === 'bullet' || line.kind === 'number',
-                    'my-1 border-l-4 border-rule pl-3 text-ink-2': line.kind === 'quote',
-                  }"
-                  :style="line.kind === 'bullet' || line.kind === 'number' ? { paddingLeft: `${line.level * 1.25}rem` } : undefined"
-                >
-                  <span v-if="line.kind === 'bullet'" class="shrink-0 font-bold" aria-hidden="true">•</span>
-                  <span v-else-if="line.kind === 'number'" class="shrink-0 font-bold tabular-nums">{{ line.mark }}.</span>
-                  <span class="min-w-0"><template v-for="(run, j) in inline(line.text)" :key="j"><code v-if="run.kind === 'code'" class="bg-plate-2 px-1 py-px font-mono text-[0.9em] [overflow-wrap:anywhere]">{{ run.text }}</code><strong v-else-if="run.kind === 'bold'" class="font-bold">{{ run.text }}</strong><a v-else-if="run.kind === 'link'" :href="run.href" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2">{{ run.text }}</a><template v-else>{{ run.text }}</template></template></span>
-                </component>
-              </template>
-            </div>
+            <Markdown v-else :text="block.text" class="my-2 text-[1.02rem] leading-relaxed" :class="block.boxed ? 'border-2 border-ink bg-white px-3 py-1' : ''" />
           </template>
         </div>
 
@@ -324,7 +307,7 @@ function toolSign(status?: string) {
         <div v-else-if="item.kind === 'tool'" class="flex items-baseline gap-2.5 text-[0.86rem]">
           <span class="size-2.5 shrink-0 translate-y-[0.05rem]" :class="item.status === 'completed' ? 'bg-safe' : item.status === 'failed' ? 'bg-stop' : 'border-2 border-ink-2'" aria-hidden="true" />
           <span v-if="item.toolKind" class="sign w-[4.75rem] shrink-0 text-[0.9rem]" :class="toolSign(item.status)">{{ kindLabel(item.toolKind) }}</span>
-          <span class="min-w-0 break-words font-mono">{{ toolTitle(item.title, item.toolKind) }}</span>
+          <CommandText :text="toolTitle(item.title, item.toolKind)" class="min-w-0" />
         </div>
 
         <!-- Permission -->
@@ -333,7 +316,7 @@ function toolSign(status?: string) {
           <div v-else class="flex items-start gap-2.5 border-2 bg-white px-3 py-2" :class="item.outcome ? 'border-ink' : 'border-must'">
             <SignIcon :sign="!item.outcome ? 'must' : /reject|deny|cancel/i.test(item.outcome) ? 'stop' : 'ok'" :size="22" />
             <span class="min-w-0 flex-1">
-              <span class="block break-words font-mono text-[0.84rem]">{{ item.title }}</span>
+              <CommandText :text="item.title" class="block text-[0.84rem]" />
               <span v-if="item.outcome" class="sign text-[0.95rem]" :class="/reject|deny|cancel/i.test(item.outcome) ? 'text-stop' : 'text-safe-ink'">{{ outcomeLabel(item.outcome) }}</span>
             </span>
           </div>
