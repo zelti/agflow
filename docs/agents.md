@@ -28,7 +28,8 @@ Every function is prefixed with the agent's name (`claude_detect`, `antigravity_
 | `<name>_stop allow\|continue "<reason>"` | answers the Stop hook in the agent's format and **exits**: let it stop, or keep it working with the reason |
 | `<name>_skills_dir` | prints the folder where the agent reads project skills |
 | `<name>_settings_file` | prints the project file agflow writes the agent's hooks into |
-| `<name>_install` | writes that file (installer only: it may use `render`, `merge_json`, `put`, `put_generated`, `note` and `project_file`) |
+| `<name>_install` | writes that file (installer only: it may use `render`, `merge_json`, `put`, `put_generated`, `note` and `project_file`); with `AGENT_SETUP=global` it writes only what must stay in the project |
+| `<name>_global_config`, `<name>_global_skills_dir`, `<name>_global_settings_file`, `<name>_global_hooks_style` | optional: where the agent's user config is, for the skills and hooks installed once per user (`installer/global.sh`, template `templates/global/<name>-hooks.json`; style `claude` = entries under `hooks`, `keys` = named top-level entries) |
 
 The command guard is not in the adapter: its rules live in the `agflow` binary (`agflow hook guard <agent>`), and each agent's answer format there is in the app's `src/shared/agents.ts`.
 

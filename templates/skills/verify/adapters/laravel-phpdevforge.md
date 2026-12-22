@@ -1,3 +1,0 @@
-- To log into a protected area, create a temporary user in the worktree's database and delete it when done:
-  - Create: `.agflow/crew wt run <n> php artisan tinker --execute 'App\Models\User::firstOrCreate(["email"=>"qa-temp@example.test"],["name"=>"QA Temp","password"=>bcrypt("qa-temp-pass-123")]);'`
-  - Delete: `.agflow/crew wt run <n> php artisan tinker --execute 'App\Models\User::where("email","qa-temp@example.test")->delete();'`

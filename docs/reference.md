@@ -33,7 +33,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `.agflow/crew`, `.agflow/MANIFEST` | managed: `crew` forwards to the kit installed on the machine (`${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current`, by `install-kit.sh`) and states the oldest kit it needs (`AGFLOW_KIT_MIN`) |
 | `.agflow/hooks/{on-stop,command-guard}.sh` | managed, 2.1.x only: forwarders to the installed kit for worktrees opened before 2.1 |
 | `.claude/settings.json`, `.agents/hooks.json` | managed, generated from the template **deep-merged** with the project's `.agflow/extra-claude-settings.json` / `.agflow/extra-agents-hooks.json` (objects merge, lists concatenate, project values win). On first install an existing file is moved into the extra file |
-| `.claude/skills/{coordinate,plan,verify}`, `.agents/skills/{coordinate,plan,verify}` | managed (`verify` only when the adapter has a site) |
+| `.claude/skills/agflow-{coordinate,plan,verify}`, `.agents/skills/agflow-…`, `.agents/hooks.json`, the Stop hook in `.claude/settings.json` | only with `AGENT_SETUP=project` (managed; `agflow-verify` only when the adapter has a site). By default (`global`) the skills and hooks live in your user config instead, installed by `install-kit.sh`, and `.claude/settings.json` holds only agflow's permission rules |
 | `AGENTS.md` | mixed: the block between `<!-- agflow:start -->` and `<!-- agflow:end -->` is managed, the rest is the project's |
 | `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
 | `.ai/guidelines/agflow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
@@ -55,6 +55,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `BOARD_STATUS_FIELD`, `BOARD_STATUS_TODO`, `BOARD_STATUS_IN_PROGRESS` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
 | `ADAPTER` | `node` | `laravel-phpdevforge`, `node` |
 | `AGENTS` | `claude antigravity` | the agents the project uses (`agents/<name>.sh`, see [agents.md](agents.md)) |
+| `AGENT_SETUP` | `global` | `global`: agflow's skills and hooks come from your user config (`install-kit.sh` puts them in `~/.claude/` and `~/.gemini/config/`), so kit updates need no pull request in the project, and someone who clones the repository without agflow is not affected. `project`: they are written into the project, so they run wherever it is cloned (who works on it then needs agflow installed) |
 | `SITE_NAME` | folder name | worktree sites are `<SITE_NAME>-t<n>` |
 | `INTEGRATION_BRANCH` | `develop` | where ticket PRs go |
 | `RELEASE_BRANCH` | `main` | what's published; one release PR on request |

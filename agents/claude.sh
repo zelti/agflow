@@ -10,6 +10,9 @@
 #   <name>_skills_dir    where the agent reads project skills
 #   <name>_settings_file the project file agflow writes the agent's hooks into
 #   <name>_install       writes that file (installer only)
+#   <name>_global_config, <name>_global_skills_dir, <name>_global_settings_file, <name>_global_hooks_style
+#                        where the agent's user config lives, for the skills and hooks installed once
+#                        per user (installer/global.sh; templates/global/<name>-hooks.json)
 
 claude_detect() { [[ "${CLAUDECODE:-}" == 1 || "${AI_AGENT:-}" == claude* ]]; }
 
@@ -26,21 +29,31 @@ claude_stop() { # allow | continue reason
 
 claude_skills_dir() { echo .claude/skills; }
 
+claude_global_config() { echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
+claude_global_skills_dir() { echo "$(claude_global_config)/skills"; }
+claude_global_settings_file() { echo "$(claude_global_config)/settings.json"; }
+claude_global_hooks_style() { echo claude; }
+
 claude_settings_file() { echo .claude/settings.json; }
 
-# .claude/settings.json: agflow's hooks and permission rules, merged with the project's own extra
-# settings. A settings file with no agflow hook yet is the project's own: it becomes the extra file.
+# .claude/settings.json: agflow's permission rules (and, with AGENT_SETUP=project, its Stop hook),
+# merged with the project's own extra settings. A settings file with no agflow entry yet is the
+# project's own: it becomes the extra file.
 claude_install() {
     local extra
-    if [[ -f "$PROJECT/.claude/settings.json" ]] && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.claude/settings.json" \
+    if [[ -f "$PROJECT/.claude/settings.json" ]] && ! grep -qE 'hooks/on-stop.sh|git push origin' "$PROJECT/.claude/settings.json" \
         && [[ ! -f "$(project_file .agflow/extra-claude-settings.json .agents-flow/extra-claude-settings.json)" ]]; then
         put .agflow/extra-claude-settings.json "$PROJECT/.claude/settings.json"
         note "Your previous .claude/settings.json goes to .agflow/extra-claude-settings.json and is merged into the managed one. Review it: drop anything the old flow put there."
     fi
     render "$AF_SRC/templates/claude-settings.json" "$SYNC_TMP/claude.json"
+    if [[ "$AGENT_SETUP" == project ]]; then
+        merge_json "$SYNC_TMP/claude.json" "$AF_SRC/templates/claude-hooks.json" "$SYNC_TMP/claude-hooks.json"
+        mv "$SYNC_TMP/claude-hooks.json" "$SYNC_TMP/claude.json"
+    fi
     extra="$(project_file .agflow/extra-claude-settings.json .agents-flow/extra-claude-settings.json)"
     [[ "$DRY_RUN" == true && ! -f "$extra" && -f "$PROJECT/.claude/settings.json" ]] \
-        && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.claude/settings.json" && extra="$PROJECT/.claude/settings.json"
+        && ! grep -qE 'hooks/on-stop.sh|git push origin' "$PROJECT/.claude/settings.json" && extra="$PROJECT/.claude/settings.json"
     merge_json "$SYNC_TMP/claude.json" "$extra" "$SYNC_TMP/claude-merged.json"
     put_generated .claude/settings.json "$SYNC_TMP/claude-merged.json"
 }

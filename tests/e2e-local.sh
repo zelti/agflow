@@ -15,6 +15,12 @@ fi
 # The kit is installed per machine (2.1): keep the test's copy out of the user's.
 export AGFLOW_KIT_HOME="$WORK/kit"
 export AGFLOW_KIT="$WORK/kit/current"
+# …and the agents' user config too (2.3 installs skills and hooks there), with a hook of the user's own.
+export CLAUDE_CONFIG_DIR="$WORK/home/claude"
+export AGFLOW_GEMINI_CONFIG="$WORK/home/gemini/config"
+mkdir -p "$CLAUDE_CONFIG_DIR" "$AGFLOW_GEMINI_CONFIG"
+printf '{\n  "theme": "dark",\n  "hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "mine"}]}]}\n}\n' > "$CLAUDE_CONFIG_DIR/settings.json"
+printf '{"mine": {"Stop": [{"type": "command", "command": "mine"}]}}\n' > "$AGFLOW_GEMINI_CONFIG/hooks.json"
 pass=0
 fail=0
 ok() { pass=$((pass + 1)); echo "ok    $*"; }
@@ -93,20 +99,20 @@ expect "claude hook exits 2" 2 $?
 # tampered copy in the room changes nothing.
 mkdir -p "$W/.agflow/hooks" && printf 'exit 0\n' > "$W/.agflow/hooks/on-stop.sh"
 hook_cmd() { python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$@"; }
-claude_cmd="$(hook_cmd .claude/settings.json 'd["hooks"]["Stop"][0]["hooks"][0]["command"]')"
+claude_cmd="$(hook_cmd "$CLAUDE_CONFIG_DIR/settings.json" 'd["hooks"]["Stop"][0]["hooks"][0]["command"]')"
 python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" \
     | (cd "$W" && CLAUDE_PROJECT_DIR="$W" sh -c "$claude_cmd") >/dev/null 2>&1
 expect "installed claude hook, started in the worktree, uses the main folder's script" 2 $?
-agy_cmd="$(hook_cmd .agents/hooks.json 'd["agflow-on-stop"]["Stop"][0]["command"]')"
+agy_cmd="$(hook_cmd "$AGFLOW_GEMINI_CONFIG/hooks.json" 'd["agflow-on-stop"]["Stop"][0]["command"]')"
 got="$(python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" | (cd "$W" && sh -c "$agy_cmd") | decision)"
 expect "installed antigravity hook, started in the worktree, uses the main folder's script" continue "$got"
-guard_cmd="$(hook_cmd .agents/hooks.json 'd["agflow-command-guard"]["PreToolUse"][0]["hooks"][0]["command"]')"
+guard_cmd="$(hook_cmd "$AGFLOW_GEMINI_CONFIG/hooks.json" 'd["agflow-command-guard"]["PreToolUse"][0]["hooks"][0]["command"]')"
 got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$W" && sh -c "$guard_cmd") | decision)"
 expect "installed guard runs from the worktree" deny "$got"
 rm -rf "$W/.agflow"
 
 echo "cd .worktrees/t1 && edit" > "$WORK/transcript.jsonl"
-got="$(cd .agents && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "transcriptPath": sys.argv[2]}))' "$WORK/demo" "$WORK/transcript.jsonl" \
+got="$(cd .agflow && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1], "transcriptPath": sys.argv[2]}))' "$WORK/demo" "$WORK/transcript.jsonl" \
     | bash "$(git rev-parse --show-toplevel)/.agflow/hooks/on-stop.sh" antigravity | decision)"
 expect "antigravity hook from .agents/ (ticket from transcript) continues" continue "$got"
 
@@ -115,7 +121,7 @@ $F check 1 >/dev/null 2>&1
 expect "check passes after the fix" 0 $?
 python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" | bash .agflow/hooks/on-stop.sh claude >/dev/null 2>&1
 expect "claude hook exits 0" 0 $?
-got="$(cd .agents && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" \
+got="$(cd .agflow && python3 -c 'import json, sys; print(json.dumps({"cwd": sys.argv[1]}))' "$W" \
     | bash "$(git rev-parse --show-toplevel)/.agflow/hooks/on-stop.sh" antigravity | decision)"
 expect "antigravity hook stops" stop "$got"
 
@@ -186,7 +192,7 @@ got="$(echo '{"toolCall":{"args":{"CommandLine":"ls"}}}' | (cd "$L" && AGFLOW_KI
 expect "no kit installed: the hook command denies" deny "$got"
 new_stop="$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["agflow-on-stop"]["Stop"][0]["command"])' "$AF_SRC/templates/agents-hooks.json")"
 expect "no kit installed: the stop hook lets the agent stop" stop "$(echo '{}' | (cd "$L" && AGFLOW_KIT="$WORK/no-kit" sh -c "$new_stop") | decision)"
-claude_stop="$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["hooks"]["Stop"][0]["hooks"][0]["command"])' "$AF_SRC/templates/claude-settings.json")"
+claude_stop="$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["hooks"]["Stop"][0]["hooks"][0]["command"])' "$AF_SRC/templates/claude-hooks.json")"
 got="$(echo '{}' | (cd "$L" && AGFLOW_KIT="$WORK/no-kit" CLAUDE_PROJECT_DIR="$L" sh -c "$claude_stop"); echo " exit $?")"
 expect "no kit installed: Claude's stop hook warns and lets it stop" yes "$([[ "$got" == *'"systemMessage"'*'kit is not installed'*' exit 0' ]] && echo yes)"
 
@@ -226,9 +232,11 @@ expect "2.0 → 2.1: a worktree opened before still has its guard" deny "$got"
 got="$(echo '{"toolCall":{"args":{"CommandLine":"ls"}}}' | (cd "$V/.worktrees/t9/.agents" && AGFLOW_KIT="$WORK/no-kit" sh -c "$old_guard") | decision)"
 expect "2.0 → 2.1: that guard denies when the kit is missing" deny "$got"
 expect "2.0 → 2.1: check says up to date" 0 "$("$AF_SRC/update.sh" --check "$V" >/dev/null 2>&1; echo $?)"
-echo "# local note" >> "$V/.agents/skills/plan/SKILL.md"
+echo "# local note" >> "$V/.agflow/crew"
 expect "check exits 3 when a managed file differs" 3 "$("$AF_SRC/update.sh" --check "$V" >/dev/null 2>&1; echo $?)"
-expect "check writes nothing" yes "$(grep -q '# local note' "$V/.agents/skills/plan/SKILL.md" && echo yes)"
+expect "check writes nothing" yes "$(grep -q '# local note' "$V/.agflow/crew" && echo yes)"
+expect "2.2 → 2.3: the project's skills and Antigravity hooks leave" no "$([[ -e "$V/.agents/skills/plan" || -e "$V/.claude/skills/plan" || -e "$V/.agents/hooks.json" ]] && echo yes || echo no)"
+expect "2.2 → 2.3: Claude's permission rules stay, without the hook" "yes no" "$(grep -q 'git push origin main' "$V/.claude/settings.json" && echo yes) $(grep -q 'on-stop' "$V/.claude/settings.json" && echo yes || echo no)"
 
 # A kit older than the project's minimum stops crew with a clear message.
 OLDKIT="$WORK/old-kit" && mkdir -p "$OLDKIT" && cp -r "$AGFLOW_KIT/." "$OLDKIT/" && echo 2.0.9 > "$OLDKIT/VERSION"
@@ -265,12 +273,41 @@ git -C "$O" commit -q --allow-empty -m init
 ADAPTER=node BOARD=local REPO='' "$AF_SRC/install.sh" --yes "$O" >/dev/null 2>&1
 echo 'AGENTS="claude"' >> "$O/.agflow.conf"
 "$AF_SRC/update.sh" "$O" >/dev/null 2>&1
-expect "AGENTS=claude: no Antigravity files" no "$([[ -e "$O/.agents/hooks.json" || -e "$O/.agents/skills/plan/SKILL.md" ]] && echo yes || echo no)"
-expect "AGENTS=claude: Claude files stay" yes "$([[ -f "$O/.claude/settings.json" && -f "$O/.claude/skills/plan/SKILL.md" ]] && echo yes)"
+expect "AGENTS=claude: no Antigravity files" no "$([[ -e "$O/.agents/hooks.json" || -e "$O/.agents/skills" ]] && echo yes || echo no)"
+expect "AGENTS=claude: Claude files stay" yes "$([[ -f "$O/.claude/settings.json" ]] && echo yes)"
+
+# 2.3: skills and hooks in the user's config, the user's own entries kept.
+expect "global: skills for both agents" "yes yes" "$(grep -q 'name: agflow-plan' "$CLAUDE_CONFIG_DIR/skills/agflow-plan/SKILL.md" && echo yes) $(grep -q 'name: agflow-verify' "$AGFLOW_GEMINI_CONFIG/skills/agflow-verify/SKILL.md" && echo yes)"
+expect "global: the user's own settings stay" "dark mine mine" "$(python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); g = json.load(open(sys.argv[2])); print(c["theme"], c["hooks"]["PostToolUse"][0]["hooks"][0]["command"], g["mine"]["Stop"][0]["command"])' "$CLAUDE_CONFIG_DIR/settings.json" "$AGFLOW_GEMINI_CONFIG/hooks.json")"
+expect "global: a backup of each changed settings file" "1 1" "$(ls "$CLAUDE_CONFIG_DIR"/settings.json.agflow-backup-* | wc -l) $(ls "$AGFLOW_GEMINI_CONFIG"/hooks.json.agflow-backup-* | wc -l)"
+git init -q -b main "$WORK/other"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$WORK/other" && sh -c "$guard_cmd") | decision)"
+expect "global guard: a repository without agflow is left alone" allow "$got"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$WORK/other" && AGFLOW_READ_ONLY=1 sh -c "$guard_cmd") | decision)"
+expect "global guard: a read-only panel session is guarded anywhere" deny "$got"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$WORK/other" && AGFLOW_KIT="$WORK/no-kit" sh -c "$guard_cmd") | decision)"
+expect "global guard without the kit: still allows outside agflow" allow "$got"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"ls"}}}' | (cd "$O" && AGFLOW_KIT="$WORK/no-kit" sh -c "$guard_cmd") | decision)"
+expect "global guard without the kit: denies in an agflow project" deny "$got"
+got="$(echo '{}' | (cd "$WORK/other" && CLAUDE_PROJECT_DIR="$WORK/other" sh -c "$claude_cmd"); echo "exit $?")"
+expect "global Claude stop: silent outside agflow" "exit 0" "$got"
+
+# AGENT_SETUP=project: the skills and hooks go into the project, and the global hooks step aside.
+printf 'AGENTS="claude antigravity"\nAGENT_SETUP=project\n' >> "$O/.agflow.conf"
+"$AF_SRC/update.sh" "$O" >/dev/null 2>&1
+expect "project setup: skills and hooks in the project" "yes yes yes" "$([[ -f "$O/.claude/skills/agflow-plan/SKILL.md" ]] && echo yes) $(grep -q 'hooks/on-stop.sh' "$O/.claude/settings.json" && echo yes) $(grep -q 'hooks/command-guard.sh' "$O/.agents/hooks.json" && echo yes)"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$O" && sh -c "$guard_cmd") | decision)"
+expect "project setup: the global guard steps aside" allow "$got"
+got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$O" && sh -c "$(hook_cmd "$O/.agents/hooks.json" 'd["agflow-command-guard"]["PreToolUse"][0]["hooks"][0]["command"]')") | decision)"
+expect "project setup: the project's guard denies" deny "$got"
+expect "AGENT_SETUP must be global or project" 1 "$(printf 'AGENT_SETUP=both\n' >> "$O/.agflow.conf"; "$AF_SRC/update.sh" "$O" >/dev/null 2>&1; echo $?)"
 
 # install-kit.sh: same files twice is a no-op; current points at this version.
 expect "install-kit twice changes nothing" "$AGFLOW_KIT_HOME/$(cat "$AF_SRC/VERSION")" "$("$AF_SRC/install-kit.sh")"
 expect "kit current points at this version" "$(cat "$AF_SRC/VERSION")" "$(readlink "$AGFLOW_KIT_HOME/current")"
+expect "install-kit twice: no new backup" "1 1" "$(ls "$CLAUDE_CONFIG_DIR"/settings.json.agflow-backup-* | wc -l) $(ls "$AGFLOW_GEMINI_CONFIG"/hooks.json.agflow-backup-* | wc -l)"
+"$AF_SRC/install-kit.sh" --remove-global >/dev/null
+expect "remove-global: agflow's skills and hooks leave, the user's stay" "no no mine mine" "$([[ -e "$CLAUDE_CONFIG_DIR/skills/agflow-plan" ]] && echo yes || echo no) $(grep -q 'agflow' "$AGFLOW_GEMINI_CONFIG/hooks.json" && echo yes || echo no) $(python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); g = json.load(open(sys.argv[2])); print(c["hooks"]["PostToolUse"][0]["hooks"][0]["command"], g["mine"]["Stop"][0]["command"])' "$CLAUDE_CONFIG_DIR/settings.json" "$AGFLOW_GEMINI_CONFIG/hooks.json")"
 
 echo "e2e-local: $pass passed, $fail failed"
 ((fail == 0))

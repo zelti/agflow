@@ -7,9 +7,15 @@
 # .agflow/hooks/ for worktrees opened before 2.1). The project's files change only when the rules,
 # skills or hook entries change, not with every kit version.
 #
+# Since 2.3 the skills and hooks are installed once per user too (installer/global.sh, run by
+# install-kit.sh), so a project keeps only .agflow.conf, .agflow/crew, the rules and Claude's
+# permission rules. AGENT_SETUP=project in .agflow.conf writes the skills and hooks into the
+# project as before (for a repository whose agents must run agflow's hooks wherever it is cloned).
+#
 # Ownership:
 #   managed   .agflow/** (except extra-*.json and the board/cache folders), .claude/settings.json,
-#             .agents/hooks.json, .claude/skills/{coordinate,plan,verify}, .agents/skills/{…},
+#             and with AGENT_SETUP=project also .agents/hooks.json and the skills
+#             (.claude/skills/agflow-{coordinate,plan,verify}, .agents/skills/agflow-…),
 #             the agflow block of AGENTS.md (or .ai/guidelines/agflow.md with Boost),
 #             the agflow block of .dockerignore and .gitattributes (only when the project has them)
 #   project   .agflow.conf, everything in AGENTS.md outside the markers, CLAUDE.md when it is
@@ -173,6 +179,7 @@ load_conf() { # conf file
     BOARD="local"
     ADAPTER="node"
     AGENTS="claude antigravity"
+    AGENT_SETUP="global"
     SITE_NAME="$(basename "$(dirname "$(git -C "$PROJECT" rev-parse --path-format=absolute --git-common-dir)")")"
     INTEGRATION_BRANCH="develop"
     RELEASE_BRANCH="main"
@@ -198,6 +205,8 @@ load_conf() { # conf file
     done
     # shellcheck disable=SC1090
     source "$1"
+    [[ "$AGENT_SETUP" == global || "$AGENT_SETUP" == project ]] \
+        || { echo "AGENT_SETUP must be global or project (it is '$AGENT_SETUP')." >&2; exit 1; }
     HAS_SITE=false
     declare -F af_site_url >/dev/null && HAS_SITE=true
 }
@@ -221,12 +230,10 @@ sync_project() { # conf file
     load_conf "$conf"
 
     export AF_VERSION KIT_MIN INTEGRATION_BRANCH RELEASE_BRANCH LABEL_AGENT_PREFIX LABEL_BLOCKED LABEL_READY
-    export BOARD_DESCRIPTION SITE_URL_PATTERN VERIFY_NOTES
+    export BOARD_DESCRIPTION SITE_URL_PATTERN
     BOARD_DESCRIPTION="$(bd_describe)"
     SITE_URL_PATTERN=""
     [[ "$HAS_SITE" == true ]] && SITE_URL_PATTERN="$(af_site_url '<n>')"
-    VERIFY_NOTES=""
-    [[ -f "$AF_SRC/templates/skills/verify/adapters/$ADAPTER.md" ]] && VERIFY_NOTES="$(cat "$AF_SRC/templates/skills/verify/adapters/$ADAPTER.md")"$'\n'
 
     # 1. The entry point: .agflow/crew forwards to the kit installed on the machine. The 2.0 scripts
     #    (VERSION, lib.sh, adapter.sh…) leave through the MANIFEST below. The hook forwarders serve
@@ -248,22 +255,25 @@ sync_project() { # conf file
         agent="$(basename "$f" .sh)"
         [[ " $AGENTS " == *" $agent "* ]] && continue
         rel="$(bash -c 'source "$1"; "$2_settings_file"' _ "$f" "$agent")"
-        if [[ -n "$rel" && -f "$PROJECT/$rel" ]] && grep -q 'hooks/on-stop.sh' "$PROJECT/$rel"; then
+        if [[ -n "$rel" && -f "$PROJECT/$rel" ]] && grep -qE 'hooks/on-stop.sh|git push origin' "$PROJECT/$rel"; then
             remove "$rel"
             note "AGENTS leaves out $agent: removed agflow's $rel."
         fi
     done
 
-    # 3. Skills, identical for every agent, in each agent's skills folder. verify only when the
-    #    stack has a site.
-    for skill in coordinate plan verify; do
-        [[ "$skill" == verify && "$HAS_SITE" != true ]] && continue
-        render "$AF_SRC/templates/skills/$skill/SKILL.md" "$SYNC_TMP/$skill.md"
-        for agent in $AGENTS; do
-            f="$("${agent}_skills_dir")"
-            put "$f/$skill/SKILL.md" "$SYNC_TMP/$skill.md" 644; managed "$f/$skill/SKILL.md"
+    # 3. Skills: installed once per user (install-kit.sh), or with AGENT_SETUP=project in each
+    #    agent's skills folder of the project. The 2.2 copies (coordinate, plan, verify) leave
+    #    through the MANIFEST below.
+    if [[ "$AGENT_SETUP" == project ]]; then
+        for f in "$AF_SRC"/templates/skills/agflow-*/SKILL.md; do
+            skill="$(basename "$(dirname "$f")")"
+            [[ "$skill" == agflow-verify && "$HAS_SITE" != true ]] && continue
+            for agent in $AGENTS; do
+                rel="$("${agent}_skills_dir")/$skill/SKILL.md"
+                put "$rel" "$f" 644; managed "$rel"
+            done
         done
-    done
+    fi
 
     # Files managed by the previous version that this one no longer writes (read before removing:
     # the 1.x manifest lists itself).

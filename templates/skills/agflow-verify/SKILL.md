@@ -1,6 +1,6 @@
 ---
-name: verify
-description: Checks a ticket's UI change in the browser before opening the PR. Looks at the worktree's site at 412 px and 1280 px, looks for horizontal scroll and console errors, tries one case that must fail, walks the main flow end to end and leaves the evidence in the PR. Use it whenever the ticket touches views, components or styles.
+name: agflow-verify
+description: Checks a ticket's UI change in the browser before opening the PR. Looks at the worktree's site at 412 px and 1280 px, looks for horizontal scroll and console errors, tries one case that must fail, walks the main flow end to end and leaves the evidence in the PR. Use it whenever the ticket touches views, components or styles. Only in projects that use agflow (a .agflow.conf at the repository's root); elsewhere ignore it.
 ---
 
 # Verify a change in the browser
@@ -12,8 +12,9 @@ Write the PR evidence in the project's language (see the project rules), even th
 ## Before starting
 
 - The worktree must be built: `.agflow/crew check <n>` builds it when the frontend changed.
-- The ticket's site: `{{SITE_URL_PATTERN}}` (`.agflow/crew wt url <n>` prints it). It has its own data, so you can create records without affecting anyone.
-{{VERIFY_NOTES}}
+- The ticket's site: `.agflow/crew wt url <n>` prints it. It has its own data, so you can create records without affecting anyone. If it prints nothing, the project has no site: skip this check.
+- The project rules (AGENTS.md) say how to log in and how to start the dev server for this stack.
+
 ## What to check
 
 Use whatever browser you have: Playwright, the Chrome extension or Antigravity's built-in browser.

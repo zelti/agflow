@@ -1,0 +1,37 @@
+{
+  "agflow-on-stop": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity stop; fi; printf '{\"decision\":\"stop\"}\\n'",
+        "timeout": 900
+      }
+    ]
+  },
+  "agflow-command-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity guard; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ \"${AGFLOW_READ_ONLY:-}\" = 1 ] || { [ -n \"$r\" ] && [ -f \"${r%/*}/.agflow.conf\" ]; }; then printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; else printf '{\"decision\":\"allow\"}\\n'; fi",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity guard; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ \"${AGFLOW_READ_ONLY:-}\" = 1 ] || { [ -n \"$r\" ] && [ -f \"${r%/*}/.agflow.conf\" ]; }; then printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; else printf '{\"decision\":\"allow\"}\\n'; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
