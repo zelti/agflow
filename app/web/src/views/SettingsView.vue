@@ -7,6 +7,47 @@ import SignIcon from "../components/SignIcon.vue";
 import { t, locale, setLocale, type Locale } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { pushState, enablePush, disablePush, type PushState } from "../push.ts";
+import { api } from "../api.ts";
+import { MODEL_PRESETS, presetBody } from "../models.ts";
+
+/** config.json "review": automatic review of workers' PRs, and who reviews ("" = the other company). */
+interface ReviewConfig {
+  auto?: boolean;
+  rounds?: number;
+  agent?: string;
+  model?: string;
+}
+const review = ref<ReviewConfig>();
+const reviewWho = ref("");
+const reviewSaved = ref(false);
+const reviewError = ref("");
+async function loadReview() {
+  try {
+    review.value = await api.get<ReviewConfig>("/config/review");
+    reviewWho.value = review.value.agent && review.value.model ? `${review.value.agent}:${review.value.model}` : "";
+  } catch (e) {
+    reviewError.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  }
+}
+async function saveReview(change: Partial<ReviewConfig>) {
+  reviewSaved.value = false;
+  reviewError.value = "";
+  const next: ReviewConfig = { ...review.value, ...change };
+  if (!next.agent || !next.model) {
+    delete next.agent;
+    delete next.model;
+  }
+  try {
+    review.value = await api.put<ReviewConfig>("/config/review", next);
+    reviewSaved.value = true;
+  } catch (e) {
+    reviewError.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  }
+}
+function pickReviewer() {
+  const body = presetBody(reviewWho.value);
+  void saveReview({ agent: body.agent, model: body.model });
+}
 
 const panel = usePanel();
 const router = useRouter();
@@ -15,6 +56,7 @@ const busy = ref(false);
 const error = ref("");
 
 onMounted(async () => {
+  void loadReview();
   push.value = await pushState().catch(() => "unsupported" as const);
 });
 
@@ -73,6 +115,38 @@ const languages: { value: Locale; label: string }[] = [
         </button>
       </template>
       <p v-if="error" role="alert" class="mt-3 font-bold text-stop">{{ error }}</p>
+    </section>
+
+    <section class="mb-8" aria-labelledby="review-h">
+      <h2 id="review-h" class="sign mb-1 text-[1.4rem]">{{ t("settings.review") }}</h2>
+      <p class="mb-3 max-w-prose text-ink-2">{{ t("settings.reviewHint") }}</p>
+      <template v-if="review">
+        <fieldset class="mb-4">
+          <legend class="mb-1 font-bold">{{ t("settings.reviewAuto") }}</legend>
+          <div class="grid grid-cols-2 border-2 border-ink">
+            <label
+              v-for="opt in [{ value: true, label: t('settings.reviewOn') }, { value: false, label: t('settings.reviewOff') }]"
+              :key="String(opt.value)"
+              class="flex min-h-12 cursor-pointer items-center justify-center px-2 text-center font-bold leading-tight first:border-r-2 first:border-ink has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ink"
+              :class="(review.auto ?? true) === opt.value ? 'bg-ink text-plate' : 'bg-plate hover:bg-plate-2'"
+            >
+              <input type="radio" name="review-auto" class="sr-only" :checked="(review.auto ?? true) === opt.value" @change="saveReview({ auto: opt.value })" />
+              {{ opt.label }}
+            </label>
+          </div>
+        </fieldset>
+        <label for="review-who" class="mb-1 block font-bold">{{ t("settings.reviewWho") }}</label>
+        <select id="review-who" v-model="reviewWho" class="field mb-4 min-h-11 w-full py-1.5" @change="pickReviewer">
+          <option value="">{{ t("settings.reviewSuggested") }}</option>
+          <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+        </select>
+        <label for="review-rounds" class="mb-1 block font-bold">{{ t("settings.reviewRounds") }}</label>
+        <select id="review-rounds" class="field min-h-11 w-24 py-1.5" :value="review.rounds ?? 2" @change="saveReview({ rounds: Number(($event.target as HTMLSelectElement).value) })">
+          <option v-for="n in [1, 2, 3]" :key="n" :value="n">{{ n }}</option>
+        </select>
+      </template>
+      <p v-if="reviewSaved" role="status" class="mt-3 flex items-center gap-2 font-bold"><SignIcon sign="ok" :size="20" /> {{ t("settings.saved") }}</p>
+      <p v-if="reviewError" role="alert" class="mt-3 font-bold text-stop">{{ reviewError }}</p>
     </section>
 
     <button class="btn btn-line w-full" @click="logout"><Icon name="logout" /> {{ t("settings.logout") }}</button>

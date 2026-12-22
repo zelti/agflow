@@ -139,6 +139,26 @@ async function handoff() {
   }
 }
 
+/** A worker whose turn ended may have its PR reviewed by another model, picked here ("" = the other company). */
+const canReview = computed(() => info.value?.role === "worker" && !!info.value.ticket && state.value === "idle" && open.value);
+const reviewOpen = ref(false);
+const reviewPreset = ref("");
+const reviewing = ref(false);
+const reviewNote = ref("");
+async function askReview() {
+  reviewing.value = true;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/review`, presetBody(reviewPreset.value));
+    reviewOpen.value = false;
+    reviewNote.value = t("session.reviewStarted");
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    reviewing.value = false;
+  }
+}
+
 async function cancel() {
   await api.post(`/sessions/${encodeURIComponent(props.id)}/cancel`).catch(() => {});
 }
@@ -299,6 +319,23 @@ function toolSign(status?: string) {
         </div>
       </li>
     </ol>
+
+    <section v-if="canReview" class="mt-4 border-2 border-ink bg-white p-3">
+      <button v-if="!reviewOpen" class="btn btn-line" @click="reviewOpen = true"><Icon name="plan" /> {{ t("session.review") }}</button>
+      <template v-else>
+        <p class="text-[0.92rem]">{{ t("session.reviewHint") }}</p>
+        <label for="review-pick" class="mt-2 block font-bold">{{ t("settings.reviewWho") }}</label>
+        <select id="review-pick" v-model="reviewPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
+          <option value="">{{ t("settings.reviewSuggested") }}</option>
+          <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+        </select>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <button class="btn btn-line" type="button" @click="reviewOpen = false">{{ t("suggest.cancel") }}</button>
+          <button class="btn bg-safe-ink text-white border-safe-ink" type="button" :disabled="reviewing" @click="askReview">{{ t("session.reviewGo") }}</button>
+        </div>
+      </template>
+      <p v-if="reviewNote" role="status" class="mt-2 font-bold">{{ reviewNote }}</p>
+    </section>
 
     <section v-if="planReady && info?.ticket" class="mt-4 flex items-start gap-2.5 border-[3px] border-ink bg-white p-3" aria-live="polite">
       <SignIcon sign="ok" :size="24" class="mt-0.5 shrink-0" />

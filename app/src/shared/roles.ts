@@ -47,6 +47,11 @@ export const ROLE_POLICIES: Record<Role, RolePolicy> = {
     writes: true, ticket: true, worktree: true, conversation: false,
     savesPlan: false, reportsTurnEnd: true, launchesSessions: false,
   },
+  // Reads a worker's PR in its worktree; agflow posts its review on the PR and hands the findings to the worker.
+  reviewer: {
+    writes: false, ticket: true, worktree: false, conversation: false,
+    savesPlan: false, reportsTurnEnd: false, launchesSessions: false,
+  },
 };
 
 export function policy(role: Role): RolePolicy {

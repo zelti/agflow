@@ -6,14 +6,15 @@ import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
-import { AGENT_KINDS, ROLES, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
+import { AGENT_KINDS, ROLES, type ModelChoice, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 import { policy } from "../shared/roles.ts";
 import { driverFor } from "./agents/index.ts";
 import { ESTIMATE_FORMAT, parseEstimate, suggest, type Estimate } from "../shared/balancer.ts";
 import { spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { readConfText } from "./projects.ts";
-import { chooseModel, loadConfig } from "./config.ts";
+import { chooseModel, loadConfig, updateConfig } from "./config.ts";
+import { commentOnPr, describe as describeChoice, fixPrompt, parseVerdict, prDiffBase, reviewerFor, reviewPrompt, type ReviewerPick } from "./review.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
@@ -44,6 +45,8 @@ const StartBody = z.object({
 });
 const HandoffBody = z.object({ agent: z.enum(AGENT_KINDS), model: z.string().min(1), effort: z.string().optional() });
 const PromptBody = z.object({ text: z.string().min(1) });
+const ReviewBody = z.object({ agent: z.enum(AGENT_KINDS).optional(), model: z.string().optional(), effort: z.string().optional() });
+const ReviewConfigBody = ReviewBody.extend({ auto: z.boolean().optional(), rounds: z.number().int().min(1).max(5).optional() });
 const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
 
 /** Lowest agflow version whose command guard enforces read-only sessions for Antigravity. */
@@ -78,7 +81,10 @@ export function createApp(deps: ServerDeps): Hono {
     if (event.type === "turn-end" && policy(child.role).reportsTurnEnd && !policy(child.role).savesPlan && !autoTurns.has(child.id)) {
       tellParent(child, "turn-end");
     }
-    if (event.type === "state" && (event.state === "closed" || event.state === "failed")) tellParent(child, event.state);
+    // A session whose turn ends are not news (a reviewer: agflow reports its verdict) is not news when it closes either.
+    if (event.type === "state" && (event.state === "closed" || event.state === "failed") && policy(child.role).reportsTurnEnd) {
+      tellParent(child, event.state);
+    }
   });
 
   // Each project with the kit version of its main folder; kitLatest is the version of the agflow
@@ -140,12 +146,88 @@ export function createApp(deps: ServerDeps): Hono {
     kitSession?: { agent: string; id: string };
     /** Called with a planner's saved plan (undefined: it gave none) instead of telling its parent (an escalation's planner). */
     onPlanSaved?: (plan: string | undefined) => void;
+    /** Called with the reply of a session that saves no plan (a reviewer), undefined if its turn failed. */
+    onDone?: (reply: string | undefined) => void;
   };
 
   /** Workers whose current turn agflow started (not the user): their turn end is judged, and maybe escalated. */
   const autoTurns = new Set<string>();
   /** Escalations so far, per worker session. */
   const escalations = new Map<string, number>();
+  /** Reviews of each worker's PR so far, and whether one approved it. */
+  const reviews = new Map<string, { rounds: number; approved?: boolean }>();
+
+  /** Starts a review of the worker's PR by another model; its verdict goes on the PR and back to the worker. */
+  const startReview = async (session: Session, project: Project, ticket: number, pr: string, pick?: ReviewerPick) => {
+    const info = session.info;
+    const config = loadConfig();
+    const max = config.review?.rounds ?? 2;
+    const state = reviews.get(info.id) ?? { rounds: 0 };
+    state.rounds += 1;
+    reviews.set(info.id, state);
+    const round = state.rounds;
+    const chosen = pick?.agent || pick?.model ? pick : config.review?.agent || config.review?.model ? config.review : undefined;
+    let choice: ModelChoice;
+    if (chosen) {
+      choice = chooseModel("reviewer", config, {
+        ...(chosen.agent ? { agent: chosen.agent } : {}),
+        ...(chosen.model ? { model: chosen.model } : {}),
+        ...(chosen.effort ? { effort: chosen.effort } : {}),
+      });
+    } else {
+      const suggested = reviewerFor(info, await ticketEstimate(project, ticket), deps.quota(), config.excluded ?? []);
+      if (!suggested) {
+        tellParent(info, "turn-end", ` Its PR is open (${pr}), but no model can review it: every pool is in reserve. Tell the user.`);
+        return;
+      }
+      choice = suggested.choice;
+    }
+    const by = describeChoice(choice);
+    session.emit({ type: "agent-text", text: `\n\n[agflow: PR ${pr} goes to review by ${by} (round ${round} of ${max}).]\n\n` });
+    const base = await prDiffBase(info.cwd, pr);
+    await startSession({
+      project: project.name,
+      role: "reviewer",
+      ticket,
+      agent: choice.agent,
+      model: choice.model,
+      ...(choice.effort ? { effort: choice.effort } : {}),
+      cwd: info.cwd,
+      ...(info.parent ? { parent: info.parent } : {}),
+      prompt: reviewPrompt(info, pr, base, round, max),
+      onDone: (reply) => void afterReview(session, project, ticket, pr, by, round, max, reply),
+    });
+  };
+
+  const afterReview = async (session: Session, project: Project, ticket: number, pr: string, by: string, round: number, max: number, reply: string | undefined) => {
+    const info = session.info;
+    if (!reply) {
+      tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review by ${by} gave no answer. Tell the user.`);
+      return;
+    }
+    await commentOnPr(info.cwd, pr, `**Review by ${by}** (agflow, round ${round} of ${max})\n\n${reply}`).catch((error: unknown) =>
+      session.emit({ type: "agent-text", text: `\n\n[agflow: could not post the review on the PR: ${error instanceof Error ? error.message : String(error)}]\n\n` }),
+    );
+    const verdict = parseVerdict(reply);
+    if (manager.get(info.id) !== session) return;
+    if (verdict === "approve") {
+      const state = reviews.get(info.id);
+      if (state) state.approved = true;
+      session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} reviewed the PR and approved it.]\n\n` });
+      tellParent(info, "turn-end", ` Its PR (${pr}) was reviewed by ${by} and approved: tell the user it is ready to merge.`);
+    } else if (verdict === "changes" && round < max) {
+      session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} asks for changes on the PR; the worker goes on with them.]\n\n` });
+      driveWorker(session, project, ticket, fixPrompt(reply, by));
+    } else {
+      tellParent(
+        info,
+        "turn-end",
+        verdict === "changes"
+          ? ` Its PR (${pr}) still has review findings after ${max} review round(s) (see the PR): tell the user.`
+          : ` Its PR (${pr}) was reviewed by ${by}, but the review has no verdict (see the PR). Tell the user.`,
+      );
+    }
+  };
 
   /** Runs one agflow-driven turn of a worker, then judges where it left the ticket. */
   const driveWorker = (session: Session, project: Project, ticket: number, prompt: string) => {
@@ -161,10 +243,23 @@ export function createApp(deps: ServerDeps): Hono {
 
   const afterWorkerTurn = async (session: Session, project: Project, ticket: number) => {
     const info = session.info;
+    let pr: string | undefined;
     const outcome = await workerOutcome(ticket, {
       board: () => board.summary(project),
-      openPr: () => openPrOf(info.cwd, projectRepo(project.path)),
+      openPr: async () => (pr = await openPrOf(info.cwd, projectRepo(project.path))),
     }).catch(() => "unknown" as const);
+    // A PR agflow's worker just opened (or updated after a review) goes to review, unless that is turned off.
+    if (outcome === "pr-open" && pr && manager.get(info.id) === session) {
+      const review = loadConfig().review;
+      const state = reviews.get(info.id) ?? { rounds: 0 };
+      if ((review?.auto ?? true) && !state.approved && state.rounds < (review?.rounds ?? 2)) {
+        autoTurns.delete(info.id);
+        await startReview(session, project, ticket, pr).catch((error: unknown) =>
+          tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review could not start (${error instanceof Error ? error.message : String(error)}). Tell the user.`),
+        );
+        return;
+      }
+    }
     const max = loadConfig().escalations ?? 2;
     const round = (escalations.get(info.id) ?? 0) + 1;
     if (outcome !== "stuck" || round > max || manager.get(info.id) !== session) {
@@ -222,6 +317,7 @@ export function createApp(deps: ServerDeps): Hono {
    */
   const startSession = async (body: StartRequest): Promise<SessionInfo> => {
     const project = await requireProject(projects, body.project);
+    if (body.role === "reviewer" && !body.onDone) throw new Error("a review starts from a worker's session: POST /sessions/<id>/review");
     const rules = policy(body.role);
     const config = loadConfig();
     const picked = body.agent || body.model;
@@ -280,10 +376,16 @@ export function createApp(deps: ServerDeps): Hono {
             else tellParent(session.info, "plan-saved");
           } else if (body.onPlanSaved) body.onPlanSaved(undefined);
           else if (rules.savesPlan) tellParent(session.info, "turn-end");
+          else if (body.onDone) {
+            body.onDone(reply || undefined);
+            // Its work is on the PR now; the session would only sit idle.
+            void session.close().catch(() => {});
+          }
         })
         .catch((error: unknown) => {
           session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
           body.onPlanSaved?.(undefined);
+          body.onDone?.(undefined);
         });
     }
     return info;
@@ -357,6 +459,35 @@ export function createApp(deps: ServerDeps): Hono {
   /** A read-only chat may make changes from now on; the conversation goes on in the same session. */
   app.post("/sessions/:id/allow-changes", async (c) => {
     return c.json(await manager.allowChanges(c.req.param("id")));
+  });
+
+  /** Review the worker's open PR now, by the model picked (or the other company's, as the balancer suggests). */
+  app.post("/sessions/:id/review", async (c) => {
+    const session = manager.require(c.req.param("id"));
+    const info = session.info;
+    const raw: unknown = await c.req.json().catch(() => ({}));
+    const pick = ReviewBody.parse(raw);
+    if (info.role !== "worker" || !info.ticket) throw new Error("only a worker's PR can be reviewed");
+    if (info.state !== "idle") throw new Error("wait until the worker ends its turn");
+    const project = await requireProject(projects, info.project);
+    const pr = await openPrOf(info.cwd, projectRepo(project.path));
+    if (!pr) throw new Error("this ticket's branch has no open PR yet");
+    // Asked by hand: a fresh count of rounds.
+    reviews.set(info.id, { rounds: 0 });
+    await startReview(session, project, info.ticket, pr, {
+      ...(pick.agent ? { agent: pick.agent } : {}),
+      ...(pick.model ? { model: pick.model } : {}),
+      ...(pick.effort ? { effort: pick.effort } : {}),
+    });
+    return c.json({ ok: true, pr });
+  });
+
+  /** The review settings (config.json "review"). */
+  app.get("/config/review", (c) => c.json(loadConfig().review ?? {}));
+  app.put("/config/review", async (c) => {
+    const body = ReviewConfigBody.parse(await c.req.json());
+    const review = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined && v !== ""));
+    return c.json(updateConfig({ review: Object.keys(review).length ? review : undefined }).review ?? {});
   });
 
   app.post("/sessions/:id/release", async (c) => {

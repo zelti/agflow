@@ -16,7 +16,7 @@ export type Pool = "agy:gemini" | "agy:claude" | "claude-code";
 export const POOLS: readonly Pool[] = ["agy:gemini", "agy:claude", "claude-code"];
 
 /** What a session is for. What each role may do lives in shared/roles.ts. */
-export const ROLES = ["chat", "free", "coordinator", "planner", "worker"] as const;
+export const ROLES = ["chat", "free", "coordinator", "planner", "worker", "reviewer"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** A folder where agflow is installed (it has a .agflow.conf). */
