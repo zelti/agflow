@@ -16,11 +16,22 @@ export interface StopReply {
   exitCode: number;
 }
 
+export type ModelLevel = "low" | "medium" | "high" | "xhigh";
+
 export interface ModelOption {
-  /** The id the agent expects. */
+  /** The id the agent expects (its default level, for a model with levels). */
   id: string;
   /** Short name for the panel, e.g. "Neon". */
   label: string;
+  /** The levels (reasoning effort) it can run at, cheapest first. */
+  levels?: readonly ModelLevel[];
+  /** How the level is given: in the model id ("gemini-4-neon-high", Antigravity) or as the effort (Claude Code). */
+  levelVia?: "id" | "effort";
+}
+
+/** The model id and effort for a model at a level. */
+export function atLevel(model: ModelOption, level: ModelLevel): { model: string; effort?: string } {
+  return model.levelVia === "effort" ? { model: model.id, effort: level } : { model: model.id.replace(/-(low|medium|high|xhigh)$/, `-${level}`) };
 }
 
 export interface AgentKitInfo {
@@ -96,12 +107,15 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     pools: ["agy:gemini", "agy:claude"],
     defaultModel: "gemini-4-hydrogen-medium",
     models: [
-      { id: "gemini-4-hydrogen-medium", label: "Hydrogen" },
-      { id: "gemini-4-neon-medium", label: "Neon" },
+      { id: "gemini-4-hydrogen-medium", label: "Hydrogen", levels: ["low", "medium", "high", "xhigh"], levelVia: "id" },
+      { id: "gemini-helium-medium", label: "Helium", levels: ["low", "medium", "high", "xhigh"], levelVia: "id" },
+      { id: "gemini-4-neon-medium", label: "Neon", levels: ["low", "medium", "high", "xhigh"], levelVia: "id" },
+      { id: "gemini-4-carbon-medium", label: "Carbon", levels: ["low", "medium", "high"], levelVia: "id" },
       // Plans with a big model (read-only) and builds with Hydrogen in one conversation; it decides the effort.
       { id: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
       { id: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
-      { id: "claude-opus-5-5-medium", label: "Opus" },
+      { id: "claude-sonnet-5-5-medium", label: "Sonnet", levels: ["low", "medium", "high"], levelVia: "id" },
+      { id: "claude-opus-5-5-medium", label: "Opus", levels: ["low", "medium", "high"], levelVia: "id" },
     ],
     // Claude models inside Antigravity spend Antigravity's own Claude quota.
     poolOf: (model) => (model.startsWith("claude-") ? "agy:claude" : "agy:gemini"),
@@ -136,8 +150,8 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     defaultModel: "sonnet",
     models: [
       { id: "haiku", label: "Haiku" },
-      { id: "sonnet", label: "Sonnet" },
-      { id: "opus", label: "Opus" },
+      { id: "sonnet", label: "Sonnet", levels: ["low", "medium", "high"], levelVia: "effort" },
+      { id: "opus", label: "Opus", levels: ["low", "medium", "high"], levelVia: "effort" },
     ],
     poolOf: () => "claude-code",
     resumeCommand: (cwd, id) => `cd ${cwd} && claude --resume ${id}`,
@@ -165,7 +179,7 @@ export function agentByKitName(name: string): AgentInfo | undefined {
 export function modelLabel(model: string): string {
   const orchestrator = /^gemini-pro-orchestrator(?:-([a-z]+))?$/.exec(model);
   if (orchestrator) return `Orchestrator ${orchestrator[1] ? orchestrator[1].charAt(0).toUpperCase() + orchestrator[1].slice(1) : "Carbon"}`;
-  const named = /^(?:gemini-\d+-)?([a-z]+)(?:-\d+(?:-\d+)?)?(?:-(low|medium|high|xhigh))?$/i.exec(model.replace(/^claude-/, ""));
+  const named = /^(?:gemini-(?:\d+-)?)?([a-z]+)(?:-\d+(?:-\d+)?)?(?:-(low|medium|high|xhigh))?$/i.exec(model.replace(/^claude-/, ""));
   if (!named?.[1]) return model;
   const name = named[1].charAt(0).toUpperCase() + named[1].slice(1);
   return named[2] ? `${name} ${named[2]}` : name;

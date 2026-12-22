@@ -3,12 +3,13 @@ import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
+import ModelOptions from "../components/ModelOptions.vue";
 import SignIcon from "../components/SignIcon.vue";
 import { t, locale, setLocale, type Locale } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { pushState, enablePush, disablePush, type PushState } from "../push.ts";
 import { api } from "../api.ts";
-import { MODEL_PRESETS, presetBody } from "../models.ts";
+import { presetBody, presetValue } from "../models.ts";
 
 /** config.json "review": automatic review of workers' PRs, and who reviews ("" = the other company). */
 interface ReviewConfig {
@@ -17,6 +18,7 @@ interface ReviewConfig {
   user?: "always" | "ui" | "never";
   agent?: string;
   model?: string;
+  effort?: string;
 }
 const review = ref<ReviewConfig>();
 const reviewWho = ref("");
@@ -25,7 +27,7 @@ const reviewError = ref("");
 async function loadReview() {
   try {
     review.value = await api.get<ReviewConfig>("/config/review");
-    reviewWho.value = review.value.agent && review.value.model ? `${review.value.agent}:${review.value.model}` : "";
+    reviewWho.value = presetValue(review.value.agent, review.value.model, review.value.effort);
   } catch (e) {
     reviewError.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
   }
@@ -47,7 +49,7 @@ async function saveReview(change: Partial<ReviewConfig>) {
 }
 function pickReviewer() {
   const body = presetBody(reviewWho.value);
-  void saveReview({ agent: body.agent, model: body.model });
+  void saveReview({ agent: body.agent, model: body.model, effort: body.effort });
 }
 
 const panel = usePanel();
@@ -139,7 +141,7 @@ const languages: { value: Locale; label: string }[] = [
         <label for="review-who" class="mb-1 block font-bold">{{ t("settings.reviewWho") }}</label>
         <select id="review-who" v-model="reviewWho" class="field mb-4 min-h-11 w-full py-1.5" @change="pickReviewer">
           <option value="">{{ t("settings.reviewSuggested") }}</option>
-          <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+          <ModelOptions />
         </select>
         <label for="review-rounds" class="mb-1 block font-bold">{{ t("settings.reviewRounds") }}</label>
         <select id="review-rounds" class="field min-h-11 w-24 py-1.5" :value="review.rounds ?? 2" @change="saveReview({ rounds: Number(($event.target as HTMLSelectElement).value) })">
