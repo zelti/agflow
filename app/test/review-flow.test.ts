@@ -98,11 +98,14 @@ test("a worker's PR is reviewed by the other company, fixed, and approved", asyn
   });
   expect(res.status).toBe(200);
 
-  // worker, review (changes), worker's fix, review (approve).
-  await until(() => prompts().length >= 4 && comments().length >= 2);
+  // worker, review (changes), worker's fix, review (approve), worker merges.
+  await until(() => prompts().length >= 5 && comments().length >= 2);
   await Bun.sleep(500);
   const all = prompts();
-  expect(all).toHaveLength(4);
+  expect(all).toHaveLength(5);
+  // The worker is told not to merge before the review, and to merge after the approval.
+  expect(all[0]).toContain("Do not merge it");
+  expect(all[4]).toContain("approved it. Now merge it");
   expect(all.filter((p) => p.includes("Review the pull request"))).toHaveLength(2);
   expect(all.filter((p) => p.includes("asks for changes"))).toHaveLength(1);
   expect(comments()).toHaveLength(2);

@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { readConfText } from "./projects.ts";
 import { chooseModel, loadConfig, updateConfig } from "./config.ts";
-import { commentOnPr, describe as describeChoice, fixPrompt, parseVerdict, prDiffBase, reviewerFor, reviewPrompt, type ReviewerPick } from "./review.ts";
+import { commentOnPr, describe as describeChoice, fixPrompt, mergePrompt, parseVerdict, prDiffBase, reviewerFor, reviewPrompt, type ReviewerPick } from "./review.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
@@ -213,8 +213,8 @@ export function createApp(deps: ServerDeps): Hono {
     if (verdict === "approve") {
       const state = reviews.get(info.id);
       if (state) state.approved = true;
-      session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} reviewed the PR and approved it.]\n\n` });
-      tellParent(info, "turn-end", ` Its PR (${pr}) was reviewed by ${by} and approved: tell the user it is ready to merge.`);
+      session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} reviewed the PR and approved it; the worker merges it.]\n\n` });
+      driveWorker(session, project, ticket, mergePrompt(pr, by));
     } else if (verdict === "changes" && round < max) {
       session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} asks for changes on the PR; the worker goes on with them.]\n\n` });
       driveWorker(session, project, ticket, fixPrompt(reply, by));
@@ -351,7 +351,7 @@ export function createApp(deps: ServerDeps): Hono {
     let prompt = body.prompt;
     if (rules.ticket) {
       if (!body.ticket) throw new Error(`a ${body.role} session needs a ticket number`);
-      prompt ??= defaultPrompt(body.role, body.ticket, manager.store.getPlan(project.name, body.ticket));
+      prompt ??= defaultPrompt(body.role, body.ticket, manager.store.getPlan(project.name, body.ticket), config.review?.auto !== false);
     }
     const id = randomUUID().slice(0, 8);
     if (rules.worktree && body.ticket && !body.cwd) {
@@ -653,14 +653,18 @@ function requireReadOnlyGuard(project: Project): void {
   }
 }
 
-function defaultPrompt(role: Role, ticket: number, plan?: string): string {
+function defaultPrompt(role: Role, ticket: number, plan?: string, reviewed = false): string {
   if (role === "planner") {
     return `Plan ticket #${ticket} with the agflow-plan skill (plan in projects set up before kit 2.3). This session is read-only: do not edit files or the board. ` +
       "Reply with the plan, then end your reply with this estimate block filled in (keep the heading and the YAML keys; " +
       "agflow saves your reply to the ticket and uses the estimate to pick who builds it):\n\n" + ESTIMATE_FORMAT;
   }
   const work = `Work on ticket #${ticket}. agflow already took it and created this worktree; you are inside it. ` +
-    "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.";
+    (reviewed
+      // agflow reviews the PR with another model before the merge (the kit's rule says to merge on green CI).
+      ? "Follow AGENTS.md: implement the ticket, run the checks, open the PR and wait for CI. **Do not merge it**, and do not run `ticket done` or `ticket finish`: " +
+        "another model reviews the PR first, and agflow tells you when to merge. End your turn once the PR is open and CI is green."
+      : "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.");
   if (!plan?.trim()) return work;
   // A planner already wrote the plan: the worker follows it instead of planning again (and spending on it twice).
   return `${work}\n\nThe ticket is planned already: the plan below is also on the ticket. Do not plan again; check it against the code you touch and follow it, commenting on the ticket only meaningful changes.\n\n## Plan\n\n${plan.trim()}`;
