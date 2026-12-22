@@ -22,6 +22,26 @@ import { createWebApp } from "./web.ts";
 
 const QUOTA_EVERY_MS = 5 * 60 * 1000;
 
+/** Phone notification texts, in config.json's "language". */
+const PUSH_TEXT = {
+  es: {
+    permission: "permiso pendiente",
+    planReady: "plan listo",
+    turnEnded: "turno terminado",
+    pausedQuota: "sin cuota, en pausa",
+    pausedBrake: "freno de seguridad, en pausa",
+    failed: "la sesión falló",
+  },
+  en: {
+    permission: "permission waiting",
+    planReady: "plan ready",
+    turnEnded: "turn ended",
+    pausedQuota: "out of quota, paused",
+    pausedBrake: "safety brake, paused",
+    failed: "the session failed",
+  },
+} as const;
+
 export interface ServeOptions {
   /** Port of the web app on 127.0.0.1 (default 7777). */
   port?: number;
@@ -89,8 +109,11 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   void readQuota();
   // Pause a run when its pool runs out or the safety brake trips (config.json "brake" overrides the defaults).
   let brake = DEFAULT_BRAKE;
+  let pushLanguage: keyof typeof PUSH_TEXT = "es";
   try {
-    brake = { ...DEFAULT_BRAKE, ...loadConfig().brake };
+    const config = loadConfig();
+    brake = { ...DEFAULT_BRAKE, ...config.brake };
+    pushLanguage = config.language ?? "es";
   } catch (error) {
     console.error(`agflow: ${error instanceof Error ? error.message : error}; using the default safety brake`);
   }
@@ -128,12 +151,13 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     const url = `/sessions/${session.id}`;
     const event = stored.event;
     let message: { title: string; body: string } | undefined;
-    if (event.type === "permission") message = { title: `${where}: permiso pendiente`, body: event.title.slice(0, 120) };
+    const say = PUSH_TEXT[pushLanguage];
+    if (event.type === "permission") message = { title: `${where}: ${say.permission}`, body: event.title.slice(0, 120) };
     else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd) {
-      message = { title: `${where}: ${policy(session.role).savesPlan ? "plan listo" : "turno terminado"}`, body: event.stopReason };
+      message = { title: `${where}: ${policy(session.role).savesPlan ? say.planReady : say.turnEnded}`, body: event.stopReason };
     } else if (event.type === "paused") {
-      message = { title: `${where}: ${event.reason === "quota" ? "sin cuota, en pausa" : "freno de seguridad, en pausa"}`, body: event.detail };
-    } else if (event.type === "state" && event.state === "failed") message = { title: `${where}: la sesión falló`, body: session.choice.model };
+      message = { title: `${where}: ${event.reason === "quota" ? say.pausedQuota : say.pausedBrake}`, body: event.detail };
+    } else if (event.type === "state" && event.state === "failed") message = { title: `${where}: ${say.failed}`, body: session.choice.model };
     if (!message) return;
     void push.notify({ ...message, url, tag: session.id }).catch((error: unknown) => {
       console.error(`agflow: push failed: ${error instanceof Error ? error.message : error}`);

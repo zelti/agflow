@@ -21,6 +21,8 @@ const Config = z.object({
   roles: z.partialRecord(z.enum(ROLES), Choice).optional(),
   /** Model ids or pools that are never used, e.g. "gemini-4-carbon-medium" or "claude-code". */
   excluded: z.array(z.string()).optional(),
+  /** Language of the phone notifications: "es" (default) or "en". The panel follows the phone's own setting. */
+  language: z.enum(["es", "en"]).optional(),
   /** Safety brake: pause a run that makes this many tool calls, or spends this share (0..1) of its pool. */
   brake: z.object({ toolCalls: z.number().int().positive().optional(), quotaShare: z.number().positive().max(1).optional() }).optional(),
 });
