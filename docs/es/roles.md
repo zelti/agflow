@@ -77,6 +77,7 @@ El planificador termina su plan con un bloque de estimación (tamaño S/M/L/XL, 
 - el nivel sale del tamaño; el riesgo alto, las áreas delicadas (base de datos, login, pagos, seguridad, infraestructura), más de 8 archivos o un ticket delicado lo suben, nunca lo bajan;
 - cada bolsa vale lo menor entre su ventana de 5 horas y la semanal: sobre 30% se usa, entre 15% y 30% se evita, bajo 15% queda en reserva (solo a mano);
 - Claude Code (una bolsa Pro chica) se cuida en los tickets grandes mientras Claude en Antigravity tenga cuota;
+- un ticket que ya tiene plan se construye un nivel más abajo (el plan hizo lo difícil), salvo los de riesgo alto o delicados; tocar la base de datos no lo impide (el planificador marca como riesgo alto una migración peligrosa);
 - el planificador trabaja un nivel más arriba, con techo en "alto".
 
 En la página del proyecto, al tocar **Planificar** o **Ejecutar** en un ticket se abre una confirmación con quién lo haría (la sugerencia), su propio selector de modelo y la cuota; nada arranca hasta que confirmas. Si no eliges modelo ahí, se usa la sugerencia; un modelo elegido ahí, o una elección a mano en el ticket (`plan: agy:claude/claude-opus-5-5-medium` o `work: claude-code/sonnet:high` dentro del bloque), manda. Desde la terminal: `agflow suggest <proyecto> <n>`; el coordinador también lo usa y te ofrece primero su sugerencia.

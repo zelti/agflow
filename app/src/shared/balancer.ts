@@ -69,6 +69,8 @@ export interface BalanceInput {
   excluded?: readonly string[];
   /** At least this level, whatever the estimate (e.g. a planner called in because a worker got stuck). */
   minLevel?: Level;
+  /** A planner already wrote the ticket's plan: the builder only follows it, so it can be one level cheaper. */
+  hasPlan?: boolean;
   now?: Date;
 }
 
@@ -222,10 +224,16 @@ export function suggest(input: BalanceInput): Suggestion | undefined {
 
   const manual = role === "planner" ? estimate?.plan : estimate?.work;
   const sized = estimate ? levelOf(estimate) : undefined;
-  const workLevel = Math.max(sized?.level ?? 1, input.minLevel ?? 0) as Level;
+  const sizedLevel = sized?.level ?? 1;
+  // Rule: with a plan, the hard part (deciding what to do) is done, so a cheaper model builds it; not for high-risk
+  // or sensitive tickets, where a subtle mistake costs more than the quota saved.
+  const cheaper = role === "worker" && !!input.hasPlan && !!estimate && sizedLevel > 0 && estimate.risk !== "high" && !estimate.sensitive;
+  const built = (cheaper ? sizedLevel - 1 : sizedLevel) as Level;
+  const workLevel = Math.max(built, input.minLevel ?? 0) as Level;
   const level: Level = role === "worker" ? workLevel : (Math.min(workLevel, 2) as Level);
   const reasons = sized ? [...sized.reasons] : ["no estimate yet: normal level"];
-  if (input.minLevel !== undefined && input.minLevel > (sized?.level ?? 1)) reasons.push(`at least ${LEVEL_NAMES[input.minLevel]}`);
+  if (cheaper) reasons.push("planned: one level lower to build");
+  if (input.minLevel !== undefined && input.minLevel > built) reasons.push(`at least ${LEVEL_NAMES[input.minLevel]}`);
 
   if (manual) {
     const choice: ModelChoice = { ...manual, pool: AGENTS[manual.agent].poolOf(manual.model) };

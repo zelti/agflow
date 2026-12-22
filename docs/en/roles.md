@@ -77,6 +77,7 @@ The planner ends its plan with an estimate block (size S/M/L/XL, risk, areas, fi
 - the level comes from the size; high risk, sensitive areas (database, auth, payments, security, infrastructure), more than 8 files or a sensitive ticket raise it, never lower it;
 - each pool counts as the lower of its 5-hour and weekly windows: over 30% it's used, 15–30% avoided, under 15% kept in reserve (only by hand);
 - Claude Code (a small Pro pool) is spared on big tickets while Antigravity's Claude has quota;
+- a ticket that already has a plan is built one level lower (the plan did the hard part), except high-risk or sensitive tickets; database work alone does not stop it (the planner marks a dangerous migration as high risk);
 - the planner works one level up, capped at "high".
 
 On the project page, tapping **Plan** or **Run** on a ticket opens a confirmation with who would do it (the suggestion), its own model picker and the quota; nothing starts until you confirm. With no model picked there, the suggestion is used; a model picked there, or a manual choice on the ticket (`plan: agy:claude/claude-opus-5-5-medium` or `work: claude-code/sonnet:high` inside the block), wins. From the terminal: `agflow suggest <project> <n>`; the coordinator runs it too and offers its suggestion first.
