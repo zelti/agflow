@@ -17,9 +17,16 @@ antigravity_stop() { # allow | continue reason
 
 antigravity_skills_dir() { echo .agents/skills; }
 
+antigravity_global_config() { echo "${AGFLOW_GEMINI_CONFIG:-$HOME/.gemini/config}"; }
+antigravity_global_skills_dir() { echo "$(antigravity_global_config)/skills"; }
+antigravity_global_settings_file() { echo "$(antigravity_global_config)/hooks.json"; }
+antigravity_global_hooks_style() { echo keys; }
+
 antigravity_settings_file() { echo .agents/hooks.json; }
 
-# .agents/hooks.json: the Stop hook and the command guard, merged with the project's own extra hooks.
+# .agents/hooks.json: with AGENT_SETUP=project, the Stop hook and the command guard, merged with
+# the project's own extra hooks. With the global setup (default) agflow's hooks live in the user's
+# config, so the file holds only the project's extra hooks, or goes away if it has none.
 antigravity_install() {
     local extra
     if [[ -f "$PROJECT/.agents/hooks.json" ]] && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.agents/hooks.json" \
@@ -27,8 +34,16 @@ antigravity_install() {
         put .agflow/extra-agents-hooks.json "$PROJECT/.agents/hooks.json"
         note "Your previous .agents/hooks.json goes to .agflow/extra-agents-hooks.json and is merged into the managed one. Review it: drop anything the old flow put there."
     fi
-    render "$AF_SRC/templates/agents-hooks.json" "$SYNC_TMP/agents.json"
     extra="$(project_file .agflow/extra-agents-hooks.json .agents-flow/extra-agents-hooks.json)"
+    if [[ "$AGENT_SETUP" != project ]]; then
+        if [[ -f "$extra" ]]; then
+            put_generated .agents/hooks.json "$extra"
+        elif [[ -f "$PROJECT/.agents/hooks.json" ]] && grep -q 'hooks/on-stop.sh' "$PROJECT/.agents/hooks.json"; then
+            remove .agents/hooks.json
+        fi
+        return 0
+    fi
+    render "$AF_SRC/templates/agents-hooks.json" "$SYNC_TMP/agents.json"
     [[ "$DRY_RUN" == true && ! -f "$extra" && -f "$PROJECT/.agents/hooks.json" ]] \
         && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.agents/hooks.json" && extra="$PROJECT/.agents/hooks.json"
     merge_json "$SYNC_TMP/agents.json" "$extra" "$SYNC_TMP/agents-merged.json"

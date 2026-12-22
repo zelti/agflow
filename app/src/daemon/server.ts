@@ -392,7 +392,7 @@ function requireReadOnlyGuard(project: Project): void {
 
 function defaultPrompt(role: Role, ticket: number): string {
   if (role === "planner") {
-    return `Plan ticket #${ticket} with the plan skill. This session is read-only: do not edit files or the board. ` +
+    return `Plan ticket #${ticket} with the agflow-plan skill (plan in projects set up before kit 2.3). This session is read-only: do not edit files or the board. ` +
       "Reply with the plan, then end your reply with this estimate block filled in (keep the heading and the YAML keys; " +
       "agflow saves your reply to the ticket and uses the estimate to pick who builds it):\n\n" + ESTIMATE_FORMAT;
   }

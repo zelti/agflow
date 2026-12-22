@@ -70,7 +70,7 @@ function coordinatorNote(info: SessionInfo): string {
     .join(", ");
   return [
     `[agflow: you are the coordinator of project ${info.project}, in its main folder, talking to the user in the agflow panel.`,
-    "Use the coordinate skill. Keep the main folder up to date: when it has no local changes, run git pull --ff-only at the start and after a PR is merged.",
+    "Use the agflow-coordinate skill (coordinate in projects set up before kit 2.3). Keep the main folder up to date: when it has no local changes, run git pull --ff-only at the start and after a PR is merged.",
     "For each request the user brings, follow this flow and ask before every step:",
     '1. Create the ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user its number and ask whether to plan it.',
     `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session (the model agflow suggests for planning) and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,

@@ -1,6 +1,6 @@
 ---
-name: coordinate
-description: Coordinator role for the ticket board. Use it when the user says "coordinate", asks to split work between agents, to turn a big request into tickets, to review how the board is going, or to prepare a deploy. The coordinator organizes; it does not code tickets.
+name: agflow-coordinate
+description: Coordinator role for the ticket board. Use it when the user says "coordinate", asks to split work between agents, to turn a big request into tickets, to review how the board is going, or to prepare a deploy. The coordinator organizes; it does not code tickets. Only in projects that use agflow (a .agflow.conf at the repository's root); elsewhere ignore it.
 ---
 
 # Coordinate the work between agents
@@ -15,14 +15,14 @@ Talk to the user and write tickets in the project's language (see the project ru
 - what is available;
 - what is in progress and who has it;
 - what is blocked;
-- what is in `{{INTEGRATION_BRANCH}}`, not yet published;
+- what is in `the integration branch`, not yet published;
 - the open PRs.
 
 Don't open every ticket or PR unless needed.
 
 Signals to report:
 - a ticket in progress for more than a day without a PR;
-- a `{{LABEL_BLOCKED}}` ticket (repeat the question to the user);
+- a blocked ticket (repeat the question to the user);
 - two tickets in progress touching the same files;
 - a PR with red CI.
 
@@ -35,7 +35,7 @@ Each ticket (`.agflow/crew ticket new "<title>" "<body>"`) has:
 - **Where:** likely files or screens. Check them with a quick search; don't read them whole.
 - **Done when:** checkable criteria (tests, screens at 412 and 1280 px, cases that must fail).
 - **Depends on #n**, if any.
-- **Sensitive**, if it touches logic the project rules mark as delicate (money, numbering, security, deleting data): the coding session must get the user's approval of its plan before coding, and a cross review before the merge. Write the word **Sensitive** in the body so the `plan` skill sees it.
+- **Sensitive**, if it touches logic the project rules mark as delicate (money, numbering, security, deleting data): the coding session must get the user's approval of its plan before coding, and a cross review before the merge. Write the word **Sensitive** in the body so the `agflow-plan` skill sees it.
 
 Before creating one, check that a similar ticket doesn't already exist.
 

@@ -59,6 +59,8 @@ proyecto/
 
 Los scripts mismos (`crew`, los comandos de tickets y worktrees, los hooks, los adaptadores de stack y de tablero) **no** se copian en el proyecto. `install.sh` corre `install-kit.sh`, que los instala una sola vez por máquina en `~/.local/share/agflow/kit/<versión>/` y deja `current` apuntando ahí. Todos los proyectos usan `current`, así que un arreglo de los scripts llega a todos tus proyectos al actualizar agflow, sin un pull request en cada uno.
 
+Desde la 2.3 pasa lo mismo con las skills de agflow (`agflow-coordinate`, `agflow-plan`, `agflow-verify`) y sus hooks (la revisión al terminar y el guard de comandos de Antigravity): `install-kit.sh` los instala en tu configuración de usuario de Claude Code (`~/.claude/`) y de Antigravity (`~/.gemini/config/`). Solo agrega las entradas de agflow y guarda una copia de cada archivo de configuración que cambia (`<archivo>.agflow-backup-<fecha>`). Los hooks no hacen nada en repositorios sin `.agflow.conf`. `./install-kit.sh --remove-global` los vuelve a quitar. Para dejarlos dentro de un proyecto (así corren dondequiera que se clone), pon `AGENT_SETUP=project` en su `.agflow.conf`.
+
 Detalles importantes:
 
 - **`AGENTS.md`:** el instalador solo escribe dentro de un bloque marcado `<!-- agflow:start -->` … `<!-- agflow:end -->`. Lo que escribiste fuera de las marcas se queda.
