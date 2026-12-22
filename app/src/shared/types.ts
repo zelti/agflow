@@ -124,6 +124,11 @@ export type SessionEvent =
    * tool calls or too much quota in one run). The user decides: wait and send a message, or hand off to another agent.
    */
   | { type: "paused"; reason: "quota" | "brake"; detail: string; pool: Pool; resetsAt?: string }
+  /**
+   * The ticket's PR waits for the user's own look before the merge (design, behavior on the site): the user approves
+   * it (the worker merges) or asks for changes. site: the ticket's local site, when the project has one.
+   */
+  | { type: "your-review"; pr: string; site?: string; review: "approved" | "changes-left" | "none" }
   | { type: "error"; message: string };
 
 export interface StoredEvent {

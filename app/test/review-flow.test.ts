@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createApp } from "../src/daemon/server.ts";
 import { SessionManager } from "../src/daemon/manager.ts";
 import { Store } from "../src/daemon/store.ts";
-import { parseVerdict } from "../src/daemon/review.ts";
+import { parseVerdict, userReviewsByDefault } from "../src/daemon/review.ts";
 import type { Board, ProjectRegistry, Ticket } from "../src/shared/contracts.ts";
 import type { Project, QuotaSnapshot } from "../src/shared/types.ts";
 
@@ -19,6 +19,7 @@ const projectPath = join(dir, "proj");
 const project: Project = { name: "proj", path: projectPath } as Project;
 const PR = "https://github.com/o/r/pull/12";
 let manager: SessionManager;
+let app: ReturnType<typeof createApp>;
 const saved: Record<string, string | undefined> = {};
 
 beforeAll(() => {
@@ -66,14 +67,22 @@ test("the verdict line: the last one wins, any case", () => {
   expect(parseVerdict("End with `VERDICT: approve` or ...")).toBeUndefined();
 });
 
+test("the user looks at tickets that touch screens by default", () => {
+  expect(userReviewsByDefault(undefined, ["backend", "db", "frontend"])).toBe(true);
+  expect(userReviewsByDefault("ui", ["backend", "db"])).toBe(false);
+  expect(userReviewsByDefault("ui", undefined)).toBe(false);
+  expect(userReviewsByDefault("always", [])).toBe(true);
+  expect(userReviewsByDefault("never", ["ui"])).toBe(false);
+});
+
 test("a worker's PR is reviewed by the other company, fixed, and approved", async () => {
   const board: Board = {
     available: async () => [],
     show: async (_p, n): Promise<Ticket> => ({ number: n, title: "Add a thing", state: "open" }) as Ticket,
-    take: async () => {
-      const wt = join(projectPath, ".worktrees", "t7");
+    take: async (_p, n) => {
+      const wt = join(projectPath, ".worktrees", `t${n}`);
       mkdirSync(wt, { recursive: true });
-      spawnSync("git", ["init", "-q", "-b", "feat/7-add-a-thing", wt]);
+      spawnSync("git", ["init", "-q", "-b", `feat/${n}-add-a-thing`, wt]);
       return wt;
     },
     release: async () => {},
@@ -89,7 +98,7 @@ test("a worker's PR is reviewed by the other company, fixed, and approved", asyn
   const full = (pool: QuotaSnapshot["pool"]) =>
     ({ pool, fiveHourRemaining: 0.9, weeklyRemaining: 0.9, source: "agy-usage", readAt: new Date().toISOString() }) as QuotaSnapshot;
   manager = new SessionManager(new Store(":memory:"));
-  const app = createApp({ manager, projects, board, quota: () => [full("agy:gemini"), full("agy:claude"), full("claude-code")] });
+  app = createApp({ manager, projects, board, quota: () => [full("agy:gemini"), full("agy:claude"), full("claude-code")] });
 
   const res = await app.request("/sessions", {
     method: "POST",
@@ -120,3 +129,35 @@ test("a worker's PR is reviewed by the other company, fixed, and approved", asyn
   });
   expect(direct.status).toBe(400);
 }, 30000);
+
+test("a PR the user looks at waits after the model approves, and merges only when the user approves", async () => {
+  // The third review prompt approves (the first test used two).
+  const post = (path: string, body: unknown) =>
+    app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await post("/sessions", { project: "proj", role: "worker", ticket: 8, agent: "agy", model: "gemini-4-hydrogen-medium", userReview: true });
+  expect(res.status).toBe(200);
+  const id = ((await res.json()) as { id: string }).id;
+  const events = () => manager.store.events(id).map((e) => e.event);
+  await until(() => events().some((e) => e.type === "your-review"));
+  await until(() => manager.get(id)?.info.state === "idle");
+  const mine = () => prompts().slice(5);
+  // worker, review (approve): no merge yet.
+  expect(mine()).toHaveLength(2);
+  expect(mine()[0]).toContain("Do not merge it");
+  const waiting = events().find((e) => e.type === "your-review");
+  expect(waiting).toMatchObject({ type: "your-review", pr: PR, review: "approved" });
+
+  // Asking for changes: the worker makes them, and it waits for the user again (no new model review).
+  expect((await post(`/sessions/${id}/changes`, { text: "Venezuela first" })).status).toBe(200);
+  await until(() => events().filter((e) => e.type === "your-review").length === 2);
+  await until(() => manager.get(id)?.info.state === "idle");
+  expect(mine()).toHaveLength(3);
+  expect(mine()[2]).toContain("Venezuela first");
+
+  expect((await post(`/sessions/${id}/accept`, {})).status).toBe(200);
+  await until(() => mine().length === 4);
+  expect(mine()[3]).toContain("The user reviewed your PR");
+  // Nothing waits any more: a second approval is refused.
+  await until(() => manager.get(id)?.info.state === "idle");
+  expect((await post(`/sessions/${id}/accept`, {})).status).not.toBe(200);
+}, 40000);

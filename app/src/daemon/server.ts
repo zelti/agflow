@@ -14,7 +14,19 @@ import { spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { readConfText } from "./projects.ts";
 import { chooseModel, loadConfig, updateConfig } from "./config.ts";
-import { commentOnPr, describe as describeChoice, fixPrompt, mergePrompt, parseVerdict, prDiffBase, reviewerFor, reviewPrompt, type ReviewerPick } from "./review.ts";
+import {
+  commentOnPr,
+  describe as describeChoice,
+  fixPrompt,
+  mergePrompt,
+  parseVerdict,
+  prDiffBase,
+  reviewerFor,
+  reviewPrompt,
+  userFixPrompt,
+  userReviewsByDefault,
+  type ReviewerPick,
+} from "./review.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
@@ -42,11 +54,17 @@ const StartBody = z.object({
   prompt: z.string().optional(),
   /** The session that asks for this one (agflow plan/run run by a coordinator, from AF_SESSION_ID). */
   parent: z.string().optional(),
+  /** A worker: the user looks at its PR before the merge. Unset: by the review setting and the ticket's areas. */
+  userReview: z.boolean().optional(),
 });
 const HandoffBody = z.object({ agent: z.enum(AGENT_KINDS), model: z.string().min(1), effort: z.string().optional() });
 const PromptBody = z.object({ text: z.string().min(1) });
 const ReviewBody = z.object({ agent: z.enum(AGENT_KINDS).optional(), model: z.string().optional(), effort: z.string().optional() });
-const ReviewConfigBody = ReviewBody.extend({ auto: z.boolean().optional(), rounds: z.number().int().min(1).max(5).optional() });
+const ReviewConfigBody = ReviewBody.extend({
+  auto: z.boolean().optional(),
+  rounds: z.number().int().min(1).max(5).optional(),
+  user: z.enum(["always", "ui", "never"]).optional(),
+});
 const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
 
 /** Lowest agflow version whose command guard enforces read-only sessions for Antigravity. */
@@ -156,6 +174,22 @@ export function createApp(deps: ServerDeps): Hono {
   const escalations = new Map<string, number>();
   /** Reviews of each worker's PR so far, and whether one approved it. */
   const reviews = new Map<string, { rounds: number; approved?: boolean }>();
+  /** Workers whose PR the user looks at before the merge, and whether it is waiting for that look now. */
+  const userGate = new Map<string, { waiting: boolean }>();
+
+  /** The model review is over (or off): the user looks at the PR, or, if approved and not asked to, the worker merges. */
+  const handOver = async (session: Session, project: Project, ticket: number, pr: string, review: "approved" | "changes-left" | "none", why = "") => {
+    const info = session.info;
+    const gate = userGate.get(info.id);
+    if (gate) {
+      gate.waiting = true;
+      const site = await siteUrl(project, ticket);
+      session.emit({ type: "your-review", pr, ...(site ? { site } : {}), review });
+      tellParent(info, "turn-end", ` Its PR (${pr}) waits for the user to look at it before the merge${why}: tell the user.`);
+    } else if (review === "approved") {
+      driveWorker(session, project, ticket, mergePrompt(pr, why || "the reviewer"));
+    } else tellParent(info, "turn-end", why || ` Its PR is open (${pr}).`);
+  };
 
   /** Starts a review of the worker's PR by another model; its verdict goes on the PR and back to the worker. */
   const startReview = async (session: Session, project: Project, ticket: number, pr: string, pick?: ReviewerPick) => {
@@ -213,11 +247,14 @@ export function createApp(deps: ServerDeps): Hono {
     if (verdict === "approve") {
       const state = reviews.get(info.id);
       if (state) state.approved = true;
-      session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} reviewed the PR and approved it; the worker merges it.]\n\n` });
-      driveWorker(session, project, ticket, mergePrompt(pr, by));
+      const gated = userGate.has(info.id);
+      session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} reviewed the PR and approved it; ${gated ? "now you look at it" : "the worker merges it"}.]\n\n` });
+      await handOver(session, project, ticket, pr, "approved", gated ? "" : by);
     } else if (verdict === "changes" && round < max) {
       session.emit({ type: "agent-text", text: `\n\n[agflow: ${by} asks for changes on the PR; the worker goes on with them.]\n\n` });
       driveWorker(session, project, ticket, fixPrompt(reply, by));
+    } else if (userGate.has(info.id)) {
+      await handOver(session, project, ticket, pr, verdict === "changes" ? "changes-left" : "none", verdict === "changes" ? " (the model review still asks for changes: see the PR)" : "");
     } else {
       tellParent(
         info,
@@ -257,6 +294,12 @@ export function createApp(deps: ServerDeps): Hono {
         await startReview(session, project, ticket, pr).catch((error: unknown) =>
           tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review could not start (${error instanceof Error ? error.message : String(error)}). Tell the user.`),
         );
+        return;
+      }
+      // No (more) model review: a PR the user looks at waits for them.
+      if (userGate.has(info.id)) {
+        autoTurns.delete(info.id);
+        await handOver(session, project, ticket, pr, state.approved ? "approved" : state.rounds ? "changes-left" : "none");
         return;
       }
     }
@@ -349,11 +392,14 @@ export function createApp(deps: ServerDeps): Hono {
 
     let cwd = body.cwd ?? project.path;
     let prompt = body.prompt;
+    const id = randomUUID().slice(0, 8);
     if (rules.ticket) {
       if (!body.ticket) throw new Error(`a ${body.role} session needs a ticket number`);
-      prompt ??= defaultPrompt(body.role, body.ticket, manager.store.getPlan(project.name, body.ticket), config.review?.auto !== false);
+      if (body.role === "worker" && (body.userReview ?? userReviewsByDefault(config.review?.user, (await ticketEstimate(project, body.ticket))?.areas))) {
+        userGate.set(id, { waiting: false });
+      }
+      prompt ??= defaultPrompt(body.role, body.ticket, manager.store.getPlan(project.name, body.ticket), config.review?.auto !== false || userGate.has(id));
     }
-    const id = randomUUID().slice(0, 8);
     if (rules.worktree && body.ticket && !body.cwd) {
       // The ticket is claimed and its worktree created before the agent starts, so the agent begins inside it.
       // Session name as app/src/kit/session.ts builds it: <agent>-<first 4 chars of the session id>-t<ticket>.
@@ -425,6 +471,8 @@ export function createApp(deps: ServerDeps): Hono {
     return c.json({
       ticket: number,
       ...(estimate ? { estimate } : {}),
+      // Whether the user looks at the PR before the merge, unless changed on the Run confirmation.
+      userReview: userReviewsByDefault(loadConfig().review?.user, estimate?.areas),
       planner: suggest({ role: "planner", estimate, quota, excluded }) ?? null,
       worker: suggest({ role: "worker", estimate, quota, excluded, hasPlan: !!manager.store.getPlan(project.name, number) }) ?? null,
     });
@@ -506,6 +554,36 @@ export function createApp(deps: ServerDeps): Hono {
     });
     return c.json({ ok: true, pr });
   });
+
+  /** The user looked at the PR and approves it: the worker merges and finishes the ticket. */
+  app.post("/sessions/:id/accept", async (c) => {
+    const session = manager.require(c.req.param("id"));
+    const { project, ticket, pr } = await waitingForUser(session);
+    // The user's look is done: from here the worker merges and finishes like any other.
+    userGate.delete(session.info.id);
+    driveWorker(session, project, ticket, mergePrompt(pr, "The user"));
+    return c.json({ ok: true });
+  });
+
+  /** The user looked at the PR and asks for changes: the worker makes them and the PR waits for the user again. */
+  app.post("/sessions/:id/changes", async (c) => {
+    const session = manager.require(c.req.param("id"));
+    const { text } = PromptBody.parse(await c.req.json());
+    const { project, ticket } = await waitingForUser(session);
+    userGate.set(session.info.id, { waiting: false });
+    driveWorker(session, project, ticket, userFixPrompt(text));
+    return c.json({ ok: true });
+  });
+
+  const waitingForUser = async (session: Session) => {
+    const info = session.info;
+    if (!userGate.get(info.id)?.waiting || !info.ticket) throw new Error("this session's PR is not waiting for your review");
+    if (info.state !== "idle") throw new Error("wait until the worker ends its turn");
+    const project = await requireProject(projects, info.project);
+    const pr = await openPrOf(info.cwd, projectRepo(project.path));
+    if (!pr) throw new Error("this ticket's branch has no open PR");
+    return { project, ticket: info.ticket, pr };
+  };
 
   /** The review settings (config.json "review"). */
   app.get("/config/review", (c) => c.json(loadConfig().review ?? {}));
@@ -684,6 +762,13 @@ function slug(title: string): string {
 }
 
 /** The project's GitHub repo (REPO in its conf), or "". */
+/** The ticket's local site (`crew wt url`), when the project's stack has one. */
+async function siteUrl(project: Project, ticket: number): Promise<string | undefined> {
+  const out = spawnSync(".agflow/crew", ["wt", "url", String(ticket)], { cwd: project.path, encoding: "utf8", timeout: 15_000 });
+  const url = out.status === 0 ? out.stdout.trim().split("\n").at(-1) : undefined;
+  return url && /^https?:\/\//.test(url) ? url : undefined;
+}
+
 function projectRepo(path: string): string {
   try {
     const conf = kitConf(path);

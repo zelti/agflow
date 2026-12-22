@@ -10,6 +10,7 @@ export type Item =
   | { kind: "role"; key: string; role: string }
   | { kind: "child"; key: string; sessionId: string; role: Role; ticket?: number; what: "plan-saved" | "turn-end" | "closed" | "failed" }
   | { kind: "paused"; key: string; reason: "quota" | "brake"; detail: string; pool: Pool; resetsAt?: string }
+  | { kind: "your-review"; key: string; pr: string; site?: string; review: "approved" | "changes-left" | "none" }
   | { kind: "error"; key: string; message: string };
 
 /** Folds the event stream into what the user reads: streamed chunks joined, tool updates merged. */
@@ -73,6 +74,9 @@ export class Timeline {
         break;
       case "error":
         this.items.push({ kind: "error", key, message: event.message });
+        break;
+      case "your-review":
+        this.items.push({ kind: "your-review", key, pr: event.pr, review: event.review, ...(event.site ? { site: event.site } : {}) });
         break;
       case "paused":
         this.items.push({ kind: "paused", key, reason: event.reason, detail: event.detail, pool: event.pool, ...(event.resetsAt ? { resetsAt: event.resetsAt } : {}) });
