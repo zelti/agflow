@@ -132,6 +132,14 @@ describe("herdr", () => {
     // An agent that refuses the prompt (waiting at a question) gets it typed.
     await herdr.send("w5:p1", "sí", true);
     expect(calls.slice(-3)).toEqual([["agent", "prompt", "w5:p1", "sí"], ["pane", "send-text", "w5:p1", "sí"], ["pane", "send-keys", "w5:p1", "enter"]]);
+    await herdr.type("w5:p1", [{ text: "gi" }, { text: "t" }, { key: "backspace" }, { key: "backspace" }, { text: "t s" }, { key: "enter" }]);
+    expect(calls.slice(-4)).toEqual([
+      ["pane", "send-text", "w5:p1", "git"],
+      ["pane", "send-keys", "w5:p1", "backspace", "backspace"],
+      ["pane", "send-text", "w5:p1", "t s"],
+      ["pane", "send-keys", "w5:p1", "enter"],
+    ]);
+    await expect(herdr.type("w5:p1", [{ key: "f13" }])).rejects.toThrow(/not allowed/);
     await herdr.keys("w5:p1", ["ctrl+c"]);
     await expect(herdr.keys("w5:p1", ["ctrl+alt+del"])).rejects.toThrow(/not allowed/);
     expect(() => herdr.read("w5:p1; rm -rf /", false)).toThrow(/bad pane/);

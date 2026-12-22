@@ -43,14 +43,13 @@ const workspaces = ref<Workspace[]>([]);
 const paneId = ref<string>(typeof route.query.pane === "string" ? route.query.pane : (localStorage.getItem("agflow.terminal.pane") ?? ""));
 const screen = ref("");
 const hash = ref("");
-const draft = ref("");
 const error = ref("");
 const drawer = ref(false);
 const unlocking = ref(false);
-const sending = ref(false);
 const confirmBusy = ref(false);
+const focused = ref(false);
 const output = ref<HTMLElement>();
-const input = ref<HTMLInputElement>();
+const kb = ref<HTMLTextAreaElement>();
 let stuckToBottom = true;
 
 const pane = computed(() => workspaces.value.flatMap((w) => w.panes).find((p) => p.id === paneId.value));
@@ -106,50 +105,125 @@ function onScroll() {
 
 /** A quick look right after input, so typing does not wait for the next second. */
 function readSoon() {
-  setTimeout(() => void read(), 150);
-  setTimeout(() => void read(), 600);
+  setTimeout(() => void read(), 90);
+  setTimeout(() => void read(), 350);
 }
 
-async function send(force = false) {
+// ── Typing straight into the terminal, as in Termux ─────────────────────────
+// A hidden textarea takes the phone's keyboard. Each letter, Backspace and Enter goes to the pane as it is typed;
+// the terminal itself echoes it, so what you see is the pane's own screen. Sends are batched every few ms and go
+// out one request at a time, in order.
+type Op = { text: string } | { key: string };
+const SENTINEL = "​";
+let queue: Op[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+let inFlight: Promise<void> = Promise.resolve();
+/** Panes where the user said yes to typing while their agent works. */
+const allowBusy = new Set<string>();
+
+function push(op: Op) {
   const p = pane.value;
   if (!p) return;
-  // A working agent would get the text in the middle of its turn: ask first.
-  if (!force && p.agent && p.status === "working") {
+  // A working agent would get the keys in the middle of its turn: ask once per pane.
+  if (p.agent && p.status === "working" && !allowBusy.has(p.id)) {
     confirmBusy.value = true;
     return;
   }
+  queue.push(op);
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flush, 25);
+}
+
+function flush() {
+  const p = pane.value;
+  const ops = queue;
+  queue = [];
+  if (!p || !ops.length) return;
+  stuckToBottom = true;
+  inFlight = inFlight
+    .then(() => api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/type`, { ops }))
+    .then(readSoon, fail);
+}
+
+function allowTyping() {
+  if (pane.value) allowBusy.add(pane.value.id);
   confirmBusy.value = false;
-  sending.value = true;
-  error.value = "";
-  try {
-    await api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/send`, { text: draft.value, agent: !!p.agent });
-    draft.value = "";
-    stuckToBottom = true;
-    readSoon();
-  } catch (e) {
-    fail(e);
-  } finally {
-    sending.value = false;
-    input.value?.focus();
+  kb.value?.focus();
+}
+
+function resetKb() {
+  const el = kb.value;
+  if (!el) return;
+  el.value = SENTINEL;
+  el.setSelectionRange(1, 1);
+}
+
+/** Text the keyboard is still composing (word suggestions), already sent letter by letter. */
+let composed = "";
+function sendDiff(next: string) {
+  let same = 0;
+  while (same < composed.length && same < next.length && composed[same] === next[same]) same++;
+  for (let i = same; i < composed.length; i++) push({ key: "backspace" });
+  if (next.length > same) push({ text: next.slice(same) });
+  composed = next;
+}
+
+function onBeforeInput(e: InputEvent) {
+  if (e.isComposing || e.inputType === "insertCompositionText") return; // handled by onInput
+  if (e.inputType === "insertText" || e.inputType === "insertReplacementText") push({ text: e.data ?? e.dataTransfer?.getData("text/plain") ?? "" });
+  else if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") push({ key: "enter" });
+  else if (e.inputType === "deleteContentBackward" || e.inputType === "deleteWordBackward") push({ key: "backspace" });
+  else if (e.inputType === "insertFromPaste") push({ text: e.dataTransfer?.getData("text/plain") ?? e.data ?? "" });
+  else return;
+  e.preventDefault();
+  resetKb();
+}
+
+function onInput(e: Event) {
+  const el = kb.value;
+  if (!el) return;
+  if ((e as InputEvent).isComposing) sendDiff(el.value.replace(SENTINEL, ""));
+  else if (el.value !== SENTINEL) {
+    // Something slipped past beforeinput (an older keyboard): send what is there.
+    sendDiff(el.value.replace(SENTINEL, ""));
+    composed = "";
+    resetKb();
   }
 }
 
-async function key(name: string) {
-  const p = pane.value;
-  if (!p) return;
-  error.value = "";
-  try {
-    await api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/keys`, { keys: [name] });
-    readSoon();
-  } catch (e) {
-    fail(e);
+function onCompositionEnd(e: CompositionEvent) {
+  sendDiff(e.data ?? "");
+  composed = "";
+  setTimeout(resetKb, 0);
+}
+
+const HARD_KEYS: Record<string, string> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Tab: "tab", Escape: "esc" };
+function onKeyDown(e: KeyboardEvent) {
+  if (e.isComposing) return;
+  const named = HARD_KEYS[e.key];
+  const ctrl = e.ctrlKey && /^[a-z]$/i.test(e.key) ? `ctrl+${e.key.toLowerCase()}` : undefined;
+  if (named || (ctrl && ["c", "d", "l", "z", "r", "a", "e", "u", "w"].includes(e.key.toLowerCase()))) {
+    e.preventDefault();
+    push({ key: named ?? ctrl! });
   }
+}
+
+function startTyping() {
+  if (window.getSelection()?.toString()) return; // the user is selecting text to copy
+  resetKb();
+  kb.value?.focus();
+}
+
+function key(name: string) {
+  push({ key: name });
+  kb.value?.focus();
 }
 
 async function paste() {
   try {
-    draft.value += await navigator.clipboard.readText();
-    input.value?.focus();
+    const text = await navigator.clipboard.readText();
+    if (text) push({ text });
+    kb.value?.focus();
   } catch {
     error.value = t("terminal.pasteDenied");
   }
@@ -316,47 +390,62 @@ const statusText = (p: Pane) => {
     </main>
 
     <template v-else>
-      <!-- The pane's screen -->
-      <pre
-        ref="output"
-        class="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-[#16181a] px-2 py-2 font-mono text-[0.78rem] leading-[1.35] text-[#e6e6e3]"
-        aria-live="off"
-        @scroll="onScroll"
-        v-html="html || (pane ? '' : t('terminal.noPane'))"
-      />
+      <!-- The pane's screen: tap it and type, the keys go straight to the terminal -->
+      <div class="relative min-h-0 flex-1">
+        <pre
+          ref="output"
+          class="h-full overflow-auto whitespace-pre-wrap break-words bg-[#16181a] px-2 py-2 font-mono text-[0.78rem] leading-[1.35] text-[#e6e6e3]"
+          :class="focused ? 'outline outline-2 -outline-offset-2 outline-[#4e9a06]' : ''"
+          aria-live="off"
+          @scroll="onScroll"
+          @click="startTyping"
+          v-html="html || (pane ? '' : t('terminal.noPane'))"
+        />
+        <textarea
+          ref="kb"
+          class="absolute bottom-0 left-0 h-8 w-8 resize-none border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0"
+          :aria-label="t('terminal.input')"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="enter"
+          @beforeinput="onBeforeInput"
+          @input="onInput"
+          @compositionstart="composed = ''"
+          @compositionend="onCompositionEnd"
+          @keydown="onKeyDown"
+          @focus="focused = true"
+          @blur="focused = false"
+        />
+        <button v-if="pane && !focused" type="button" class="absolute inset-x-0 bottom-0 bg-black/70 py-2.5 text-center text-[0.9rem] font-bold text-white" @click="startTyping">
+          {{ t("terminal.tapToType") }}
+        </button>
+      </div>
 
-      <!-- Writing -->
+      <!-- Extra keys, above the phone's keyboard -->
       <div class="border-t-2 border-ink bg-plate" style="padding-bottom: env(safe-area-inset-bottom)">
         <p v-if="error" role="alert" class="px-3 pt-1.5 text-[0.85rem] font-bold text-stop">{{ error }}</p>
         <div v-if="confirmBusy" class="flex flex-wrap items-center gap-2 px-2 pt-2 text-[0.9rem]" role="alert">
           <SignIcon sign="warn" :size="20" />
           <span class="min-w-0 flex-1 font-bold">{{ t("terminal.busy", { agent: pane?.agent ?? "" }) }}</span>
-          <button class="btn btn-ink min-h-9 px-3 py-1" @click="send(true)">{{ t("terminal.sendAnyway") }}</button>
+          <button class="btn btn-ink min-h-9 px-3 py-1" @click="allowTyping">{{ t("terminal.sendAnyway") }}</button>
           <button class="btn min-h-9 px-3 py-1" @click="confirmBusy = false">{{ t("terminal.cancel") }}</button>
         </div>
         <p v-else-if="pane?.status === 'blocked'" class="px-3 pt-1.5 text-[0.85rem] font-bold">{{ t("terminal.blocked") }}</p>
-        <div class="flex gap-1 overflow-x-auto px-2 pt-2" role="toolbar" :aria-label="t('terminal.keys')">
-          <button v-for="k in KEYS" :key="k.key" type="button" class="min-h-9 min-w-10 shrink-0 border-2 border-ink bg-white px-2 font-mono text-[0.85rem] font-bold active:bg-ink active:text-plate" @click="key(k.key)">
+        <div class="flex gap-1 overflow-x-auto p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
+          <button
+            v-for="k in KEYS"
+            :key="k.key"
+            type="button"
+            class="min-h-10 min-w-10 shrink-0 border-2 border-ink bg-white px-2 font-mono text-[0.85rem] font-bold active:bg-ink active:text-plate"
+            @pointerdown.prevent
+            @click="key(k.key)"
+          >
             {{ k.label }}
           </button>
-          <button type="button" class="min-h-9 shrink-0 border-2 border-ink bg-white px-2 text-[0.85rem] font-bold" @click="paste">{{ t("terminal.paste") }}</button>
+          <button type="button" class="min-h-10 shrink-0 border-2 border-ink bg-white px-2 text-[0.85rem] font-bold" @pointerdown.prevent @click="paste">{{ t("terminal.paste") }}</button>
         </div>
-        <form class="flex gap-2 p-2" @submit.prevent="send()">
-          <label for="terminal-input" class="sr-only">{{ t("terminal.input") }}</label>
-          <input
-            id="terminal-input"
-            ref="input"
-            v-model="draft"
-            class="field min-h-11 flex-1 font-mono text-[0.9rem]"
-            :placeholder="pane?.agent ? t('terminal.placeholderAgent') : t('terminal.placeholder')"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
-            enterkeyhint="send"
-          />
-          <button class="btn btn-ink min-h-11 px-3" :disabled="sending || !pane" :aria-label="t('terminal.send')"><Icon name="send" /></button>
-        </form>
       </div>
     </template>
 
