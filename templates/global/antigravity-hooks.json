@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity guard; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ \"${AGFLOW_READ_ONLY:-}\" = 1 ] || { [ -n \"$r\" ] && [ -f \"${r%/*}/.agflow.conf\" ]; }; then printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; else printf '{\"decision\":\"allow\"}\\n'; fi",
+            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity guard; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ \"${AGFLOW_READ_ONLY:-}\" = 1 ] || { [ -n \"$r\" ] && { [ -f \"${r%/*}/.agflow.json\" ] || [ -f \"${r%/*}/.agflow.conf\" ]; }; }; then printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; else printf '{\"decision\":\"allow\"}\\n'; fi",
             "timeout": 10
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity guard; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ \"${AGFLOW_READ_ONLY:-}\" = 1 ] || { [ -n \"$r\" ] && [ -f \"${r%/*}/.agflow.conf\" ]; }; then printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; else printf '{\"decision\":\"allow\"}\\n'; fi",
+            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" antigravity guard; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ \"${AGFLOW_READ_ONLY:-}\" = 1 ] || { [ -n \"$r\" ] && { [ -f \"${r%/*}/.agflow.json\" ] || [ -f \"${r%/*}/.agflow.conf\" ]; }; }; then printf '{\"decision\": \"deny\", \"reason\": \"Blocked: the agflow kit is not installed on this machine (%s). Tell the user.\"}\\n' \"$g\"; else printf '{\"decision\":\"allow\"}\\n'; fi",
             "timeout": 10
           }
         ]

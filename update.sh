@@ -7,7 +7,7 @@
 # something would change (0 when the project is up to date): for scripts and the agflow panel.
 # Otherwise it also installs this checkout's kit on the machine (install-kit.sh).
 #
-# Uses the project's .agflow.conf and never touches project-owned files: the conf, AGENTS.md
+# Uses the project's .agflow.json (an older .agflow.conf is converted to it) and never touches project-owned files: the conf, AGENTS.md
 # outside the agflow markers, a CLAUDE.md with its own content, the extra-*.json files and
 # the issue template. Running it twice changes nothing the second time. A 1.x project
 # (.agents-flow/, .agents-flow.conf) is migrated to .agflow/ and .agflow.conf.
@@ -28,9 +28,8 @@ for arg in "$@"; do
 done
 [[ -n "$PROJECT" ]] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 PROJECT="$(cd "$PROJECT" && pwd)"
-conf="$PROJECT/.agflow.conf"
-[[ -f "$conf" ]] || conf="$PROJECT/.agents-flow.conf"
-[[ -f "$conf" ]] || { echo "No .agflow.conf in $PROJECT: run install.sh first." >&2; exit 1; }
+[[ -f "$PROJECT/.agflow.json" || -f "$PROJECT/.agflow.conf" || -f "$PROJECT/.agents-flow.conf" ]] \
+    || { echo "No .agflow.json in $PROJECT: run install.sh first." >&2; exit 1; }
 
 if [[ -z "${AGFLOW_BIN:-}" && -x "$AF_SRC/app/dist/agflow" ]]; then
     bin="$AF_SRC/app/dist/agflow"

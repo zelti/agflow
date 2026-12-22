@@ -1,6 +1,6 @@
 ---
 name: agflow-verify
-description: Checks a ticket's UI change in the browser before opening the PR. Looks at the worktree's site at 412 px and 1280 px, looks for horizontal scroll and console errors, tries one case that must fail, walks the main flow end to end and leaves the evidence in the PR. Use it whenever the ticket touches views, components or styles. Only in projects that use agflow (a .agflow.conf at the repository's root); elsewhere ignore it.
+description: Checks a ticket's UI change in the browser before opening the PR. Looks at the worktree's site at 412 px and 1280 px, looks for horizontal scroll and console errors, tries one case that must fail, walks the main flow end to end and leaves the evidence in the PR. Use it whenever the ticket touches views, components or styles. Only in projects that use agflow (a .agflow.json or .agflow.conf at the repository's root); elsewhere ignore it.
 ---
 
 # Verify a change in the browser

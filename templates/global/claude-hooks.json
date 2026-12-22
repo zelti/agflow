@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" claude stop; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ -n \"$r\" ] && [ -f \"${r%/*}/.agflow.conf\" ]; then printf '{\"systemMessage\": \"agflow: the kit is not installed on this machine (%s), so the ticket check did not run. Install it with install-kit.sh from the agflow repository.\"}\\n' \"$g\"; fi; exit 0",
+            "command": "g=\"${AGFLOW_KIT:-${XDG_DATA_HOME:-$HOME/.local/share}/agflow/kit/current}/hooks/global.sh\"; if [ -f \"$g\" ]; then exec bash \"$g\" claude stop; fi; r=\"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"; if [ -n \"$r\" ] && { [ -f \"${r%/*}/.agflow.json\" ] || [ -f \"${r%/*}/.agflow.conf\" ]; }; then printf '{\"systemMessage\": \"agflow: the kit is not installed on this machine (%s), so the ticket check did not run. Install it with install-kit.sh from the agflow repository.\"}\\n' \"$g\"; fi; exit 0",
             "timeout": 900
           }
         ]

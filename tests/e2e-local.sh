@@ -28,6 +28,14 @@ pass=0
 fail=0
 ok() { pass=$((pass + 1)); echo "ok    $*"; }
 ko() { fail=$((fail + 1)); echo "FAIL  $*"; }
+# Sets a key of a project's .agflow.json: conf_set <file> <key> <JSON value>.
+conf_set() {
+    python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); d[sys.argv[2]] = json.loads(sys.argv[3]); json.dump(d, open(sys.argv[1], "w"), indent=2)' "$@"
+}
+conf_get() { # file key
+    python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$@"
+}
+
 expect() { # description expected actual
     if [[ "$2" == "$3" ]]; then ok "$1"; else ko "$1 (expected '$2', got '$3')"; fi
 }
@@ -145,13 +153,13 @@ git init -q -b main "$WORK/other"
 git -C "$WORK/other" -c user.email=t@e.test -c user.name=T commit -q --allow-empty -m init
 git -C "$WORK/other" worktree add -q "$WORK/other-wt" -b install-agflow
 out="$(ADAPTER=node BOARD=local REPO='' "$AF_SRC/install.sh" --yes "$WORK/other-wt" 2>&1)"
-expect "install into a worktree" yes "$([[ -f "$WORK/other-wt/.agflow.conf" ]] && echo yes)"
-expect "site name from the main folder" "SITE_NAME=other" "$(grep '^SITE_NAME=' "$WORK/other-wt/.agflow.conf")"
+expect "install into a worktree" yes "$([[ -f "$WORK/other-wt/.agflow.json" ]] && echo yes)"
+expect "site name from the main folder" other "$(conf_get "$WORK/other-wt/.agflow.json" siteName)"
 expect "main folder untouched" "" "$(ls -A "$WORK/other" | grep -v '^\.git$' || true)"
 
 # A project with its own issue template does not get a second one.
 mkdir -p "$WORK/other-wt/.github/ISSUE_TEMPLATE" && echo 'name: Tarea' > "$WORK/other-wt/.github/ISSUE_TEMPLATE/tarea.yml"
-sed -i 's/^BOARD=.*/BOARD=github-issues/; s#^REPO=.*#REPO=owner/other#' "$WORK/other-wt/.agflow.conf"
+conf_set "$WORK/other-wt/.agflow.json" board '"github-issues"' && conf_set "$WORK/other-wt/.agflow.json" repo '"owner/other"'
 out="$("$AF_SRC/update.sh" "$WORK/other-wt" 2>&1)"
 expect "no duplicate issue template" no "$([[ -f "$WORK/other-wt/.github/ISSUE_TEMPLATE/task.yml" ]] && echo yes || echo no)"
 expect "note about the existing template" yes "$(grep -q 'already has issue templates' <<< "$out" && echo yes)"
@@ -200,7 +208,7 @@ got="$(echo '{}' | (cd "$L" && AGFLOW_KIT="$WORK/no-kit" CLAUDE_PROJECT_DIR="$L"
 expect "no kit installed: Claude's stop hook warns and lets it stop" yes "$([[ "$got" == *'"systemMessage"'*'kit is not installed'*' exit 0' ]] && echo yes)"
 
 out="$("$AF_SRC/update.sh" "$L" 2>&1)"
-expect "migration: conf renamed" yes "$([[ -f "$L/.agflow.conf" && ! -e "$L/.agents-flow.conf" ]] && echo yes)"
+expect "migration: conf renamed, then converted to JSON" yes "$([[ -f "$L/.agflow.json" && ! -e "$L/.agflow.conf" && ! -e "$L/.agents-flow.conf" ]] && echo yes)"
 expect "migration: crew installed" yes "$([[ -x "$L/.agflow/crew" ]] && echo yes)"
 expect "migration: old scripts removed" no "$([[ -e "$L/.agents-flow/lib.sh" || -e "$L/.agents-flow/MANIFEST" ]] && echo yes || echo no)"
 expect "migration: board moved" yes "$([[ -f "$L/.agflow/board/board.json" && ! -e "$L/.agents-flow/board" ]] && echo yes)"
@@ -268,10 +276,26 @@ O="$WORK/only-claude"
 git -C "$O" config user.email t@e.test && git -C "$O" config user.name T
 git -C "$O" commit -q --allow-empty -m init
 ADAPTER=node BOARD=local REPO='' "$AF_SRC/install.sh" --yes "$O" >/dev/null 2>&1
-echo 'AGENTS="claude"' >> "$O/.agflow.conf"
+conf_set "$O/.agflow.json" agents '["claude"]'
 "$AF_SRC/update.sh" "$O" >/dev/null 2>&1
 expect "AGENTS=claude: no Antigravity files" no "$([[ -e "$O/.agents/hooks.json" || -e "$O/.agents/skills" ]] && echo yes || echo no)"
 expect "AGENTS=claude: Claude files stay" yes "$([[ -f "$O/.claude/settings.json" ]] && echo yes)"
+
+# 2.8: a bash-style .agflow.conf becomes .agflow.json with the same values (one update, as a PR).
+git init -q -b main "$WORK/old-conf"
+C="$WORK/old-conf"
+git -C "$C" commit -q --allow-empty -m init -c user.email=t@e.test 2>/dev/null || git -C "$C" -c user.email=t@e.test -c user.name=T commit -q --allow-empty -m init
+ADAPTER=node BOARD=local REPO='' "$AF_SRC/install.sh" --yes "$C" >/dev/null 2>&1
+rm "$C/.agflow.json"
+printf 'REPO=owner/shop\nBOARD=github-projects\nBOARD_PROJECT=4\nADAPTER=laravel-phpdevforge\nLABEL_BLOCKED=bloqueado\nLARAVEL_TEST_CMD="php artisan test --parallel"\n' > "$C/.agflow.conf"
+expect "2.8: update --check sees the conversion pending" 3 "$("$AF_SRC/update.sh" --check "$C" >/dev/null 2>&1; echo $?)"
+"$AF_SRC/update.sh" "$C" >/dev/null 2>&1
+expect "2.8: .agflow.conf converted to .agflow.json" "yes no" "$([[ -f "$C/.agflow.json" ]] && echo yes) $([[ -e "$C/.agflow.conf" ]] && echo yes || echo no)"
+expect "2.8: same values, in JSON" "owner/shop 4 bloqueado php artisan test --parallel" "$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["repo"], d["boardProject"], d["labels"]["blocked"], d["commands"]["test"])' "$C/.agflow.json")"
+expect "2.8: the kit reads the JSON conf" "https://old-conf-t3.phpforge.dev" "$(cd "$C" && .agflow/crew wt url 3 2>&1)"
+printf 'ADAPTER=node\naf_test() { make test; }\n' > "$C/.agflow.conf" && rm "$C/.agflow.json"
+out="$("$AF_SRC/update.sh" "$C" 2>&1)"
+expect "2.8: a conf with functions is not converted, and says why" "yes no" "$(grep -q 'redefines adapter functions (af_test).*"commands"' <<< "$out" && echo yes) $([[ -e "$C/.agflow.json" ]] && echo yes || echo no)"
 
 # 2.3: skills and hooks in the user's config, the user's own entries kept.
 expect "global: skills for both agents" "yes yes" "$(grep -q 'name: agflow-plan' "$CLAUDE_CONFIG_DIR/skills/agflow-plan/SKILL.md" && echo yes) $(grep -q 'name: agflow-verify' "$AGFLOW_GEMINI_CONFIG/skills/agflow-verify/SKILL.md" && echo yes)"
@@ -290,14 +314,14 @@ got="$(echo '{}' | (cd "$WORK/other" && CLAUDE_PROJECT_DIR="$WORK/other" sh -c "
 expect "global Claude stop: silent outside agflow" "exit 0" "$got"
 
 # AGENT_SETUP=project: the skills and hooks go into the project, and the global hooks step aside.
-printf 'AGENTS="claude antigravity"\nAGENT_SETUP=project\n' >> "$O/.agflow.conf"
+conf_set "$O/.agflow.json" agents '["claude", "antigravity"]' && conf_set "$O/.agflow.json" agentSetup '"project"'
 "$AF_SRC/update.sh" "$O" >/dev/null 2>&1
 expect "project setup: skills and hooks in the project" "yes yes yes" "$([[ -f "$O/.claude/skills/agflow-plan/SKILL.md" ]] && echo yes) $(grep -q 'hooks/on-stop.sh' "$O/.claude/settings.json" && echo yes) $(grep -q 'hooks/command-guard.sh' "$O/.agents/hooks.json" && echo yes)"
 got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$O" && sh -c "$guard_cmd") | decision)"
 expect "project setup: the global guard steps aside" allow "$got"
 got="$(echo '{"toolCall":{"args":{"CommandLine":"git reset --hard"}}}' | (cd "$O" && sh -c "$(hook_cmd "$O/.agents/hooks.json" 'd["agflow-command-guard"]["PreToolUse"][0]["hooks"][0]["command"]')") | decision)"
 expect "project setup: the project's guard denies" deny "$got"
-expect "AGENT_SETUP must be global or project" 1 "$(printf 'AGENT_SETUP=both\n' >> "$O/.agflow.conf"; "$AF_SRC/update.sh" "$O" >/dev/null 2>&1; echo $?)"
+expect "AGENT_SETUP must be global or project" 1 "$(conf_set "$O/.agflow.json" agentSetup '"both"'; "$AF_SRC/update.sh" "$O" >/dev/null 2>&1; echo $?)"
 
 # install-kit.sh: same files twice is a no-op; current points at this version.
 expect "install-kit twice changes nothing" "$AGFLOW_KIT_HOME/$(cat "$AF_SRC/VERSION")" "$("$AF_SRC/install-kit.sh")"

@@ -12,7 +12,7 @@ import { driverFor } from "./agents/index.ts";
 import { ESTIMATE_FORMAT, parseEstimate, suggest, type Estimate } from "../shared/balancer.ts";
 import { spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
-import { parseAgentsFlowConf } from "./projects.ts";
+import { readConfText } from "./projects.ts";
 import { chooseModel, loadConfig } from "./config.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
@@ -350,7 +350,8 @@ function mainFolderState(path: string): FolderState {
   let expected = "develop";
   let remote = "origin";
   try {
-    const conf = parseAgentsFlowConf(readFileSync(kitConf(path), "utf8"));
+    const confPath = kitConf(path);
+    const conf = readConfText(confPath, readFileSync(confPath, "utf8"));
     expected = conf["INTEGRATION_BRANCH"]?.trim() || "develop";
     remote = conf["REMOTE"]?.trim() || "origin";
   } catch {

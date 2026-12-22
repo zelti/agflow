@@ -4,11 +4,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-function first(projectPath: string, current: string, legacy: string): string {
+/** The first of the names that exists in the project, else the first name. */
+function first(projectPath: string, current: string, ...older: string[]): string {
   const path = join(projectPath, current);
   if (existsSync(path)) return path;
-  const old = join(projectPath, legacy);
-  return existsSync(old) ? old : path;
+  const old = older.map((name) => join(projectPath, name)).find((p) => existsSync(p));
+  return old ?? path;
 }
 
 /** Machine-wide kit root: AGFLOW_KIT_HOME, or ${XDG_DATA_HOME:-~/.local/share}/agflow/kit. */
@@ -56,9 +57,9 @@ export function projectKit(projectPath: string): ProjectKitInfo {
   return { layout: "repo" };
 }
 
-/** The project's conf: .agflow.conf (or the 1.x .agents-flow.conf). */
+/** The project's conf: .agflow.json (2.8), else .agflow.conf (or the 1.x .agents-flow.conf). */
 export function kitConf(projectPath: string): string {
-  return first(projectPath, ".agflow.conf", ".agents-flow.conf");
+  return first(projectPath, ".agflow.json", ".agflow.conf", ".agents-flow.conf");
 }
 
 /** The project's kit entry point: .agflow/crew (or the 1.x .agents-flow/flow). */

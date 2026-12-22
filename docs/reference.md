@@ -37,34 +37,50 @@ If neither is known, commands that need a session ask for it explicitly.
 | `AGENTS.md` | mixed: the block between `<!-- agflow:start -->` and `<!-- agflow:end -->` is managed, the rest is the project's |
 | `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
 | `.ai/guidelines/agflow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
-| `.agflow.conf`, `.agflow/extra-*.json` | the project's (created once) |
+| `.agflow.json` (before 2.8 `.agflow.conf`), `.agflow/extra-*.json` | the project's (created once) |
 | `.github/ISSUE_TEMPLATE/task.yml` | the project's: created once with a GitHub board, and only if the project has no issue templates of its own |
 | `.dockerignore`, `.gitattributes` | mixed, only when the project has the file: the block between `# agflow:start` and `# agflow:end` is managed (the agents' files, so they stay out of the Docker image and of `git archive`), the rest is the project's |
 | `.gitignore` | the project's; `.worktrees/`, `.agflow/cache/` and `.agflow/board/` are appended if missing |
 
 ## Conf keys
 
-`.agflow.conf` is a bash file, sourced before and after the adapters (so it can override `af_*` functions).
+`.agflow.json` (since 2.8; `update.sh` converts an older bash-style `.agflow.conf`, which is still read, with the same values). Keys are camelCase; the kit's KEY names below are what an old `.agflow.conf` used, and what error messages may name.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `REPO` | — | GitHub `owner/name`: issues for the GitHub boards, PRs for `publish` and `board` |
-| `BOARD` | `local` | `github-projects`, `github-issues`, `local` |
-| `BOARD_PROJECT` | — | Project number (`github-projects`) |
-| `BOARD_OWNER` | owner of `REPO` | Project owner (`github-projects`) |
-| `BOARD_STATUS_FIELD`, `BOARD_STATUS_TODO`, `BOARD_STATUS_IN_PROGRESS` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
-| `ADAPTER` | `node` | `laravel-phpdevforge`, `node` |
-| `AGENTS` | `claude antigravity` | the agents the project uses (`agents/<name>.sh`, see [agents.md](agents.md)) |
-| `AGENT_SETUP` | `global` | `global`: agflow's skills and hooks come from your user config (`install-kit.sh` puts them in `~/.claude/` and `~/.gemini/config/`), so kit updates need no pull request in the project, and someone who clones the repository without agflow is not affected. `project`: they are written into the project, so they run wherever it is cloned (who works on it then needs agflow installed) |
-| `SITE_NAME` | folder name | worktree sites are `<SITE_NAME>-t<n>` |
-| `INTEGRATION_BRANCH` | `develop` | where ticket PRs go |
-| `RELEASE_BRANCH` | `main` | what's published; one release PR on request |
-| `REMOTE` | `origin` | remote worktrees branch from |
-| `SESSION_REGEX` | `^[a-z0-9][a-z0-9._-]{0,47}$` | valid session names |
-| `LABEL_AGENT_PREFIX`, `LABEL_BLOCKED`, `LABEL_READY`, `LABEL_IN_PROGRESS` | `agent:`, `blocked`, `in-develop`, `in-progress` | board vocabulary |
-| `TAKE_RECHECK_SECONDS` | `2` | wait before the take double-check (GitHub boards) |
-| `PG_CONTAINER`, `FORGE_DOMAIN`, `LARAVEL_TEST_CMD` | `postgres18dev`, `phpforge.dev`, `php artisan test --compact` | `laravel-phpdevforge` |
-| `NODE_BASE_PORT`, `NODE_PM`, `NODE_TEST_SCRIPT`, `NODE_BUILD_SCRIPT` | `3000`, from lockfile, `test`, `build` | `node` |
+```json
+{
+  "repo": "owner/name",
+  "board": "github-projects",
+  "boardProject": 4,
+  "adapter": "laravel-phpdevforge",
+  "siteName": "shop",
+  "integrationBranch": "develop",
+  "releaseBranch": "main",
+  "agents": ["claude", "antigravity"],
+  "labels": { "agentPrefix": "agent:", "blocked": "blocked", "ready": "in-develop", "inProgress": "in-progress" },
+  "commands": { "test": "php artisan test --parallel" }
+}
+```
+
+| JSON key | Old KEY | Default | Meaning |
+|---|---|---|---|
+| `repo` | `REPO` | — | GitHub `owner/name`: issues for the GitHub boards, PRs for `publish` and `board` |
+| `board` | `BOARD` | `local` | `github-projects`, `github-issues`, `local` |
+| `boardProject` | `BOARD_PROJECT` | — | Project number (`github-projects`) |
+| `boardOwner` | `BOARD_OWNER` | owner of `repo` | Project owner (`github-projects`) |
+| `boardStatusField`, `boardStatusTodo`, `boardStatusInProgress` | `BOARD_STATUS_*` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
+| `adapter` | `ADAPTER` | `node` | `laravel-phpdevforge`, `node` |
+| `agents` | `AGENTS` | `["claude", "antigravity"]` | the agents the project uses (see [agents.md](agents.md)) |
+| `agentSetup` | `AGENT_SETUP` | `global` | `global`: agflow's skills and hooks come from your user config (`install-kit.sh` puts them in `~/.claude/` and `~/.gemini/config/`), so kit updates need no pull request in the project, and someone who clones the repository without agflow is not affected. `project`: they are written into the project, so they run wherever it is cloned (who works on it then needs agflow installed) |
+| `siteName` | `SITE_NAME` | folder name | worktree sites are `<siteName>-t<n>` |
+| `integrationBranch` | `INTEGRATION_BRANCH` | `develop` | where ticket PRs go |
+| `releaseBranch` | `RELEASE_BRANCH` | `main` | what's published; one release PR on request |
+| `remote` | `REMOTE` | `origin` | remote worktrees branch from |
+| `sessionRegex` | `SESSION_REGEX` | `^[a-z0-9][a-z0-9._-]{0,47}$` | valid session names |
+| `labels.agentPrefix`, `.blocked`, `.ready`, `.inProgress` | `LABEL_*` | `agent:`, `blocked`, `in-develop`, `in-progress` | board vocabulary |
+| `takeRecheckSeconds` | `TAKE_RECHECK_SECONDS` | `2` | wait before the take double-check (GitHub boards) |
+| `commands.install`, `.build`, `.test`, `.formatCheck`, `.formatFix` | `*_CMD` | per stack | each step's command line; empty skips the step (see [adapters.md](adapters.md)) |
+| `pgContainer`, `forgeDomain` | `PG_CONTAINER`, `FORGE_DOMAIN` | `postgres18dev`, `phpforge.dev` | `laravel-phpdevforge` |
+| `nodeBasePort`, `nodePm`, `nodeTestScript`, `nodeBuildScript` | `NODE_*` | `3000`, from lockfile, `test`, `build` | `node` |
 
 ## Contracts
 

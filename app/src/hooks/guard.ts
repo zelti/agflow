@@ -27,7 +27,7 @@ const WRITE_TOOLS = new Set([
   "multi_replace_file_content",
 ]);
 
-const FLOW_FILES = [".agflow.conf", ".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json"] as const;
+const FLOW_FILES = [".agflow.json", ".agflow.conf", ".agents-flow.conf", ".agents/hooks.json", ".claude/settings.json"] as const;
 
 const READ_ONLY_COMMANDS = new Set([
   "ls",

@@ -11,7 +11,7 @@ Shipped adapters:
 
 ## Commands are data
 
-Every step is a shell command line with a default per stack, and the project can replace any of them in its conf (an empty value skips the step). Arguments, such as extra test args or the changed files to format-check, are appended.
+Every step is a shell command line with a default per stack, and the project can replace any of them in `.agflow.json`, e.g. `"commands": { "test": "php artisan test --parallel" }` (an empty value skips the step). The keys below are the old `.agflow.conf` names: `INSTALL_CMD` is `commands.install`, `FORMAT_CHECK_CMD` is `commands.formatCheck`, and so on. Arguments, such as extra test args or the changed files to format-check, are appended.
 
 | Key | Step | `laravel-phpdevforge` default | `node` default |
 |---|---|---|---|
@@ -43,6 +43,6 @@ Rules:
 
 - **Isolation is the point.** Everything a worktree creates (database, site, port, cache) must be named after `n` so two tickets never share state, and `teardown` must remove all of it.
 - **Nothing external in the constructor**: the installer builds the adapter to read `siteUrl('<n>')`. Run commands lazily.
-- **Own conf keys** go in `STACK_CONF_KEYS` (`stacks/index.ts`); `install.sh` copies them as comments into a new `.agflow.conf`.
+- **Own conf keys** are read with `conf.values.MY_KEY` (in `.agflow.json`: `myKey`); list them in the conf keys table of `docs/reference.md`.
 
 To add one: a class in `stacks/<name>.ts`, an entry in `STACKS` and `STACK_CONF_KEYS`, the agents' rules in `templates/rules/adapters/<name>.md` (`{{SITE_URL_PATTERN}}` is replaced) and, if it has a site, verify-skill notes in `templates/skills/verify/adapters/<name>.md`. Test it with fakes of its tools on the `PATH`, as `app/test/kit-stacks.test.ts` does with `forge` and `docker`.

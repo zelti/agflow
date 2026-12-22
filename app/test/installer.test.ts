@@ -202,7 +202,7 @@ describe("syncProject and in-process checkProjectUpdate", () => {
     expect(existsSync(join(repoDir, "AGENTS.md"))).toBe(false);
     expect(res.notes.some((n) => n.includes("Laravel Boost"))).toBe(true);
 
-    writeFileSync(join(repoDir, ".agflow.conf"), "ADAPTER=node\nBOARD=local\nAGENT_SETUP=invalid\n", "utf8");
+    writeFileSync(join(repoDir, ".agflow.json"), JSON.stringify({ adapter: "node", board: "local", agentSetup: "invalid" }), "utf8");
     expect(() => syncProject(repoDir, { kitSrc: REPO_ROOT })).toThrow("AGENT_SETUP must be global or project");
   });
 });

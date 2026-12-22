@@ -1,6 +1,6 @@
 ---
 name: agflow-plan
-description: Plans a ticket before coding it and writes the plan on the ticket. Use it right after taking a ticket (.agflow/crew ticket take), before editing any file. For tickets marked Sensitive it also waits for the user's approval of the plan. Only in projects that use agflow (a .agflow.conf at the repository's root); elsewhere ignore it.
+description: Plans a ticket before coding it and writes the plan on the ticket. Use it right after taking a ticket (.agflow/crew ticket take), before editing any file. For tickets marked Sensitive it also waits for the user's approval of the plan. Only in projects that use agflow (a .agflow.json or .agflow.conf at the repository's root); elsewhere ignore it.
 ---
 
 # Plan a ticket before coding

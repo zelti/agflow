@@ -81,7 +81,7 @@ Justo **antes** de que Antigravity ejecute un comando de terminal: el evento `Pr
 | `git reset --hard`, `git clean` | borran trabajo sin commit, quizá el de otro agente |
 | `git stash drop`, `git stash clear` | lo mismo, con el trabajo guardado en el stash |
 | `git push --force`, `git push -f` | reescriben historia compartida |
-| push directo a `main` o `develop` | todo cambio va por PR; los nombres de las ramas salen de `.agflow.conf` |
+| push directo a `main` o `develop` | todo cambio va por PR; los nombres de las ramas salen de `.agflow.json` |
 
 ### Cómo lee un comando
 
@@ -98,7 +98,7 @@ Claude Code ya trae esto de fábrica: la lista `permissions.deny` de `.claude/se
 
 ### También vigila las ediciones a los archivos del flujo
 
-El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agflow (`.agflow/`, `.agflow.conf`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
+El guardia tiene una segunda entrada en `.agents/hooks.json` para las herramientas con que Antigravity escribe archivos (`write_file`, `edit_file` y los nombres antiguos del IDE). Si el archivo es de agflow (`.agflow/`, `.agflow.json`, `.agents/hooks.json`, `.claude/settings.json`, también las copias dentro de un cuarto), responde `force_ask`: Antigravity te pregunta antes de editarlo. Es la misma lista que Claude Code tiene en `ask`. Cualquier otro archivo pasa.
 
 ### Sesiones de solo lectura (agflow)
 
@@ -114,7 +114,7 @@ No son un hook, pero hacen el mismo trabajo. `.claude/settings.json` tiene dos l
 
 - **`deny`**: los mismos bloqueos que el guardia. Claude ni siquiera puede intentar esos comandos.
 - **`ask`**: Claude te pide confirmación antes de:
-  - editar los archivos del propio flujo (`.agflow/`, `.agflow.conf`, `.claude/settings.json`, `.agents/hooks.json`, también dentro de los cuartos), para que un agente no pueda apagar su propio inspector sin que te enteres;
+  - editar los archivos del propio flujo (`.agflow/`, `.agflow.json`, `.claude/settings.json`, `.agents/hooks.json`, también dentro de los cuartos), para que un agente no pueda apagar su propio inspector sin que te enteres;
   - ejecutar `git restore` o `git checkout --`, que descartan cambios.
 
 ## Conviene saber

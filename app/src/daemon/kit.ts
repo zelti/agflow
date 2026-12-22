@@ -15,7 +15,7 @@ import {
   type ProjectKitInfo,
 } from "../shared/kit.ts";
 import type { Project } from "../shared/types.ts";
-import { parseAgentsFlowConf } from "./projects.ts";
+import { readConfText } from "./projects.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -283,7 +283,8 @@ export async function updateProjectKit(
   let integration = "develop";
   let repo = "";
   try {
-    const conf = parseAgentsFlowConf(readFileSync(kitConf(project.path), "utf8"));
+    const confPath = kitConf(project.path);
+    const conf = readConfText(confPath, readFileSync(confPath, "utf8"));
     remote = conf["REMOTE"]?.trim() || "origin";
     integration = conf["INTEGRATION_BRANCH"]?.trim() || "develop";
     repo = conf["REPO"]?.trim() || "";

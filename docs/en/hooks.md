@@ -81,7 +81,7 @@ Right **before** Antigravity runs a terminal command: the `PreToolUse` event, fo
 | `git reset --hard`, `git clean` | they wipe uncommitted work, possibly another agent's |
 | `git stash drop`, `git stash clear` | the same, for stashed work |
 | `git push --force`, `git push -f` | rewrites shared history |
-| pushing straight to `main` or `develop` | every change goes through a PR; the branch names come from `.agflow.conf` |
+| pushing straight to `main` or `develop` | every change goes through a PR; the branch names come from `.agflow.json` |
 
 ### How it reads a command
 
@@ -98,7 +98,7 @@ Claude Code already has this built in: the `permissions.deny` list in `.claude/s
 
 ### It also watches edits to the flow's own files
 
-The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writing tools (`write_file`, `edit_file` and the older IDE names). If the file is one of agflow's own (`.agflow/`, `.agflow.conf`, `.agents/hooks.json`, `.claude/settings.json`, also the copies inside a room), it answers `force_ask`: Antigravity asks you before the edit. It's the same list that Claude Code puts under `ask`. Any other file passes.
+The guard has a second entry in `.agents/hooks.json` for Antigravity's file-writing tools (`write_file`, `edit_file` and the older IDE names). If the file is one of agflow's own (`.agflow/`, `.agflow.json`, `.agents/hooks.json`, `.claude/settings.json`, also the copies inside a room), it answers `force_ask`: Antigravity asks you before the edit. It's the same list that Claude Code puts under `ask`. Any other file passes.
 
 ### Read-only sessions (agflow)
 
@@ -114,7 +114,7 @@ They aren't a hook, but they do the same job. `.claude/settings.json` has two li
 
 - **`deny`**: the same blocks as the guard. Claude can't even try those commands.
 - **`ask`**: Claude asks for your confirmation before:
-  - editing the flow's own files (`.agflow/`, `.agflow.conf`, `.claude/settings.json`, `.agents/hooks.json`, also inside the rooms), so an agent can't switch off its own inspector without you noticing;
+  - editing the flow's own files (`.agflow/`, `.agflow.json`, `.claude/settings.json`, `.agents/hooks.json`, also inside the rooms), so an agent can't switch off its own inspector without you noticing;
   - running `git restore` or `git checkout --`, which throw away changes.
 
 ## Good to know

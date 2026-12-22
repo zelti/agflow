@@ -115,7 +115,7 @@ describe("FileProjectRegistry", () => {
     writeFileSync(join(notGit, ".agflow.conf"), "BOARD=local\n", "utf8");
 
     const registry = new FileProjectRegistry();
-    await expect(registry.add(noConfRepo)).rejects.toThrow("Missing .agflow.conf");
+    await expect(registry.add(noConfRepo)).rejects.toThrow("Missing .agflow.json");
     await expect(registry.add(notGit)).rejects.toThrow("Not inside a git repository");
   });
 

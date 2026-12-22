@@ -1,11 +1,11 @@
 // CLI entry point for `agflow hook guard [agent]`: reads stdin JSON, loads the project's
-// protected branches from .agflow.conf (without executing it), runs decide(), and prints the
+// protected branches from the project's conf (without executing it), runs decide(), and prints the
 // agent-specific JSON reply on stdout (always exit 0, fail-closed on any error).
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { parseAgentsFlowConf } from "../daemon/projects.ts";
+import { readConfText } from "../daemon/projects.ts";
 import { AGENTS } from "../shared/agents.ts";
 import { kitConf } from "../shared/kit.ts";
 import type { AgentKind } from "../shared/types.ts";
@@ -42,7 +42,7 @@ function loadGuardConf(event: unknown): GuardConf {
     const root = resolveProjectRoot(event);
     if (root) {
       const confPath = kitConf(root);
-      const parsed = parseAgentsFlowConf(readFileSync(confPath, "utf8"));
+      const parsed = readConfText(confPath, readFileSync(confPath, "utf8"));
       if (parsed["RELEASE_BRANCH"]) release = parsed["RELEASE_BRANCH"];
       if (parsed["INTEGRATION_BRANCH"]) integration = parsed["INTEGRATION_BRANCH"];
     }

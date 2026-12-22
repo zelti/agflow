@@ -23,10 +23,12 @@
             "Bash(git checkout -- *)",
             "Bash(git restore *)",
             "Edit(./.agflow/**)",
+            "Edit(./.agflow.json)",
             "Edit(./.agflow.conf)",
             "Edit(./.claude/settings.json)",
             "Edit(./.agents/hooks.json)",
             "Edit(./.worktrees/*/.agflow/**)",
+            "Edit(./.worktrees/*/.agflow.json)",
             "Edit(./.worktrees/*/.agflow.conf)",
             "Edit(./.worktrees/*/.claude/settings.json)",
             "Edit(./.worktrees/*/.agents/hooks.json)"

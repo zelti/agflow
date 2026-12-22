@@ -37,7 +37,7 @@ La primera vez hace unas preguntas, casi todas con la respuesta adivinada:
 | Nombre del sitio | `tienda` | el nombre de la carpeta principal |
 | Ramas | `develop` / `main` | valores por defecto |
 
-Las respuestas quedan en **`.agflow.conf`**. Desde ese momento ese archivo es del proyecto: el instalador no lo vuelve a tocar. Para cambiar una respuesta, lo editas a mano.
+Las respuestas quedan en **`.agflow.json`**. Desde ese momento ese archivo es del proyecto: el instalador no lo vuelve a tocar (una excepción: la actualización a 2.8 convierte un `.agflow.conf` antiguo en este JSON, con los mismos valores). Para cambiar una respuesta, lo editas a mano.
 
 Las respuestas también pueden venir de variables de entorno (`REPO`, `BOARD`, `BOARD_PROJECT`, `ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). Con `--yes` usa el valor por defecto para todo lo demás y no pregunta nada.
 
@@ -45,7 +45,7 @@ Las respuestas también pueden venir de variables de entorno (`REPO`, `BOARD`, `
 
 ```
 proyecto/
-├── .agflow.conf          ← tus respuestas (del proyecto)
+├── .agflow.json          ← tus respuestas (del proyecto)
 ├── .agflow/
 │   ├── crew                   ← punto de entrada: reenvía al kit instalado en esta máquina
 │   └── MANIFEST               ← los archivos que agflow administra aquí
