@@ -87,6 +87,8 @@ gitGraph
 Requirements: Linux (or WSL), bash 4+, git, python3, bun and pnpm (the kit's ticket commands run in the `agflow` binary since 2.4); `gh` for GitHub boards; your stack's own tools (e.g. PHP DevForge for Laravel, node for JavaScript).
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/zelti/agflow/main/bootstrap.sh | bash   # clone, build, link agflow, install the kit
+# or by hand:
 git clone https://github.com/zelti/agflow.git ~/agflow
 (cd ~/agflow/app && pnpm install && pnpm build) && ln -sf ~/agflow/app/dist/agflow ~/.local/bin/agflow
 ~/agflow/install.sh --dry-run ~/path/to/project   # shows what it would write

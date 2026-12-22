@@ -23,6 +23,31 @@ export interface ModelOption {
   label: string;
 }
 
+export interface AgentKitInfo {
+  /** Name used in .agflow.conf AGENTS (e.g. "claude", "antigravity"). */
+  name: string;
+  /** Project-relative skills directory (e.g. ".claude/skills", ".agents/skills"). */
+  skillsDir: string;
+  /** Project-relative settings/hooks file (e.g. ".claude/settings.json", ".agents/hooks.json"). */
+  settingsFile: string;
+  /** Project-relative extra settings file (e.g. ".agflow/extra-claude-settings.json"). */
+  extraSettingsFile: string;
+  /** Legacy 1.x extra settings file (e.g. ".agents-flow/extra-claude-settings.json"). */
+  legacyExtraSettingsFile: string;
+  /** Env var overriding the user-level config directory. */
+  globalConfigEnv: string;
+  /** Default user-level config directory segments relative to HOME. */
+  globalConfigRel: readonly string[];
+  /** Skills subdirectory inside the user-level config directory. */
+  globalSkillsSubdir: string;
+  /** Settings/hooks filename inside the user-level config directory. */
+  globalSettingsFilename: string;
+  /** How agflow entries are merged/removed in globalSettingsFilename. */
+  globalHooksStyle: "claude" | "keys";
+  /** Template path relative to the agflow checkout for user-level hooks. */
+  globalHooksTemplate: string;
+}
+
 export interface AgentInfo {
   kind: AgentKind;
   /** Full name, e.g. "Claude Code". */
@@ -31,6 +56,8 @@ export interface AgentInfo {
   shortLabel: string;
   /** First part of a ticket session's name, as core/lib.sh builds it: <prefix>-<4 chars of the id>-t<ticket>. */
   sessionPrefix: string;
+  /** Kit installation metadata (project and user-level paths, hook style). */
+  kit: AgentKitInfo;
   /** The quota pools this agent can spend. */
   pools: readonly Pool[];
   /** Model used when the agent is picked without one. */
@@ -53,6 +80,19 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     label: "Antigravity",
     shortLabel: "Antigravity",
     sessionPrefix: "antigravity",
+    kit: {
+      name: "antigravity",
+      skillsDir: ".agents/skills",
+      settingsFile: ".agents/hooks.json",
+      extraSettingsFile: ".agflow/extra-agents-hooks.json",
+      legacyExtraSettingsFile: ".agents-flow/extra-agents-hooks.json",
+      globalConfigEnv: "AGFLOW_GEMINI_CONFIG",
+      globalConfigRel: [".gemini", "config"],
+      globalSkillsSubdir: "skills",
+      globalSettingsFilename: "hooks.json",
+      globalHooksStyle: "keys",
+      globalHooksTemplate: "templates/global/antigravity-hooks.json",
+    },
     pools: ["agy:gemini", "agy:claude"],
     defaultModel: "gemini-4-hydrogen-medium",
     models: [
@@ -76,6 +116,19 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     label: "Claude Code",
     shortLabel: "Claude",
     sessionPrefix: "claude",
+    kit: {
+      name: "claude",
+      skillsDir: ".claude/skills",
+      settingsFile: ".claude/settings.json",
+      extraSettingsFile: ".agflow/extra-claude-settings.json",
+      legacyExtraSettingsFile: ".agents-flow/extra-claude-settings.json",
+      globalConfigEnv: "CLAUDE_CONFIG_DIR",
+      globalConfigRel: [".claude"],
+      globalSkillsSubdir: "skills",
+      globalSettingsFilename: "settings.json",
+      globalHooksStyle: "claude",
+      globalHooksTemplate: "templates/global/claude-hooks.json",
+    },
     pools: ["claude-code"],
     defaultModel: "sonnet",
     models: [
@@ -99,6 +152,11 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     formatStopReply: (reason) => (reason === undefined ? { exitCode: 0 } : { stderr: `${reason}\n`, exitCode: 2 }),
   },
 };
+
+/** Finds an agent by its `.agflow.conf` AGENTS name (e.g. "claude", "antigravity"). */
+export function agentByKitName(name: string): AgentInfo | undefined {
+  return Object.values(AGENTS).find((a) => a.kit.name === name);
+}
 
 /** A model id as people read it: "gemini-4-neon-medium" → "Neon medium", "claude-opus-5-5-high" → "Opus high". */
 export function modelLabel(model: string): string {

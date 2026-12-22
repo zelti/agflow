@@ -12,6 +12,16 @@ export const BOARDS: Record<string, (conf: KitConf) => Board> = {
   "github-projects": (conf) => new GitHubProjectsBoard(conf),
 };
 
+/** Optional conf keys of each board, as comments for a new .agflow.conf (defaults shown). */
+export const BOARD_CONF_KEYS: Record<string, string[]> = {
+  "github-projects": [
+    "# BOARD_OWNER=owner                   # defaults to the owner part of REPO",
+    "# BOARD_STATUS_FIELD=Status",
+    "# BOARD_STATUS_TODO=Todo",
+    '# BOARD_STATUS_IN_PROGRESS="In Progress"',
+  ],
+};
+
 /** The project's board (BOARD in .agflow.conf). */
 export function boardFor(conf: KitConf): Board {
   const name = conf.get("BOARD");

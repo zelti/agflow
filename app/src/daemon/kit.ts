@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { kitRoot } from "../cli/kit.ts";
+import { syncProject } from "../kit/install/sync.ts";
 import {
   compareVersions,
   installedKit,
@@ -115,14 +116,25 @@ async function runCmd(
 }
 
 /**
- * Runs `<kitSrc>/update.sh --check <projectPath>`.
- * Exit 0 = up to date, exit 3 = changes pending, anything else = error.
+ * Checks whether a project has pending kit updates (exit 0 = up to date, exit 3 = needs update).
+ * Runs the TypeScript installer in-process when `kitSrc` is a full agflow checkout.
  */
 export async function checkProjectUpdate(
   projectPath: string,
   options: Pick<KitOpOptions, "kitSrc" | "env"> = {},
 ): Promise<{ status: "up-to-date" | "needs-update" | "error"; output: string }> {
-  const script = join(resolveKitSrc(options.kitSrc), "update.sh");
+  const kitSrc = resolveKitSrc(options.kitSrc);
+  if (existsSync(join(kitSrc, "templates")) && existsSync(join(kitSrc, "installer", "KIT_MIN"))) {
+    try {
+      const res = syncProject(projectPath, { kitSrc, check: true, env: options.env });
+      const output = res.lines.join("\n").trim();
+      return { status: res.exitCode === 3 ? "needs-update" : "up-to-date", output };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return { status: "error", output: message };
+    }
+  }
+  const script = join(kitSrc, "update.sh");
   const res = await runCmd("bash", [script, "--check", projectPath], {
     env: options.env,
     timeout: 30_000,

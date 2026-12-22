@@ -29,15 +29,25 @@ done
 [[ -n "$PROJECT" ]] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 PROJECT="$(cd "$PROJECT" && pwd)"
 conf="$PROJECT/.agflow.conf"
-[[ -f "$conf" ]] || conf="$PROJECT/.agents-flow.conf" # agflow 1.x: sync_project migrates it
+[[ -f "$conf" ]] || conf="$PROJECT/.agents-flow.conf"
 [[ -f "$conf" ]] || { echo "No .agflow.conf in $PROJECT: run install.sh first." >&2; exit 1; }
 
+if [[ -z "${AGFLOW_BIN:-}" && -x "$AF_SRC/app/dist/agflow" ]]; then
+    bin="$AF_SRC/app/dist/agflow"
+else
+    # shellcheck source=core/agflow-bin.sh
+    source "$AF_SRC/core/agflow-bin.sh"
+    bin="$(agflow_bin)"
+fi
+[[ -n "$bin" ]] || { echo "agflow binary not found: build it (cd $AF_SRC/app && pnpm build) or set AGFLOW_BIN." >&2; exit 1; }
+
 if [[ "$DRY_RUN" != true ]]; then
-    bash "$AF_SRC/install-kit.sh" | sed '$d'
+    AGFLOW_BIN="$bin" bash "$AF_SRC/install-kit.sh" | sed '$d'
 fi
 
-# shellcheck source=installer/sync.sh
-source "$AF_SRC/installer/sync.sh"
-sync_project "$conf"
-[[ "$CHECK" == true && "$CHANGES" -gt 0 ]] && exit 3
-exit 0
+args=(kit sync)
+[[ "$CHECK" == true ]] && args+=(--check)
+[[ "$DRY_RUN" == true && "$CHECK" != true ]] && args+=(--dry-run)
+args+=("$PROJECT")
+
+AGFLOW_SRC="$AF_SRC" exec "$bin" "${args[@]}"
