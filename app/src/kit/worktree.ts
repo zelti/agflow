@@ -16,7 +16,10 @@ crew wt delete <n>            remove its site, databases, worktree and local bra
 crew wt list                  active worktrees
 crew wt test <n> [args]       the worktree's tests (against its own test database)
 crew wt run <n> <cmd…>        run a command in the worktree's environment
-crew wt url <n>               the worktree's local site, if the stack has one`;
+crew wt url <n> [--json]      the worktree's local site, if the stack has one; --json adds its public
+                              address and whether it is published
+crew wt publish <n>           publish the worktree's site at its public address, behind a password
+crew wt unpublish <n>         take it off again (teardown does it too)`;
 
 /** git in a folder: its stdout, or undefined when it fails (its stderr goes to ours). */
 export function git(cwd: string, args: string[], quiet = false): string | undefined {
@@ -76,8 +79,24 @@ export function runWorktree(args: string[], conf: KitConf, env: NodeJS.ProcessEn
       const n = checkNumber(rest[0]);
       const stack = stackFor(conf, env);
       if (!stack.siteUrl) throw new KitError(`The '${stack.name}' adapter has no local site.`);
-      console.log(stack.siteUrl(n));
+      if (rest[1] === "--json") {
+        const publicUrl = stack.publicUrl?.(n) ?? null;
+        console.log(JSON.stringify({ local: stack.siteUrl(n), public: publicUrl, published: publicUrl ? (stack.published?.(n) ?? false) : false }));
+      } else console.log(stack.siteUrl(n));
       return 0;
+    }
+    case "publish":
+    case "unpublish": {
+      const n = checkNumber(rest[0]);
+      const stack = stackFor(conf, env);
+      if (!stack.publish || !stack.unpublish || !stack.publicUrl) throw new KitError(`The '${stack.name}' adapter cannot publish a worktree's site.`);
+      if (cmd === "publish") {
+        mustExist(conf, n, ".agflow/crew ticket take");
+        if (!stack.publish(n)) return 1;
+        console.log(stack.publicUrl(n));
+        return 0;
+      }
+      return stack.unpublish(n) ? 0 : 1;
     }
     case "help":
     case "-h":

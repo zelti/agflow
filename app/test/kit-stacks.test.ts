@@ -86,6 +86,35 @@ describe("laravel-phpdevforge", () => {
     expect(readFileSync(log, "utf8")).toContain("docker exec postgres18dev dropdb -U u --if-exists shop_t3_test");
   });
 
+  test("a worktree's site goes on the tunnel behind the password, and teardown takes it off", () => {
+    const projects = mkdtempSync(join(tmpdir(), "agflow-projects-"));
+    const root = join(projects, "shop");
+    mkdirSync(join(root, ".worktrees", "t3"), { recursive: true });
+    writeFileSync(join(root, ".agflow.conf"), "ADAPTER=laravel-phpdevforge\nSITE_NAME=shop\nTUNNEL_HOST='shop-t<n>.example.com'\n");
+    const log = fakes(projects);
+    // forge tunnel status lists shop-t3 once it was added.
+    const bin = log.replace(/\/log$/, "");
+    writeFileSync(
+      join(bin, "forge"),
+      `#!/bin/sh\necho "forge $*" >> ${log}\n[ "$1" = status ] && echo '{"projects_dir":"${projects}"}'\n` +
+        `if [ "$1 $2" = "tunnel status" ]; then grep -q "tunnel add shop-t3" ${log} && echo '{"sites":[{"name":"shop-t3"}]}' || echo '{"sites":[]}'; fi\nexit 0\n`,
+    );
+    const stack = stackFor(loadConf(root)) as LaravelDevForgeStack;
+    expect(stack.publicUrl("3")).toBe("https://shop-t3.example.com");
+    expect(stack.published("3")).toBe(false);
+    expect(stack.publish("3")).toBe(true);
+    expect(readFileSync(log, "utf8")).toContain("forge tunnel add shop-t3 shop-t3.example.com --protect");
+    expect(stack.published("3")).toBe(true);
+    expect(stack.teardown("3")).toBe(true);
+    expect(readFileSync(log, "utf8")).toContain("forge tunnel rm shop-t3");
+  });
+
+  test("without tunnelHost there is no public address, and teardown leaves the tunnel alone", () => {
+    const stack = stackFor(loadConf(project("ADAPTER=laravel-phpdevforge\n"))) as LaravelDevForgeStack;
+    expect(stack.publicUrl("3")).toBeUndefined();
+    expect(stack.publish("3")).toBe(false);
+  });
+
   test("check plan, as the bash adapter had it", () => {
     const stack = stackFor(loadConf(project("ADAPTER=laravel-phpdevforge\n")));
     expect([...stack.checkPlan(["app/User.php", "resources/views/a.blade.php", "resources/js/app.js", "deploy.sh", "README.md"])]).toEqual([

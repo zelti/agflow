@@ -468,12 +468,22 @@ export function createApp(deps: ServerDeps): Hono {
 
   app.post("/sessions", async (c) => c.json(await startSession(StartBody.parse(await c.req.json()))));
 
-  /** The ticket's local site, to look at the work while it is built. */
+  /** The ticket's local site, and its public address when the project has a tunnel for worktrees. */
   app.get("/projects/:name/tickets/:n/site", async (c) => {
     const project = await requireProject(projects, c.req.param("name"));
     const number = z.coerce.number().int().positive().parse(c.req.param("n"));
-    return c.json({ url: (await siteUrl(project, number)) ?? null });
+    return c.json(await siteInfo(project, number));
   });
+
+  /** Publishes the ticket's site behind the tunnel's password (crew wt publish), or takes it off. */
+  for (const what of ["publish", "unpublish"] as const) {
+    app.post(`/projects/:name/tickets/:n/${what}`, async (c) => {
+      const project = await requireProject(projects, c.req.param("name"));
+      const number = z.coerce.number().int().positive().parse(c.req.param("n"));
+      await crew(project, ["wt", what, String(number)], 180_000);
+      return c.json(await siteInfo(project, number));
+    });
+  }
 
   /** Who should plan and build a ticket: the balancer's suggestion from its estimate and the quota left. */
   app.get("/projects/:name/tickets/:n/suggest", async (c) => {
@@ -820,6 +830,35 @@ function slug(title: string): string {
 }
 
 /** The project's GitHub repo (REPO in its conf), or "". */
+/** Runs the project's .agflow/crew without stopping the service; throws with the end of its output. */
+function crew(project: Project, args: string[], timeout = 15_000): Promise<string> {
+  return new Promise((done, fail) =>
+    execFile(".agflow/crew", args, { cwd: project.path, encoding: "utf8", timeout, maxBuffer: 4 * 1024 * 1024 }, (error, out, err) => {
+      if (!error) return done(String(out));
+      const tail = `${err}\n${out}`.replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n").slice(-6).join("\n");
+      fail(new Error(tail || error.message));
+    }),
+  );
+}
+
+export interface SiteInfo {
+  url: string | null;
+  publicUrl: string | null;
+  published: boolean;
+}
+
+/** The ticket's local site, and its public address (published or not) when the project set one. */
+async function siteInfo(project: Project, ticket: number): Promise<SiteInfo> {
+  const out = await crew(project, ["wt", "url", String(ticket), "--json"]).catch(() => "");
+  try {
+    const got = JSON.parse(out.trim().split("\n").at(-1) ?? "") as { local?: string; public?: string | null; published?: boolean };
+    return { url: got.local ?? null, publicUrl: got.public ?? null, published: !!got.published };
+  } catch {
+    // A kit before 2.10 has no --json.
+    return { url: (await siteUrl(project, ticket)) ?? null, publicUrl: null, published: false };
+  }
+}
+
 /** Sites already asked for: a ticket's address does not change. */
 const sites = new Map<string, string | undefined>();
 

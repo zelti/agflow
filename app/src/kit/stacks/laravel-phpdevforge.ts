@@ -12,8 +12,15 @@
 //   - phpunit.xml only sets the test DB_DATABASE when it isn't already in the environment, so the
 //     worktree's test database is passed with `env DB_DATABASE=…`.
 //
-// Conf keys: PG_CONTAINER=postgres18dev, FORGE_DOMAIN=phpforge.dev, and the step commands (base.ts;
-// LARAVEL_TEST_CMD from before 2.7 still sets the test command).
+// Conf keys: PG_CONTAINER=postgres18dev, FORGE_DOMAIN=phpforge.dev, TUNNEL_HOST (see below), and the step
+// commands (base.ts; LARAVEL_TEST_CMD from before 2.7 still sets the test command).
+//
+// Public preview (kit 2.10, PHP DevForge 0.5.3+): with TUNNEL_HOST set, e.g. "drhidraulica-t<n>.example.com",
+// `crew wt publish <n>` runs `forge tunnel add <site> <host> --protect`: the worktree's site behind the password
+// the user set once with `forge tunnel auth set --basic <user>` (agflow never sees it). Without that password
+// forge refuses and nothing is published open. teardown takes it off the tunnel with `forge tunnel rm <site>`,
+// which also deletes its DNS record. The tunnel is named after the linked site (<site>-t<n>), not the folder
+// (t<n>), so two projects' t72 never meet.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -141,6 +148,11 @@ export class LaravelDevForgeStack extends BaseStack {
   teardown(n: string): boolean {
     const projects = this.projectsDir();
     if (!projects) return false;
+    // A tunnel left behind would point at a deleted site and keep its DNS record: take it off first. A failure
+    // there does not stop the rest; `forge tunnel dns prune` cleans what is left.
+    if (this.published(n) && !this.unpublish(n)) {
+      process.stderr.write(`agflow: could not take ${this.site(n)} off the tunnel; run: forge tunnel rm ${this.site(n)} (or forge tunnel dns prune)\n`);
+    }
     rmSync(join(projects, "sites", this.site(n)), { force: true });
     if (this.usesPg()) {
       const user = this.mainEnv("DB_USERNAME");
@@ -152,6 +164,35 @@ export class LaravelDevForgeStack extends BaseStack {
 
   siteUrl(n: string): string {
     return `https://${this.site(n)}.${this.domain}`;
+  }
+
+  publicUrl(n: string): string | undefined {
+    const pattern = this.conf.values.TUNNEL_HOST?.trim();
+    return pattern ? `https://${pattern.replaceAll("<n>", n)}` : undefined;
+  }
+
+  published(n: string): boolean {
+    const res = spawnSync("forge", ["tunnel", "status", "--json"], { cwd: this.conf.root, env: this.env, encoding: "utf8", timeout: 30_000 });
+    if (res.status !== 0) return false;
+    try {
+      const sites = (JSON.parse(res.stdout) as { sites?: { name?: string }[] }).sites ?? [];
+      return sites.some((site) => site.name === this.site(n));
+    } catch {
+      return false;
+    }
+  }
+
+  publish(n: string): boolean {
+    const url = this.publicUrl(n);
+    if (!url) {
+      process.stderr.write('agflow: no public address for worktrees: set "tunnelHost" in .agflow.json, e.g. "mysite-t<n>.example.com".\n');
+      return false;
+    }
+    return exec(["forge", "tunnel", "add", this.site(n), new URL(url).host, "--protect"], { cwd: this.conf.root, env: this.env, io: "inherit" }) === 0;
+  }
+
+  unpublish(n: string): boolean {
+    return exec(["forge", "tunnel", "rm", this.site(n)], { cwd: this.conf.root, env: this.env, io: "inherit" }) === 0;
   }
 
   describe(n: string): void {

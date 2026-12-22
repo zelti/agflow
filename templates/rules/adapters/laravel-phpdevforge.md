@@ -5,6 +5,7 @@
 - Tests: `.agflow/crew wt test <n>` (accepts `--filter=...`). It uses the worktree's own test database.
 - Don't use `forge run` without `-C` or `php artisan test` directly: they would act on the main folder or on the shared test database.
 - Each worktree has its own site `{{SITE_URL_PATTERN}}` and its own databases: a copy of the local one and an empty test database. Their migrations and test data don't affect anyone else. New migrations reach the main local database only after the merge.
+- Don't run `.agflow/crew wt publish` or `unpublish` (or `forge tunnel …`) yourself: publishing a worktree's site on the internet is the user's call, from agflow's panel. Check the site at its local address.
 
 **Checking in the browser** (agflow-verify skill):
 - To log into a protected area, create a temporary user in the worktree's database and delete it when done:

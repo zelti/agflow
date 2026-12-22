@@ -80,6 +80,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `takeRecheckSeconds` | `TAKE_RECHECK_SECONDS` | `2` | wait before the take double-check (GitHub boards) |
 | `commands.install`, `.build`, `.test`, `.formatCheck`, `.formatFix` | `*_CMD` | per stack | each step's command line; empty skips the step (see [adapters.md](adapters.md)) |
 | `pgContainer`, `forgeDomain` | `PG_CONTAINER`, `FORGE_DOMAIN` | `postgres18dev`, `phpforge.dev` | `laravel-phpdevforge` |
+| `tunnelHost` | `TUNNEL_HOST` | — | `laravel-phpdevforge`: public address of a worktree's site, `<n>` is the ticket, e.g. `shop-t<n>.example.com`. Turns on `crew wt publish` and the panel's "Publish for the phone" (PHP DevForge 0.5.3+, behind the password of `forge tunnel auth set --basic`) |
 | `nodeBasePort`, `nodePm`, `nodeTestScript`, `nodeBuildScript` | `NODE_*` | `3000`, from lockfile, `test`, `build` | `node` |
 
 ## Contracts

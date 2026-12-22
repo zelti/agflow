@@ -21,6 +21,14 @@ export interface Stack {
   formatCheck?(n: string, dir: string, files: string[], out: Output): boolean;
   build?(n: string, dir: string, out: Output): boolean;
   siteUrl?(n: string): string;
+  /** The worktree's public address over a tunnel, when the project set one (tunnelHost); undefined otherwise. */
+  publicUrl?(n: string): string | undefined;
+  /** Whether the worktree's site is published at publicUrl right now. */
+  published?(n: string): boolean;
+  /** Publishes the worktree's site at publicUrl, behind a password; returns whether it worked. */
+  publish?(n: string): boolean;
+  /** Takes the worktree's site off the tunnel (and its DNS record); returns whether it worked. */
+  unpublish?(n: string): boolean;
   /** Extra lines about the worktree (ports, database…) printed after it is created. */
   describe?(n: string, dir: string): void;
   /** The command that fixes formatting, for the check's message. */
