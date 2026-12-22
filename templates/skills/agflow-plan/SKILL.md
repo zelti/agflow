@@ -9,6 +9,10 @@ The plan goes on the ticket, not only in your chat: the user can correct it befo
 
 Write the plan in the project's language (see the project rules), even though this skill is in English.
 
+## 0. Is it planned already?
+
+If the ticket already has a plan (a comment with the plan and an `## Estimate` block, often written by a planner session agflow started), **don't plan again**: read it, check it against the code you'd touch, and follow it. Comment on the ticket only what you change in a meaningful way (another approach, more files, a new risk). A sensitive ticket still needs the user's approval of the plan before you edit anything.
+
 ## 1. Read and explore, just enough
 
 - `.agflow/crew ticket show <n>` (or the issue on GitHub): What, Where, Done when, Depends on, Sensitive.
