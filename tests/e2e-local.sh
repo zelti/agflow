@@ -232,6 +232,22 @@ OLDKIT="$WORK/old-kit" && mkdir -p "$OLDKIT" && cp -r "$AGFLOW_KIT/." "$OLDKIT/"
 msg="$(cd "$V" && AGFLOW_KIT="$OLDKIT" .agflow/crew version 2>&1)"
 expect "kit older than the project's minimum" yes "$(grep -q 'needs kit .* this machine has 2.0.9' <<< "$msg" && echo yes)"
 
+# Adapter and board contract validation: missing required functions fail clearly on load.
+BADKIT="$WORK/bad-kit" && mkdir -p "$BADKIT" && cp -r "$AGFLOW_KIT/." "$BADKIT/"
+printf 'bd_describe() { echo broken; }\n' > "$BADKIT/boards/broken.sh"
+printf 'ADAPTER=node\nBOARD=broken\n' > "$WORK/bad-board.conf"
+msg="$(cd "$V" && AF_CONF="$WORK/bad-board.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
+expect "incomplete board fails on load" 1 $?
+expect "incomplete board names missing functions" yes "$(grep -q "agflow: board 'broken' lacks .*bd_take.*bd_done" <<< "$msg" && echo yes)"
+printf 'af_setup() { :; }\n' > "$BADKIT/adapters/broken.sh"
+printf 'ADAPTER=broken\nBOARD=local\n' > "$WORK/bad-adapter.conf"
+msg="$(cd "$V" && AF_CONF="$WORK/bad-adapter.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
+expect "incomplete adapter fails on load" 1 $?
+expect "incomplete adapter names missing functions" yes "$(grep -q "agflow: adapter 'broken' lacks .*af_teardown.*af_test" <<< "$msg" && echo yes)"
+printf 'ADAPTER=laravel-phpdevforge\nBOARD=github-projects\nREPO=owner/repo\nBOARD_PROJECT=1\n' > "$WORK/real-combo.conf"
+(cd "$V" && AF_CONF="$WORK/real-combo.conf" AGFLOW_KIT="$AGFLOW_KIT" bash -c 'source "$AGFLOW_KIT/lib.sh"') >/dev/null 2>&1
+expect "laravel-phpdevforge + github-projects pass contract validation" 0 $?
+
 # install-kit.sh: same files twice is a no-op; current points at this version.
 expect "install-kit twice changes nothing" "$AGFLOW_KIT_HOME/$(cat "$AF_SRC/VERSION")" "$("$AF_SRC/install-kit.sh")"
 expect "kit current points at this version" "$(cat "$AF_SRC/VERSION")" "$(readlink "$AGFLOW_KIT_HOME/current")"

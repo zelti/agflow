@@ -118,7 +118,7 @@ The installer writes into `AGENTS.md` and `CLAUDE.md` (the files agents read whe
 | 2. Stack adapter | agflow, one per stack | how to install, test, format, build and serve a room |
 | 3. Project | each project | what it is, business rules, language of commits and UI |
 
-Plus the **board adapter**, chosen per project and independent of the stack. When you improve the flow you run `update.sh` in each project and only the flow parts change.
+Plus the **board adapter**, chosen per project and independent of the stack. When `lib.sh` loads an adapter or board, it checks that every required function in its contract (`AF_ADAPTER_API` / `AF_BOARD_API`, see [adapters.md](../adapters.md) and [boards.md](../boards.md)) is defined and fails immediately if any is missing. When you improve the flow you run `update.sh` in each project and only the flow parts change.
 
 ## Why a separate repository
 

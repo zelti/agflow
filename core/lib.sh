@@ -154,6 +154,29 @@ host_pr_summary() {
 
 # --- adapters ---------------------------------------------------------------------------------
 
+# Required contract for stack adapters (af_*) and board adapters (bd_*), checked on load.
+# Optional functions (af_format_check, af_build, af_site_url, af_describe, bd_show) are guarded
+# with has_fn by the scripts that call them.
+AF_ADAPTER_API=(af_setup af_teardown af_run af_test af_check_plan)
+AF_BOARD_API=(
+    bd_describe bd_available bd_mine bd_owner bd_take bd_release bd_done
+    bd_pending bd_release_refs bd_released bd_new bd_comment bd_block
+    bd_unblock bd_summary
+)
+
+af_validate_api() { # kind name functions…
+    local kind="$1" name="$2" fn missing=()
+    shift 2
+    for fn in "$@"; do
+        has_fn "$fn" || missing+=("$fn")
+    done
+    if ((${#missing[@]})); then
+        local joined
+        printf -v joined '%s, ' "${missing[@]}"
+        die "agflow: $kind '$name' lacks ${joined%, }"
+    fi
+}
+
 af_load_file() { # kind name
     local kind="$1" name="$2" file
     file="$AF_HOME/${kind}s/$name.sh"
@@ -162,6 +185,10 @@ af_load_file() { # kind name
     [[ -f "$file" ]] || die "agflow: $kind '$name' not found in $AF_HOME/${kind}s/."
     # shellcheck disable=SC1090
     source "$file"
+    case "$kind" in
+        adapter) af_validate_api "$kind" "$name" "${AF_ADAPTER_API[@]}" ;;
+        board) af_validate_api "$kind" "$name" "${AF_BOARD_API[@]}" ;;
+    esac
 }
 
 af_load_file adapter "$ADAPTER"

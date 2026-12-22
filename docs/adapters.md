@@ -11,7 +11,7 @@ Shipped adapters:
 
 ## Contract
 
-Functions are prefixed `af_`. `n` is the ticket number, `dir` the absolute worktree path (`<main>/.worktrees/t<n>`). A missing optional function means "skip that step".
+Functions are prefixed `af_`. `n` is the ticket number, `dir` the absolute worktree path (`<main>/.worktrees/t<n>`). `core/lib.sh` validates the required functions (`AF_ADAPTER_API`) immediately after sourcing the adapter and stops with a clear error if any are missing (before `.agflow.conf` overrides are applied). A missing optional function means "skip that step".
 
 | Function | Required | Purpose |
 |---|---|---|
