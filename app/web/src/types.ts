@@ -70,6 +70,8 @@ export interface Ticket {
   title: string;
   state: string;
   body?: string;
+  /** agflow has a plan for it (a planner session saved one); size from its estimate, when it has one. */
+  planned?: { size?: string };
 }
 
 export interface LiveSession extends SessionInfo {
