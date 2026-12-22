@@ -1,9 +1,10 @@
 // Installs agflow in a project (creates .agflow.conf if missing, installs the global kit, and syncs).
 // Replaces install.sh's logic (zero python3).
 
+import { STACK_CONF_KEYS, STACKS } from "../stacks/index.ts";
 import { BOARD_CONF_KEYS, BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, openSync, closeSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, openSync, closeSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { kitRoot } from "../../cli/kit.ts";
@@ -32,31 +33,6 @@ default. --dry-run prints what would be written and writes nothing.`;
 function gitOutput(cwd: string, args: string[]): string | undefined {
   const res = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
   return res.status === 0 ? res.stdout.trim() : undefined;
-}
-
-function listScriptNames(dir: string): string[] {
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".sh"))
-    .map((f) => f.slice(0, -3))
-    .sort();
-}
-
-function extractOptionalKeys(scriptPath: string): string[] {
-  const text = readFileSync(scriptPath, "utf8");
-  const lines = text.split(/\r?\n/);
-  let inSection = false;
-  const out: string[] = [];
-  for (const line of lines) {
-    if (/^# Conf keys/.test(line)) inSection = true;
-    if (inSection) {
-      const m = /^#   ([A-Z_]+=.*)$/.exec(line);
-      if (m?.[1] && !/^(REPO|BOARD_PROJECT)=/.test(m[1])) {
-        out.push(`# ${m[1]}`);
-      }
-    }
-    if (inSection && /^# Sourced by/.test(line)) break;
-  }
-  return out;
 }
 
 /** Bash-compatible quoting matching `printf '%q'`. */
@@ -190,7 +166,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
   if (board.startsWith("github-") && !repo) {
     throw new Error(`The ${board} board needs REPO.`);
   }
-  const adapters = listScriptNames(join(kitSrc, "adapters"));
+  const adapters = Object.keys(STACKS);
   const adapter = ask("ADAPTER", "Stack adapter", defaultAdapter, adapters);
   const siteName = ask("SITE_NAME", "Site name (worktree sites are <name>-t<n>)", basename(mainFolder));
   const integrationBranch = ask("INTEGRATION_BRANCH", "Integration branch", "develop");
@@ -208,7 +184,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
     `RELEASE_BRANCH=${bashQuote(releaseBranch)}`,
   ];
 
-  const adapterKeys = extractOptionalKeys(join(kitSrc, "adapters", `${adapter}.sh`));
+  const adapterKeys = STACK_CONF_KEYS[adapter] ?? [];
   if (adapterKeys.length > 0) {
     confLines.push("", `# Optional keys of the ${adapter} adapter (defaults shown):`, ...adapterKeys);
   }

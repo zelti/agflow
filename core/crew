@@ -7,8 +7,7 @@
 #   .agflow/crew version
 #
 # Run it from the main repository folder or from any worktree. Since kit 2.4 the commands run in
-# the agflow binary (app/src/kit/); this forwards to it. The stack adapters (adapters/) and lib.sh
-# stay here until they move too.
+# the agflow binary (app/src/kit/); this forwards to it.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

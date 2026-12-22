@@ -210,9 +210,6 @@ expect "migration: AGENTS.md block renamed" "1 0" "$(grep -c '<!-- agflow:start'
 expect "migration: one dockerignore block" 1 "$(grep -c 'agflow:start\|agents-flow:start' "$L/.dockerignore")"
 expect "migration: tells what moved" yes "$(grep -q 'moved the kit from .agents-flow/' <<< "$out" && echo yes)"
 expect "migration: second update changes nothing" "agflow $(cat "$AF_SRC/VERSION"): everything is up to date." "$("$AF_SRC/update.sh" "$L" | tail -n 1)"
-mkdir -p "$L/.agents-flow/cache" && echo '{}' > "$L/.agents-flow/cache/board.json"
-(cd "$L" && bash -c 'source "$AGFLOW_KIT/lib.sh" && af_cache_dir' >/dev/null)
-expect "migration: 1.x cache dropped on first use" no "$([[ -e "$L/.agents-flow/cache" ]] && echo yes || echo no)"
 
 # Migration from 2.0: install 2.0.4 (scripts in the project), open a worktree, then update to this
 # version. The scripts leave the project; the worktree opened before still has its hooks working.
@@ -246,8 +243,7 @@ OLDKIT="$WORK/old-kit" && mkdir -p "$OLDKIT" && cp -r "$AGFLOW_KIT/." "$OLDKIT/"
 msg="$(cd "$V" && AGFLOW_KIT="$OLDKIT" .agflow/crew version 2>&1)"
 expect "kit older than the project's minimum" yes "$(grep -q 'needs kit .* this machine has 2.0.9' <<< "$msg" && echo yes)"
 
-# Adapter and board contract validation: missing required functions fail clearly on load.
-BADKIT="$WORK/bad-kit" && mkdir -p "$BADKIT" && cp -r "$AGFLOW_KIT/." "$BADKIT/"
+# Unknown boards and adapters, and confs still redefining their functions, fail clearly.
 printf 'ADAPTER=node\nBOARD=broken\n' > "$WORK/bad-board.conf"
 msg="$(cd "$V" && AF_CONF="$WORK/bad-board.conf" .agflow/crew ticket available 2>&1)"
 expect "unknown board fails" 1 $?
@@ -255,22 +251,18 @@ expect "unknown board: clear message" yes "$(grep -q "agflow: board 'broken' not
 printf 'ADAPTER=node\nBOARD=local\nbd_available() { echo mine; }\n' > "$WORK/bd-override.conf"
 msg="$(cd "$V" && AF_CONF="$WORK/bd-override.conf" .agflow/crew ticket available 2>&1)"
 expect "a conf redefining board functions is refused" yes "$(grep -q "redefines board functions (bd_available)" <<< "$msg" && echo yes)"
-printf 'af_setup() { :; }\n' > "$BADKIT/adapters/broken.sh"
 printf 'ADAPTER=broken\nBOARD=local\n' > "$WORK/bad-adapter.conf"
-msg="$(cd "$V" && AF_CONF="$WORK/bad-adapter.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
-expect "incomplete adapter fails on load" 1 $?
-expect "incomplete adapter names missing functions" yes "$(grep -q "agflow: adapter 'broken' lacks .*af_teardown.*af_test" <<< "$msg" && echo yes)"
-printf 'ADAPTER=laravel-phpdevforge\nBOARD=github-projects\nREPO=owner/repo\nBOARD_PROJECT=1\n' > "$WORK/real-combo.conf"
-(cd "$V" && AF_CONF="$WORK/real-combo.conf" AGFLOW_KIT="$AGFLOW_KIT" bash -c 'source "$AGFLOW_KIT/lib.sh"') >/dev/null 2>&1
-expect "laravel-phpdevforge + github-projects pass contract validation" 0 $?
+msg="$(cd "$V" && AF_CONF="$WORK/bad-adapter.conf" .agflow/crew wt url 1 2>&1)"
+expect "unknown adapter fails" 1 $?
+expect "unknown adapter: clear message" yes "$(grep -q "agflow: adapter 'broken' not found (adapters: laravel-phpdevforge, node)" <<< "$msg" && echo yes)"
+printf 'ADAPTER=node\nBOARD=local\naf_test() { make test; }\n' > "$WORK/af-override.conf"
+msg="$(cd "$V" && AF_CONF="$WORK/af-override.conf" .agflow/crew wt url 1 2>&1)"
+expect "a conf redefining adapter functions is told to use TEST_CMD…" yes "$(grep -q "redefines adapter functions (af_test).*TEST_CMD" <<< "$msg" && echo yes)"
+printf 'ADAPTER=laravel-phpdevforge\nBOARD=local\nSITE_NAME=shop\n' > "$WORK/laravel.conf"
+expect "laravel-phpdevforge: the worktree's site" "https://shop-t7.phpforge.dev" "$(cd "$V" && AF_CONF="$WORK/laravel.conf" .agflow/crew wt url 7 2>&1)"
 
-# Agent adapters: an incomplete one fails on load; a project can install only the agents it uses.
-printf 'broken_detect() { false; }\n' > "$BADKIT/agents/broken.sh"
-printf 'ADAPTER=node\nBOARD=local\nAGENTS="claude broken"\n' > "$WORK/bad-agent.conf"
-msg="$(cd "$V" && AF_CONF="$WORK/bad-agent.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
-expect "incomplete agent fails on load" 1 $?
-expect "incomplete agent names missing functions" yes "$(grep -q "agflow: agent 'broken' lacks .*broken_stop.*broken_install" <<< "$msg" && echo yes)"
-expect "session kind comes from the agent adapters" "antigravity claude" "$(cd "$V" && env -u CLAUDECODE -u AI_AGENT -u AF_AGENT bash -c 'source "$AGFLOW_KIT/lib.sh"; echo "$(AI_AGENT=antigravity session_kind) $(CLAUDECODE=1 session_kind)"')"
+# A project can install only the agents it uses; the session kind comes from the agent's environment.
+expect "session kind comes from the agent's environment" "antigravity-ab12-t<n> claude-cd34-t<n>" "$(cd "$V" && env -u CLAUDECODE -u AI_AGENT -u AF_AGENT -u AF_SESSION_ID -u CLAUDE_CODE_SESSION_ID bash -c 'echo "$(AI_AGENT=antigravity ANTIGRAVITY_CONVERSATION_ID=ab12 .agflow/crew ticket whoami) $(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=cd34 .agflow/crew ticket whoami)"')"
 git init -q -b main "$WORK/only-claude"
 O="$WORK/only-claude"
 git -C "$O" config user.email t@e.test && git -C "$O" config user.name T

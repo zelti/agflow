@@ -118,7 +118,7 @@ The installer writes into `AGENTS.md` and `CLAUDE.md` (the files agents read whe
 | 2. Stack adapter | agflow, one per stack | how to install, test, format, build and serve a room |
 | 3. Project | each project | what it is, business rules, language of commits and UI |
 
-Plus the **board adapter**, chosen per project and independent of the stack. The boards are part of the agflow binary (see [boards.md](../boards.md)); when `lib.sh` loads a stack adapter, it checks that every required function in its contract (`AF_ADAPTER_API`, see [adapters.md](../adapters.md)) is defined and fails immediately if any is missing. When you improve the flow you run `update.sh` in each project and only the flow parts change.
+Plus the **board adapter**, chosen per project and independent of the stack. Boards and stack adapters are part of the agflow binary (see [boards.md](../boards.md) and [adapters.md](../adapters.md)); every step's command (install, build, test, format) can be replaced from the project's conf. When you improve the flow you run `update.sh` in each project and only the flow parts change.
 
 ## Why a separate repository
 

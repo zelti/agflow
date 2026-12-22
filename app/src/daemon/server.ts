@@ -152,7 +152,7 @@ export function createApp(deps: ServerDeps): Hono {
     const id = randomUUID().slice(0, 8);
     if (rules.worktree && body.ticket && !body.cwd) {
       // The ticket is claimed and its worktree created before the agent starts, so the agent begins inside it.
-      // Session name as core/lib.sh builds it: <agent>-<first 4 chars of the session id>-t<ticket>.
+      // Session name as app/src/kit/session.ts builds it: <agent>-<first 4 chars of the session id>-t<ticket>.
       const ticket = await board.show(project, body.ticket);
       const name = `${driver.sessionPrefix}-${id.slice(0, 4)}-t${body.ticket}`;
       cwd = await board.take(project, body.ticket, name, `feat/${body.ticket}-${slug(ticket.title)}`);

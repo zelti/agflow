@@ -41,7 +41,7 @@ export interface Board {
   available(project: Project): Promise<Ticket[]>;
   show(project: Project, ticket: number): Promise<Ticket>;
   /**
-   * Claims the ticket for `session` (the agent session name, see core/lib.sh session naming) and creates its
+   * Claims the ticket for `session` (the agent session name, see app/src/kit/session.ts) and creates its
    * worktree on `branch` (e.g. feat/12-short-description). Returns the worktree's absolute path.
    */
   take(project: Project, ticket: number, session: string, branch: string): Promise<string>;

@@ -68,8 +68,8 @@ If neither is known, commands that need a session ask for it explicitly.
 
 ## Contracts
 
-- Stack adapters (`af_setup`, `af_teardown`, `af_run`, `af_test`, `af_check_plan`, optional `af_format_check`, `af_build`, `af_site_url`, `af_describe`): [adapters.md](adapters.md).
-- Board adapters (`bd_available`, `bd_take`, `bd_done`, `bd_summary`…), and how Linear, Jira or GitLab would plug in: [boards.md](boards.md).
+- Stack adapters (the `Stack` interface, and the step commands a project can replace: `INSTALL_CMD`, `BUILD_CMD`, `TEST_CMD`, `FORMAT_CHECK_CMD`, `FORMAT_FIX_CMD`): [adapters.md](adapters.md).
+- Board adapters (the `Board` interface: `available`, `take`, `done`, `summary`…), and how Linear, Jira or GitLab would plug in: [boards.md](boards.md).
 
 ## Hooks
 

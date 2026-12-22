@@ -24,20 +24,11 @@
 |---|---|
 | Linux | ✅ hecho y probado ahí |
 | Windows | ✅ a través de **WSL** |
-| macOS | ❌ todavía no: trae bash 3.2 y le faltan `flock`, `sha1sum` y el `stat` de GNU. Son arreglos pequeños que aún no están hechos |
+| macOS | ❌ sin probar: la lógica del kit está en el binario agflow (TypeScript sobre Bun, que corre en macOS); lo que queda en bash son unos reenvíos cortos |
 
-## ¿Por qué bash y python, y no solo python?
+## ¿Por qué TypeScript, y por qué queda algo de bash?
 
-- **Bash** es el pegamento: casi cada paso **llama a otro programa** (`git worktree`, `gh issue`, `forge run`, `docker exec`, `pnpm`), y los agentes y hooks ya ejecutan comandos de terminal.
-- **Python** cubre lo que bash hace mal: JSON (lo que reciben los hooks, el tablero local, la combinación de settings), separar bien una línea de comandos (el guardia tiene que entender `git -C x push origin main`, o un `"git reset --hard"` escrito dentro de un mensaje de commit) y rellenar plantillas.
-
-**¿Reescribirlo todo en Python lo haría portable?** Solo en parte. Arreglaría macOS, pero Windows seguiría tropezando con otras cosas:
-
-- los hooks ejecutan `bash "…"` (Claude Code en Windows usa Git Bash);
-- las herramientas del stack (DevForge, Docker) no dependen del lenguaje;
-- el comando muchas veces es `python` o `py` en vez de `python3`.
-
-El plan: seguir en bash, hacer los arreglos de macOS cuando hagan falta, y usar WSL en Windows.
+Desde el kit 2.7 la lógica del kit (tickets, tableros, worktrees, el chequeo, los hooks, los adaptadores de stack y el instalador) es TypeScript en el mismo binario `agflow` que el panel: un solo programa tipado, probado con `bun test`, sin python3 ni jq. Lo que queda en bash es a propósito: las pocas líneas de cada proyecto (`.agflow/crew`) y de los hooks del kit que buscan el binario y le reenvían, porque los agentes y los hooks igual ejecutan comandos de terminal.
 
 ## ¿Funciona con otros agentes (Codex, Cursor…)?
 
