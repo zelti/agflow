@@ -329,7 +329,13 @@ export function createApp(deps: ServerDeps): Hono {
     const picked = body.agent || body.model;
     const suggested =
       rules.ticket && body.ticket && !picked && (body.role === "planner" || body.role === "worker")
-        ? suggest({ role: body.role, estimate: await ticketEstimate(project, body.ticket), quota: deps.quota(), excluded: config.excluded ?? [] })
+        ? suggest({
+            role: body.role,
+            estimate: await ticketEstimate(project, body.ticket),
+            quota: deps.quota(),
+            excluded: config.excluded ?? [],
+            hasPlan: !!manager.store.getPlan(project.name, body.ticket),
+          })
         : undefined;
     const choice = suggested
       ? suggested.choice
@@ -420,7 +426,7 @@ export function createApp(deps: ServerDeps): Hono {
       ticket: number,
       ...(estimate ? { estimate } : {}),
       planner: suggest({ role: "planner", estimate, quota, excluded }) ?? null,
-      worker: suggest({ role: "worker", estimate, quota, excluded }) ?? null,
+      worker: suggest({ role: "worker", estimate, quota, excluded, hasPlan: !!manager.store.getPlan(project.name, number) }) ?? null,
     });
   });
 

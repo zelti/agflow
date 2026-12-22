@@ -102,3 +102,19 @@ test("an Antigravity session in a worktree also gets the main checkout and the k
   expect(dirs).toHaveLength(2);
   expect(workspaceDirs("/p/proj")).toHaveLength(1);
 });
+
+test("a planned ticket is built one level lower, except high risk or sensitive; a stuck worker's floor holds", () => {
+  const quota = [q("agy:gemini", 0.9), q("agy:claude", 0.3), q("claude-code", 0.3)];
+  const l = est({ size: "L", risk: "medium", areas: ["backend", "db", "frontend"], files: 15 });
+  expect(suggest({ role: "worker", estimate: l, quota, now: NOW })!.choice.model).toBe("gemini-pro-orchestrator-neon");
+  const planned = suggest({ role: "worker", estimate: l, quota, now: NOW, hasPlan: true })!;
+  expect(planned.choice.model).toBe("gemini-4-hydrogen-high");
+  expect(planned.reasons).toContain("planned: one level lower to build");
+  expect(suggest({ role: "worker", estimate: est({ size: "M" }), quota, now: NOW, hasPlan: true })!.choice.model).toBe("gemini-4-hydrogen-medium");
+  expect(suggest({ role: "worker", estimate: est({ size: "S" }), quota, now: NOW, hasPlan: true })!.level).toBe(0);
+  expect(suggest({ role: "worker", estimate: { ...l, risk: "high" }, quota, now: NOW, hasPlan: true })!.level).toBe(3);
+  expect(suggest({ role: "worker", estimate: { ...l, sensitive: true }, quota, now: NOW, hasPlan: true })!.level).toBe(2);
+  expect(suggest({ role: "worker", estimate: l, quota, now: NOW, hasPlan: true, minLevel: 2 })!.level).toBe(2);
+  // The planner does not change.
+  expect(suggest({ role: "planner", estimate: l, quota, now: NOW, hasPlan: true })!.level).toBe(2);
+});
