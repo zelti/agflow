@@ -1,5 +1,6 @@
 // Antigravity (`agy acp`).
 
+import { execFile } from "node:child_process";
 import { isObject, str } from "../acp.ts";
 import { AGENTS } from "../../shared/agents.ts";
 import { AgyQuotaReader } from "../quota.ts";
@@ -30,4 +31,9 @@ export const agyDriver: AgentDriver = {
   closeBeforeReload: true,
   readOnlyNeedsGuard: true,
   readQuota: () => reader.readAgy(),
+  // `agy login --status` exits 0 when signed in, 1 otherwise, and never opens the OAuth flow.
+  signedIn: () =>
+    process.env.AGFLOW_AGY_ACP
+      ? Promise.resolve(true)
+      : new Promise((done) => execFile("agy", ["login", "--status"], { timeout: 10_000 }, (error) => done(!error))),
 };

@@ -81,6 +81,11 @@ onMounted(() => void panel.refreshKit());
         {{ t("home.pendingNone") }}
       </p>
 
+      <p v-for="agent in panel.status.signedOut ?? []" :key="agent" role="alert" class="mb-6 flex items-start gap-3 border-2 border-stop bg-white p-3">
+        <SignIcon sign="stop" :size="26" class="shrink-0" />
+        <span><strong>{{ t("signin.lost", { agent }) }}</strong> {{ t("signin.how") }}</span>
+      </p>
+
       <div v-if="kitNeedsInstall" role="status" class="mb-6 flex flex-wrap items-center gap-3 border-2 border-ink bg-white p-3">
         <SignIcon sign="warn" :size="26" />
         <span class="min-w-0 flex-1 text-[0.92rem]">

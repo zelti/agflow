@@ -35,6 +35,8 @@ const PUSH_TEXT = {
     pausedQuota: "sin cuota, en pausa",
     pausedBrake: "freno de seguridad, en pausa",
     failed: "la sesión falló",
+    signedOut: "{agent} perdió la sesión",
+    signedOutBody: "En la PC, corre agy una vez e inicia sesión.",
   },
   en: {
     permission: "permission waiting",
@@ -43,6 +45,8 @@ const PUSH_TEXT = {
     pausedQuota: "out of quota, paused",
     pausedBrake: "safety brake, paused",
     failed: "the session failed",
+    signedOut: "{agent} is signed out",
+    signedOutBody: "On the PC, run agy once and sign in.",
   },
 } as const;
 
@@ -109,8 +113,21 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
           (error: unknown) => console.error(`agflow: could not read ${driver.label} quota: ${error instanceof Error ? error.message : error}`),
         ),
       ),
-    );
-  void readQuota();
+    ).then(checkSignIns);
+  // Agents whose login stopped working: shown in the panel, and one phone notification when it happens.
+  const signedOut = new Set<string>();
+  const checkSignIns = async () => {
+    for (const driver of allDrivers()) {
+      if (!driver.signedIn) continue;
+      const ok = await driver.signedIn().catch(() => true);
+      if (ok) signedOut.delete(driver.label);
+      else if (!signedOut.has(driver.label)) {
+        signedOut.add(driver.label);
+        const say = PUSH_TEXT[pushLanguage];
+        void push.notify({ title: say.signedOut.replace("{agent}", driver.label), body: say.signedOutBody, url: "/", tag: `signin-${driver.kind}` }).catch(() => {});
+      }
+    }
+  };
   // Pause a run when its pool runs out or the safety brake trips (config.json "brake" overrides the defaults).
   let brake = DEFAULT_BRAKE;
   let pushLanguage: keyof typeof PUSH_TEXT = "es";
@@ -126,7 +143,9 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
 
   const auth = new FileAuth();
   const push = new FilePush();
-  const app = createApp({ manager, projects: new FileProjectRegistry(), board: new FlowBoard(), quota: () => [...quota.values()] });
+  // First reading once the push service exists (checkSignIns may notify).
+  void readQuota();
+  const app = createApp({ manager, projects: new FileProjectRegistry(), board: new FlowBoard(), quota: () => [...quota.values()], signedOut: () => [...signedOut] });
 
   // Only the CLI (same user, socket mode 0600) may set the password; the web cannot.
   app.post("/password", async (c) => {

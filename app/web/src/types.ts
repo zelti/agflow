@@ -27,6 +27,8 @@ export interface Status {
   kitLatest?: string;
   /** Version of the installed global kit (<kitHome>/current/VERSION). */
   kitInstalled?: string;
+  /** Agents whose login stopped working (e.g. "Antigravity"). */
+  signedOut?: string[];
 }
 
 export interface KitProjectStatus {
