@@ -2,7 +2,7 @@
 
 **English** · [Español](../es/commands.md) · [Back to README](../../README.md)
 
-Every command is run from the project folder (or from inside a room) and starts with `.agents-flow/flow`. Three groups:
+Every command is run from the project folder (or from inside a room) and starts with `.agflow/crew`. Three groups:
 
 - **`ticket`**: the task board;
 - **`wt`**: the rooms (worktrees);
@@ -19,7 +19,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 `ticket whoami 12` prints the automatic name. More in the [FAQ](faq.md#session-names).
 
-## 1. `flow ticket`: the board
+## 1. `crew ticket`: the board
 
 ### To look (they change nothing)
 
@@ -57,7 +57,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 | `ticket comment 12 "text"` | comments on the ticket. The plan is written this way |
 | `ticket block 12 "Prices with or without tax?"` | writes the question on the ticket and labels it `blocked`. Then the agent asks you the same thing. Other sessions see the ticket is waiting for you |
 | `ticket unblock 12` | removes `blocked` once you answered |
-| `ticket new "Title" "Description"` | creates a ticket in **Todo** and prints its number. Mostly used by the coordinator to turn your requests into tasks |
+| `ticket new "Title" "Description"` | creates a ticket in **Todo** and prints its number. Mostly used by the coordinator to turn your requests into tasks. With `--number` (before the title) it prints only the number, for scripts |
 
 ### To publish (only when you ask)
 
@@ -65,11 +65,12 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 **`ticket published`** is for **after** that merge. It closes the published tickets. On GitHub they're normally closed already thanks to `Closes #12`, so it only closes any that stayed open. On the local board it marks them done.
 
-## 2. `flow wt`: the rooms
+## 2. `crew wt`: the rooms
 
 | Command | What it does |
 |---|---|
 | `wt create 12 feat/12-button` | creates `.worktrees/t12` from an up-to-date `origin/develop` and sets it up through the adapter. **Laravel:** copies your database, creates an empty test database, writes its `.env`, installs Composer and pnpm, builds and publishes `https://<site>-t12.phpforge.dev`. **Node:** installs, builds and assigns port 3012. Usually not run by hand: `take` calls it |
+| `wt setup 12` | runs the room's setup again (dependencies, databases, site), for when `create` failed half-way, e.g. because DevForge was down. **Laravel:** recreates the room's databases from the main one |
 | `wt delete 12` | deletes the room and everything it created. `finish` uses it |
 | `wt list` | which rooms exist and on which branch |
 | `wt test 12` | runs the tests **of that room** against **its own** test database. Accepts extra options: `wt test 12 --filter=Invoice` |
@@ -78,7 +79,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 **Why `wt test` and `wt run` exist:** if an agent runs a plain `forge run php artisan test`, it runs in the main folder against the shared database and could trample someone else's data. These commands make sure it always acts on **its own** room.
 
-## 3. `flow check`: the inspector
+## 3. `crew check`: the inspector
 
 **`check 12`** checks only what ticket 12 changed compared to `develop`, and decides what to run from the files touched. With Laravel:
 
@@ -100,15 +101,15 @@ Normally **nobody calls it by hand**: the stop hook runs it every time the agent
 
 | Command | What it does |
 |---|---|
-| `flow version` | installed version |
-| `flow help`, `flow ticket help`, `flow wt help` | help |
+| `crew version` | installed version |
+| `crew help`, `crew ticket help`, `crew wt help` | help |
 
-And the installation commands, which live in `~/agents-flow`, not in the project:
+And the installation commands, which live in `~/agflow`, not in the project:
 
 | Command | What it does |
 |---|---|
 | `install.sh [--dry-run] [--yes] <project>` | installs; `--dry-run` shows what it would do without writing; `--yes` takes defaults without asking |
-| `update.sh [--dry-run] <project>` | updates agents-flow's files in an installed project |
+| `update.sh [--dry-run] <project>` | updates agflow's files in an installed project |
 
 ## A whole ticket, start to finish
 

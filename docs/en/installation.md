@@ -4,18 +4,18 @@
 
 ## Step by step
 
-### 1. Get agents-flow once
+### 1. Get agflow once
 
 ```bash
-git clone https://github.com/zelti/agents-flow.git ~/agents-flow
+git clone https://github.com/zelti/agflow.git ~/agflow
 ```
 
-This folder is the **source**. You don't work inside it: you install from it into your projects.
+This folder is the **source**. You don't work inside it: you install from it into your projects, and the first install also puts the kit's scripts on this machine (step 4).
 
 ### 2. See what it would do, without touching anything
 
 ```bash
-~/agents-flow/install.sh --dry-run ~/path/to/project
+~/agflow/install.sh --dry-run ~/path/to/project
 ```
 
 It lists every file it would create or change, with the differences. Review before anything is written.
@@ -23,7 +23,7 @@ It lists every file it would create or change, with the differences. Review befo
 ### 3. Install
 
 ```bash
-~/agents-flow/install.sh ~/path/to/project
+~/agflow/install.sh ~/path/to/project
 ```
 
 The first time it asks a few questions, most with a guessed answer:
@@ -34,10 +34,10 @@ The first time it asks a few questions, most with a guessed answer:
 | Ticket board | `github-projects` | GitHub Projects if there's a GitHub repo, `local` otherwise |
 | Project number | `4` | you give it (`gh project list --owner acme`) |
 | Stack adapter | `laravel-phpdevforge` | `artisan` present → Laravel, otherwise Node |
-| Site name | `shop` | the folder's name |
+| Site name | `shop` | the main folder's name |
 | Branches | `develop` / `main` | defaults |
 
-The answers are saved in **`.agents-flow.conf`**. From then on that file belongs to the project: the installer never touches it again. To change an answer, edit it by hand.
+The answers are saved in **`.agflow.conf`**. From then on that file belongs to the project: the installer never touches it again. To change an answer, edit it by hand.
 
 The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PROJECT`, `ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). With `--yes`, it takes the default for everything else and asks nothing.
 
@@ -45,47 +45,63 @@ The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PR
 
 ```
 project/
-├── .agents-flow.conf          ← your answers (the project's)
-├── .agents-flow/              ← copy of the scripts (never edited by hand)
-│   ├── flow, ticket.sh, worktree.sh, check.sh, lib.sh
-│   ├── hooks/on-stop.sh, hooks/command-guard.sh
-│   ├── adapter.sh             ← the chosen stack adapter
-│   └── board.sh               ← the chosen board
+├── .agflow.conf          ← your answers (the project's)
+├── .agflow/
+│   ├── crew                   ← entry point: forwards to the kit installed on this machine
+│   └── MANIFEST               ← the files agflow manages here
 ├── .claude/settings.json      ← blocks + stop hook for Claude Code
 ├── .agents/hooks.json         ← the same for Antigravity
 ├── .claude/skills/ and .agents/skills/   ← coordinate, plan, verify
 ├── AGENTS.md / CLAUDE.md      ← the flow rules for the agents
-└── .gitignore                 ← adds .worktrees/ and temporary folders
+├── .gitignore                 ← adds .worktrees/ and temporary folders
+└── .dockerignore / .gitattributes   ← only if the project has them: keep the agents' files out of what ships
 ```
+
+The scripts themselves (`crew`, the ticket and worktree commands, the hooks, the stack and board adapters) are **not** copied into the project. `install.sh` runs `install-kit.sh`, which installs them once per machine in `~/.local/share/agflow/kit/<version>/` and points `current` at it. Every project uses `current`, so a fix to the scripts reaches all your projects when you update agflow, with no pull request in each.
 
 Things worth knowing:
 
-- **`AGENTS.md`:** the installer only writes inside a block marked `<!-- agents-flow:start -->` … `<!-- agents-flow:end -->`. Whatever you wrote outside it stays.
+- **`AGENTS.md`:** the installer only writes inside a block marked `<!-- agflow:start -->` … `<!-- agflow:end -->`. Whatever you wrote outside it stays.
 - **`CLAUDE.md`** becomes the single line `@AGENTS.md` (Claude Code imports it) only if it doesn't exist or already is that line.
-- **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agents-flow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
-- **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agents-flow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
+- **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agflow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
+- **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agflow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
+- **Production:** none of these files are needed to run the app. If the project has a `.dockerignore`, the installer adds a block (`# agflow:start` … `# agflow:end`) that leaves them out of the Docker image; if it has a `.gitattributes`, the same list goes there with `export-ignore`, for deploys made with `git archive`. Your own lines outside the block stay. A deploy that does `git pull` on the server can't skip committed files; they are outside `public/`, so the web never serves them.
+- **Issue template:** with a GitHub board it adds `.github/ISSUE_TEMPLATE/task.yml`, unless the project already has templates of its own.
 
-### 5. Commit to `main` and to `develop`
+### Installing on a ticket's branch
 
-Both, for a concrete reason:
+You can give `install.sh` or `update.sh` a worktree instead of the main folder, for example to install or update agflow through a ticket and merge it like any other change. The defaults (site name) come from the main folder; commit the files on the worktree's branch.
 
-- **hooks are read from the main folder**, which stays on `main`;
+### 5. Commit to `develop`
+
+On `develop`, for a concrete reason:
+
+- **hooks are read from the main folder**, which stays on `develop`;
 - **ticket rooms (worktrees) start from `develop`**, so they need the scripts too.
+
+`main` gets it with the next publish; agflow doesn't need it there sooner.
 
 ### 6. Update later
 
 ```bash
-cd ~/agents-flow && git pull
+cd ~/agflow && git pull
 ./update.sh --dry-run ~/path/to/project
 ./update.sh ~/path/to/project
 ```
 
-It rewrites only agents-flow's files, and keeps a list (`.agents-flow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing.
+`update.sh` first installs the new kit on the machine (`install-kit.sh`): that alone delivers any fix to the scripts, to every project. Then it rewrites the project's agflow files, which change only when the rules, skills or hook entries change; it keeps a list (`.agflow/MANIFEST`) so it can remove files a new version no longer uses. Run it twice in a row and the second run changes nothing. `update.sh --check` writes nothing and exits 3 when the project has changes pending (0 when it's up to date).
 
-### Why copy the scripts instead of calling them from `~/agents-flow`?
+To update the kit alone, without touching any project: `./install-kit.sh`. To go back to an earlier kit: `ln -sfn 2.1.0 ~/.local/share/agflow/kit/current`.
 
-- **The project is self-contained:** any agent, another computer or a fresh clone has everything without installing anything else.
-- **Pinned version:** each project uses the version you installed. An agents-flow update can't break all your projects at once; you choose when to run `update.sh` in each.
+**From 2.0 to 2.1.** The scripts leave the project: `update.sh` installs the kit on the machine, replaces `.agflow/crew` with the forwarder, and removes `.agflow/lib.sh`, `adapter.sh`, `board.sh`, `VERSION` and the rest. Two small forwarders stay in `.agflow/hooks/` during 2.1.x, for worktrees opened before the update (their settings still call that path). Every project needs this one last pull request; after it, only changes to rules or skills do.
+
+**From 1.x.** `update.sh` also migrates a 1.x project (`.agents-flow/`, `.agents-flow.conf`, `flow`) straight to the current layout: your conf, `extra-*.json` files and local board move to the new names first. Worktrees opened under 1.x should be finished or recreated.
+
+### Why install the scripts per machine instead of copying them into each project?
+
+- **One update for every project:** a fix to `crew`, the guard or an adapter needs no pull request per project.
+- **Safer:** the scripts live outside every repository, so an agent can't edit the guard or the stop hook from its room.
+- **The cost:** the project needs agflow installed on the machine. Without it, `.agflow/crew` says so, and the guard blocks every command rather than let them through. Each project states the oldest kit it works with (`AGFLOW_KIT_MIN` in `.agflow/crew`), so an old kit on another machine fails with a clear message.
 
 ## What it needs, and why
 
@@ -95,8 +111,9 @@ It rewrites only agents-flow's files, and keeps a list (`.agents-flow/MANIFEST`)
 |---|---|---|
 | **bash 4+** | all the scripts | it's on every Linux and agents run it with nothing to install |
 | **git** | branches and, above all, **worktrees** | worktrees give several working copies, each on its branch, sharing one history: the basis of "one room per ticket" |
-| **python3** | reading and writing JSON, filling templates, the command guard, the local board | bash is bad at JSON and at splitting command lines correctly; python ships with almost every Linux and needs no extra libraries |
+| **python3** | reading and writing JSON, filling templates, the local board | bash is bad at JSON and at splitting command lines correctly; python ships with almost every Linux and needs no extra libraries |
 | **flock** | only for the `local` board | if two agents take the same ticket in the same second, it makes one wait so only one wins |
+| **agflow** (the panel's program, `~/.local/bin/agflow`) | Antigravity's command guard (since 2.2) | the guard's rules run in it, about 2.5× faster than bash with python3; without it the guard denies every command |
 
 ### Depending on the board
 

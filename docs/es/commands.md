@@ -2,7 +2,7 @@
 
 [English](../en/commands.md) · **Español** · [Volver al README](../../README.es.md)
 
-Todos los comandos se escriben desde la carpeta del proyecto (o desde dentro de un cuarto) y empiezan con `.agents-flow/flow`. Hay tres grupos:
+Todos los comandos se escriben desde la carpeta del proyecto (o desde dentro de un cuarto) y empiezan con `.agflow/crew`. Hay tres grupos:
 
 - **`ticket`**: el tablero de tareas;
 - **`wt`**: los cuartos (worktrees);
@@ -19,7 +19,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 
 `ticket whoami 12` muestra el nombre automático. Más detalles en [preguntas](faq.md#nombres-de-sesión).
 
-## 1. `flow ticket`: el tablero
+## 1. `crew ticket`: el tablero
 
 ### Para mirar (no cambian nada)
 
@@ -57,7 +57,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 | `ticket comment 12 "texto"` | comenta en el ticket. Así se escribe el plan |
 | `ticket block 12 "¿Precios con o sin IVA?"` | escribe la pregunta en el ticket y le pone la etiqueta `blocked`. Después el agente te hace la misma pregunta. Las otras sesiones ven que ese ticket te espera |
 | `ticket unblock 12` | quita `blocked` cuando ya respondiste |
-| `ticket new "Título" "Descripción"` | crea un ticket en **Todo** y devuelve su número. Lo usa sobre todo el coordinador para convertir tus pedidos en tareas |
+| `ticket new "Título" "Descripción"` | crea un ticket en **Todo** y devuelve su número. Lo usa sobre todo el coordinador para convertir tus pedidos en tareas. Con `--number` (antes del título) imprime solo el número, para scripts |
 
 ### Para publicar (solo cuando tú lo pides)
 
@@ -65,11 +65,12 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 
 **`ticket published`** se usa **después** de ese merge y cierra los tickets publicados. En GitHub normalmente ya se cerraron solos gracias a `Closes #12`, así que solo cierra los que hayan quedado abiertos. En el tablero local los marca como terminados.
 
-## 2. `flow wt`: los cuartos
+## 2. `crew wt`: los cuartos
 
 | Comando | Qué hace |
 |---|---|
 | `wt create 12 feat/12-boton` | crea `.worktrees/t12` desde `origin/develop` actualizado y lo prepara según el adaptador. **Laravel:** copia tu base, crea una base de pruebas vacía, arma su `.env`, instala Composer y pnpm, compila y publica `https://<sitio>-t12.phpforge.dev`. **Node:** instala, compila y le asigna el puerto 3012. Normalmente no se usa a mano: `take` lo llama |
+| `wt setup 12` | repite la preparación del cuarto (dependencias, bases de datos, sitio), para cuando `create` falló a medias, por ejemplo porque DevForge estaba caído. **Laravel:** vuelve a crear las bases del cuarto desde la principal |
 | `wt delete 12` | borra el cuarto y todo lo que creó. Lo usa `finish` |
 | `wt list` | qué cuartos existen y en qué rama está cada uno |
 | `wt test 12` | corre los tests **de ese cuarto** contra **su propia** base de pruebas. Acepta opciones extra: `wt test 12 --filter=Presupuesto` |
@@ -78,7 +79,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 
 **Por qué existen `wt test` y `wt run`:** si un agente corre `forge run php artisan test` a secas, lo ejecuta en la carpeta principal y contra la base compartida, y podría pisar los datos de otro. Estos comandos aseguran que siempre actúe sobre **su** cuarto.
 
-## 3. `flow check`: el inspector
+## 3. `crew check`: el inspector
 
 **`check 12`** revisa solo lo que cambió el ticket 12 respecto de `develop`, y decide qué correr según los archivos tocados. Con Laravel:
 
@@ -100,15 +101,15 @@ Normalmente **nadie lo llama a mano**: el hook al terminar lo ejecuta cada vez q
 
 | Comando | Qué hace |
 |---|---|
-| `flow version` | versión instalada |
-| `flow help`, `flow ticket help`, `flow wt help` | ayuda |
+| `crew version` | versión instalada |
+| `crew help`, `crew ticket help`, `crew wt help` | ayuda |
 
-Y los comandos de instalación, que viven en `~/agents-flow`, no dentro del proyecto:
+Y los comandos de instalación, que viven en `~/agflow`, no dentro del proyecto:
 
 | Comando | Qué hace |
 |---|---|
 | `install.sh [--dry-run] [--yes] <proyecto>` | instala; `--dry-run` muestra lo que haría sin escribir; `--yes` usa los valores por defecto sin preguntar |
-| `update.sh [--dry-run] <proyecto>` | actualiza los archivos de agents-flow en un proyecto ya instalado |
+| `update.sh [--dry-run] <proyecto>` | actualiza los archivos de agflow en un proyecto ya instalado |
 
 ## Un ticket completo, de principio a fin
 

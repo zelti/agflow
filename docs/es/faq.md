@@ -73,4 +73,4 @@ Lo que más ahorra es el hábito de **una sesión por ticket**, que se cierra al
 
 ## ¿Puedo cambiar las etiquetas, las ramas o el formato de sesión?
 
-Sí, en `.agents-flow.conf`: `LABEL_AGENT_PREFIX`, `LABEL_BLOCKED`, `LABEL_READY`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`, `SESSION_REGEX`… Ver la [referencia](../reference.md#conf-keys) (en inglés).
+Sí, en `.agflow.conf`: `LABEL_AGENT_PREFIX`, `LABEL_BLOCKED`, `LABEL_READY`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`, `SESSION_REGEX`… Ver la [referencia](../reference.md#conf-keys) (en inglés).

@@ -1,6 +1,6 @@
 # Writing a board adapter
 
-A board adapter tells agents-flow where tickets live. It is a bash file in `boards/<name>.sh`; `install.sh` copies it to the project as `.agents-flow/board.sh` (plus any board it declares with `# requires: <name>`, copied to `.agents-flow/boards/<name>.sh`).
+A board adapter tells agflow where tickets live. It is a bash file in `boards/<name>.sh`; `install-kit.sh` installs every board with the rest of the kit on the machine, and the kit's `lib.sh` sources the one the project's `.agflow.conf` names (a board can load another with `source "$AF_HOME/boards/<name>.sh"`).
 
 The board is independent of the stack, and of the **code host** (PRs, CI, merges), which is GitHub in v1 through `host_pr_create`, `host_pr_checks`, `host_pr_merge` and `host_pr_summary` in `core/lib.sh`.
 
@@ -10,11 +10,11 @@ Shipped boards:
 |---|---|---|
 | `github-projects` | issues of `REPO` + a GitHub Project v2 (`BOARD_PROJECT`) whose Status field holds Todo / In Progress / Done | label, wait `TAKE_RECHECK_SECONDS`, re-check |
 | `github-issues` | issues of `REPO`; state from labels (`in-progress`, `in-develop`) and open/closed | same |
-| `local` | `.agents-flow/board/board.json` in the main folder (git-ignored), one machine only | `flock` |
+| `local` | `.agflow/board/board.json` in the main folder (git-ignored), one machine only | `flock` |
 
 ## Vocabulary
 
-Same everywhere, configurable in `.agents-flow.conf`:
+Same everywhere, configurable in `.agflow.conf`:
 
 - owner: `LABEL_AGENT_PREFIX` + session (`agent:claude-fd71-t12`);
 - `LABEL_BLOCKED` (`blocked`): waiting for a user decision;
@@ -23,7 +23,7 @@ Same everywhere, configurable in `.agents-flow.conf`:
 
 ## Contract
 
-Functions are prefixed `bd_`. List functions print one ticket per line as `#<n><TAB><title>`, sorted by number.
+Functions are prefixed `bd_`. List functions print one ticket per line as `#<n><TAB><title>`, sorted by number. `core/lib.sh` validates all required functions (`AF_BOARD_API`) immediately after sourcing the board and stops with a clear error if any are missing; only `bd_show` is optional.
 
 | Function | Purpose |
 |---|---|
@@ -40,13 +40,13 @@ Functions are prefixed `bd_`. List functions print one ticket per line as `#<n><
 | `bd_new title body` | create a ticket in Todo, print **only** its number |
 | `bd_comment n text` | comment |
 | `bd_block n text` | comment + blocked |
-| `bd_unblock n` | remove blocked (optional) |
+| `bd_unblock n` | remove blocked |
 | `bd_show n` | print a ticket (optional; `local` needs it because it has no UI) |
 | `bd_summary` | one-call summary: available, in progress (with owner and last update), blocked, in-develop. Core appends the open PRs |
 
 Rules:
 
-- **Don't hard-code internal IDs.** Discover them (`gh project view/field-list --format json`) and cache them in `$(af_cache_dir)/board.json` (`.agents-flow/cache/`, git-ignored), or re-query.
+- **Don't hard-code internal IDs.** Discover them (`gh project view/field-list --format json`) and cache them in `$(af_cache_dir)/board.json` (`.agflow/cache/`, git-ignored), or re-query.
 - **Filter locally.** GitHub's issue search takes time to index new issues: list with `--json` and filter with `--jq`.
 - **No side effects when sourced**, and own conf keys documented between `# Conf keys` and `# Sourced by` like stack adapters (see `adapters.md`).
 - Coordination lives in the board and the PRs: every state change should leave a comment, so any session (or the user) can follow what happened.

@@ -73,4 +73,4 @@ What saves the most is the habit of **one session per ticket**, closed when done
 
 ## Can I change the labels, branches or session format?
 
-Yes, in `.agents-flow.conf`: `LABEL_AGENT_PREFIX`, `LABEL_BLOCKED`, `LABEL_READY`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`, `SESSION_REGEX`… See the [reference](../reference.md#conf-keys).
+Yes, in `.agflow.conf`: `LABEL_AGENT_PREFIX`, `LABEL_BLOCKED`, `LABEL_READY`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`, `SESSION_REGEX`… See the [reference](../reference.md#conf-keys).

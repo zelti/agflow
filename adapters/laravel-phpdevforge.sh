@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow stack adapter: Laravel served by PHP DevForge (forge), Postgres, Vite.
+# agflow stack adapter: Laravel served by PHP DevForge (forge), Postgres, Vite.
 #
 # Each worktree .worktrees/t<n> gets:
 #   - its own site https://<SITE_NAME>-t<n>.<FORGE_DOMAIN> (forge link to its public/ folder);
@@ -19,7 +19,7 @@
 #   PG_CONTAINER=postgres18dev      # Postgres container (forge status lists the services)
 #   FORGE_DOMAIN=phpforge.dev       # dev domain
 #   LARAVEL_TEST_CMD="php artisan test --compact"
-# Sourced by .agents-flow/lib.sh; see docs/adapters.md for the contract.
+# Sourced by the kit's lib.sh; see docs/adapters.md for the contract.
 
 PG_CONTAINER="${PG_CONTAINER:-postgres18dev}"
 FORGE_DOMAIN="${FORGE_DOMAIN:-phpforge.dev}"
@@ -39,7 +39,7 @@ _lf_rel() { # dir
     projects="$(_lf_projects_dir)"
     case "$1" in
         "$projects"/*) echo "${1#"$projects"/}" ;;
-        *) echo "agents-flow: $1 is outside forge's projects dir ($projects)" >&2; return 1 ;;
+        *) echo "agflow: $1 is outside forge's projects dir ($projects)" >&2; return 1 ;;
     esac
 }
 
@@ -78,7 +78,7 @@ af_setup() { # n dir
         _lf_pg sh -c "pg_dump -U '$user' '$main_db' | psql -q -U '$user' '$(_lf_db "$n")'" >/dev/null
         _lf_pg createdb -U "$user" "$(_lf_test_db "$n")"
     else
-        echo "agents-flow: DB_CONNECTION is not pgsql; the worktree shares the main database." >&2
+        echo "agflow: DB_CONNECTION is not pgsql; the worktree shares the main database." >&2
     fi
     if [[ -f "$AF_ROOT/.env" ]]; then
         sed "s/^DB_DATABASE=.*/DB_DATABASE=$(_lf_db "$n")/; s#^APP_URL=.*#APP_URL=$(af_site_url "$n")#" \

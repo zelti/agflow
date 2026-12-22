@@ -12,7 +12,7 @@ Tienes **varios asistentes de IA programando en el mismo proyecto a la vez**: po
 - uno sube a producción sin que lo pidas;
 - uno dice "listo" y deja los tests rotos.
 
-**agents-flow es un conjunto de reglas y scripts que se instala en un proyecto para que nada de eso pase.** Imagina una obra con un tablero de tareas, un cuarto para cada obrero, un inspector en la puerta y un jefe de obra.
+**agflow es un conjunto de reglas y scripts que se instala en un proyecto para que nada de eso pase.** Imagina una obra con un tablero de tareas, un cuarto para cada obrero, un inspector en la puerta y un jefe de obra.
 
 ## Las piezas
 
@@ -46,13 +46,13 @@ Tomar el ticket #12 crea una **copia aparte del proyecto** en `.worktrees/t12`, 
 - su propia base de datos (copia de la tuya) y su propia base de pruebas vacía;
 - su propio sitio local, por ejemplo `miapp-t12.phpforge.dev`, o su propio puerto si es Node.
 
-Cada agente trabaja en su cuarto y no toca el de los demás. La carpeta principal del proyecto **no se edita nunca**: queda en `main` como referencia limpia.
+Cada agente trabaja en su cuarto y no toca el de los demás. En la carpeta principal del proyecto **no se trabaja ningún ticket**: queda en `develop`, al día con todo lo que ya se integró (es lo que muestra tu sitio local de desarrollo).
 
 ```mermaid
 flowchart TB
-    subgraph main["proyecto/ (carpeta principal, en main, nunca se edita)"]
+    subgraph main["proyecto/ (carpeta principal, en develop, sin tickets)"]
         direction TB
-        cfg[".agents-flow/ · AGENTS.md · .claude/ · .agents/"]
+        cfg[".agflow/ · AGENTS.md · .claude/ · .agents/"]
         subgraph wt[".worktrees/ (ignorada por git)"]
             t12["t12 · rama feat/12-…<br/>base miapp_t12 · sitio miapp-t12"]
             t13["t13 · rama fix/13-…<br/>base miapp_t13 · sitio miapp-t13"]
@@ -74,7 +74,7 @@ Cuando un agente quiere decir "terminé", corre sola una **revisión** de lo que
 sequenceDiagram
     participant A as Agente
     participant H as Hook al terminar
-    participant C as flow check 12
+    participant C as crew check 12
     A->>H: quiere terminar
     H->>C: revisa el ticket 12
     alt algo falla (intentos 1 a 3)
@@ -114,12 +114,12 @@ El instalador escribe en `AGENTS.md` y `CLAUDE.md` (los archivos que los agentes
 
 | Capa | Dueño | Qué contiene |
 |---|---|---|
-| 1. Flujo | agents-flow | tickets, cuartos, plan, revisión, guardias, publicación |
-| 2. Adaptador de stack | agents-flow, uno por stack | cómo instalar, probar, formatear, compilar y servir un cuarto |
+| 1. Flujo | agflow | tickets, cuartos, plan, revisión, guardias, publicación |
+| 2. Adaptador de stack | agflow, uno por stack | cómo instalar, probar, formatear, compilar y servir un cuarto |
 | 3. Proyecto | cada proyecto | qué es, reglas de negocio, idioma de commits e interfaz |
 
-Más el **adaptador de tablero**, que se elige por proyecto y no depende del stack. Cuando mejoras el flujo corres `update.sh` en cada proyecto y solo cambian las partes del flujo.
+Más el **adaptador de tablero**, que se elige por proyecto y no depende del stack. Al cargar un adaptador o un tablero, `lib.sh` valida que estén definidas todas las funciones obligatorias de su contrato (`AF_ADAPTER_API` / `AF_BOARD_API`, ver [adapters.md](../adapters.md) y [boards.md](../boards.md)) y falla al instante si falta alguna. Cuando mejoras el flujo corres `update.sh` en cada proyecto y solo cambian las partes del flujo.
 
 ## Por qué un repositorio aparte
 
-Todo esto nació dentro de un proyecto, amarrado a sus nombres, sus IDs y su stack. agents-flow lo saca afuera para que cualquier proyecto lo instale con un comando, mantenga sus propias reglas y se actualice cuando tú decidas.
+Todo esto nació dentro de un proyecto, amarrado a sus nombres, sus IDs y su stack. agflow lo saca afuera para que cualquier proyecto lo instale con un comando, mantenga sus propias reglas y se actualice cuando tú decidas.

@@ -12,7 +12,7 @@ You have **several AI assistants coding the same project at the same time**: say
 - one ships to production without you asking;
 - one says "done" and leaves the tests broken.
 
-**agents-flow is a set of rules and scripts installed into a project so that none of this happens.** Picture a building site with a task board, a room for each worker, an inspector at the door and a site manager.
+**agflow is a set of rules and scripts installed into a project so that none of this happens.** Picture a building site with a task board, a room for each worker, an inspector at the door and a site manager.
 
 ## The pieces
 
@@ -46,13 +46,13 @@ Taking ticket #12 creates a **separate copy of the project** in `.worktrees/t12`
 - its own database (a copy of your local one) and its own empty test database;
 - its own local site, e.g. `myapp-t12.phpforge.dev`, or its own port with Node.
 
-Each agent works in its room and never touches another's. The project's main folder **is never edited**: it stays on `main`, as a clean reference.
+Each agent works in its room and never touches another's. No ticket is ever worked in the project's main folder: it stays on `develop`, up to date with everything already merged (it's what your local development site shows).
 
 ```mermaid
 flowchart TB
-    subgraph main["project/ (main folder, stays on main, never edited)"]
+    subgraph main["project/ (main folder, on develop, no ticket work)"]
         direction TB
-        cfg[".agents-flow/ · AGENTS.md · .claude/ · .agents/"]
+        cfg[".agflow/ · AGENTS.md · .claude/ · .agents/"]
         subgraph wt[".worktrees/ (git-ignored)"]
             t12["t12 · branch feat/12-…<br/>DB myapp_t12 · site myapp-t12"]
             t13["t13 · branch fix/13-…<br/>DB myapp_t13 · site myapp-t13"]
@@ -74,7 +74,7 @@ When an agent wants to say "I'm done", a **check** runs by itself on what that t
 sequenceDiagram
     participant A as Agent
     participant H as Stop hook
-    participant C as flow check 12
+    participant C as crew check 12
     A->>H: wants to finish
     H->>C: check ticket 12
     alt something fails (attempts 1–3)
@@ -114,12 +114,12 @@ The installer writes into `AGENTS.md` and `CLAUDE.md` (the files agents read whe
 
 | Layer | Owner | What it contains |
 |---|---|---|
-| 1. Flow | agents-flow | tickets, rooms, plan, checks, guards, publishing |
-| 2. Stack adapter | agents-flow, one per stack | how to install, test, format, build and serve a room |
+| 1. Flow | agflow | tickets, rooms, plan, checks, guards, publishing |
+| 2. Stack adapter | agflow, one per stack | how to install, test, format, build and serve a room |
 | 3. Project | each project | what it is, business rules, language of commits and UI |
 
-Plus the **board adapter**, chosen per project and independent of the stack. When you improve the flow you run `update.sh` in each project and only the flow parts change.
+Plus the **board adapter**, chosen per project and independent of the stack. When `lib.sh` loads an adapter or board, it checks that every required function in its contract (`AF_ADAPTER_API` / `AF_BOARD_API`, see [adapters.md](../adapters.md) and [boards.md](../boards.md)) is defined and fails immediately if any is missing. When you improve the flow you run `update.sh` in each project and only the flow parts change.
 
 ## Why a separate repository
 
-All of this was first built inside one project, wired to its names, IDs and stack. agents-flow pulls it out so any project can install it with one command, keep its own rules, and update when you choose.
+All of this was first built inside one project, wired to its names, IDs and stack. agflow pulls it out so any project can install it with one command, keep its own rules, and update when you choose.

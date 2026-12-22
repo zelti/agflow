@@ -1,16 +1,16 @@
 # Reference
 
-Technical reference for people (and agents) who maintain or extend agents-flow. For explanations, start with the [guide](en/how-it-works.md) ([español](es/how-it-works.md)).
+Technical reference for people (and agents) who maintain or extend agflow. For explanations, start with the [guide](en/how-it-works.md) ([español](es/how-it-works.md)).
 
 ## Command summary
 
 ```
-.agents-flow/flow ticket whoami [<n>] | available | mine <s> | show <n> | take <n> [<s>] <branch>
+.agflow/crew ticket whoami [<n>] | available | mine <s> | show <n> | take <n> [<s>] <branch>
                          release <n> [<s>] | done <n> [<s>] | finish <n> | block <n> "<q>" | unblock <n>
                          comment <n> "<t>" | pending | board | publish | published | new "<title>" "<body>"
-.agents-flow/flow wt     create <n> <branch> | delete <n> | list | test <n> [args] | run <n> <cmd…> | url <n>
-.agents-flow/flow check  <n> [--force]
-.agents-flow/flow version
+.agflow/crew wt     create <n> <branch> | delete <n> | list | test <n> [args] | run <n> <cmd…> | url <n>
+.agflow/crew check  <n> [--force]
+.agflow/crew version
 ```
 
 Explained one by one in [commands](en/commands.md).
@@ -30,18 +30,21 @@ If neither is known, commands that need a session ask for it explicitly.
 
 | Path | Owner |
 |---|---|
-| `.agents-flow/` (scripts, `adapter.sh`, `board.sh`, `VERSION`, `MANIFEST`) | managed: never edit by hand |
-| `.claude/settings.json`, `.agents/hooks.json` | managed, generated from the template **deep-merged** with the project's `.agents-flow/extra-claude-settings.json` / `.agents-flow/extra-agents-hooks.json` (objects merge, lists concatenate, project values win). On first install an existing file is moved into the extra file |
+| `.agflow/crew`, `.agflow/MANIFEST` | managed: `crew` forwards to the kit installed on the machine (`${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current`, by `install-kit.sh`) and states the oldest kit it needs (`AGFLOW_KIT_MIN`) |
+| `.agflow/hooks/{on-stop,command-guard}.sh` | managed, 2.1.x only: forwarders to the installed kit for worktrees opened before 2.1 |
+| `.claude/settings.json`, `.agents/hooks.json` | managed, generated from the template **deep-merged** with the project's `.agflow/extra-claude-settings.json` / `.agflow/extra-agents-hooks.json` (objects merge, lists concatenate, project values win). On first install an existing file is moved into the extra file |
 | `.claude/skills/{coordinate,plan,verify}`, `.agents/skills/{coordinate,plan,verify}` | managed (`verify` only when the adapter has a site) |
-| `AGENTS.md` | mixed: the block between `<!-- agents-flow:start vX.Y.Z -->` and `<!-- agents-flow:end -->` is managed, the rest is the project's |
+| `AGENTS.md` | mixed: the block between `<!-- agflow:start -->` and `<!-- agflow:end -->` is managed, the rest is the project's |
 | `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
-| `.ai/guidelines/agents-flow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
-| `.agents-flow.conf`, `.agents-flow/extra-*.json`, `.github/ISSUE_TEMPLATE/task.yml` | the project's (created once) |
-| `.gitignore` | the project's; `.worktrees/`, `.agents-flow/cache/` and `.agents-flow/board/` are appended if missing |
+| `.ai/guidelines/agflow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
+| `.agflow.conf`, `.agflow/extra-*.json` | the project's (created once) |
+| `.github/ISSUE_TEMPLATE/task.yml` | the project's: created once with a GitHub board, and only if the project has no issue templates of its own |
+| `.dockerignore`, `.gitattributes` | mixed, only when the project has the file: the block between `# agflow:start` and `# agflow:end` is managed (the agents' files, so they stay out of the Docker image and of `git archive`), the rest is the project's |
+| `.gitignore` | the project's; `.worktrees/`, `.agflow/cache/` and `.agflow/board/` are appended if missing |
 
 ## Conf keys
 
-`.agents-flow.conf` is a bash file, sourced before and after the adapters (so it can override `af_*` functions).
+`.agflow.conf` is a bash file, sourced before and after the adapters (so it can override `af_*` functions).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -51,6 +54,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `BOARD_OWNER` | owner of `REPO` | Project owner (`github-projects`) |
 | `BOARD_STATUS_FIELD`, `BOARD_STATUS_TODO`, `BOARD_STATUS_IN_PROGRESS` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
 | `ADAPTER` | `node` | `laravel-phpdevforge`, `node` |
+| `AGENTS` | `claude antigravity` | the agents the project uses (`agents/<name>.sh`, see [agents.md](agents.md)) |
 | `SITE_NAME` | folder name | worktree sites are `<SITE_NAME>-t<n>` |
 | `INTEGRATION_BRANCH` | `develop` | where ticket PRs go |
 | `RELEASE_BRANCH` | `main` | what's published; one release PR on request |
@@ -72,16 +76,16 @@ A plain-language guide: [hooks](en/hooks.md) ([español](es/hooks.md)).
 
 | Agent | File | Hook |
 |---|---|---|
-| Claude Code | `.claude/settings.json` | `Stop`: `bash "$(dirname "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" claude` (timeout 900); exit 2 + stderr to keep working |
-| Antigravity | `.agents/hooks.json` | `Stop`: `bash "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.agents-flow/hooks/on-stop.sh" antigravity` (timeout 900); `{"decision":"continue"\|"stop"}` |
-| Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `write_file\|edit_file\|write_to_file\|replace_file_content\|multi_replace_file_content`: the same `command-guard.sh` answers `force_ask` for agents-flow's own files (`toolCall.args.Path`, or `TargetFile` in the older IDE tools), `allow` otherwise |
-| Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `run_command`: `command-guard.sh` (same path scheme) answers `{"decision":"deny"\|"allow"}`; fails closed |
+| Claude Code | `.claude/settings.json` | `Stop`: `${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current/hooks/on-stop.sh claude`, run from `$CLAUDE_PROJECT_DIR` (timeout 900); exit 2 + stderr to keep working; nothing when the kit is missing |
+| Antigravity | `.agents/hooks.json` | `Stop`: `${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current/hooks/on-stop.sh antigravity` (timeout 900); `{"decision":"continue"\|"stop"}`; `stop` when the kit is missing |
+| Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `write_file\|edit_file\|write_to_file\|replace_file_content\|multi_replace_file_content`: the same `command-guard.sh` answers `force_ask` for agflow's own files (`toolCall.args.Path`, or `TargetFile` in the older IDE tools), `allow` otherwise |
+| Antigravity | `.agents/hooks.json` | `PreToolUse`, matcher `run_command`: `${XDG_DATA_HOME:-~/.local/share}/agflow/kit/current/hooks/command-guard.sh` answers `{"decision":"deny"\|"allow"}`; fails closed. With `AGFLOW_READ_ONLY=1` (agflow free chat and planner sessions) it denies all file writes and every command that is not read-only |
 
-Antigravity runs hooks with cwd = `.agents/`, hence the absolute paths: a relative path fails with exit 127 and the hook silently fails open. The paths resolve to the **main folder** through `--git-common-dir`: an agent started inside a worktree loads that worktree's settings and hooks (Antigravity checked with agy 1.6.1), and with `--show-toplevel` it would run the worktree's copy of the scripts, which it can edit. The guard fails closed (deny on unreadable input, internal errors or missing python3) because Antigravity lets a command through on any hook failure. The stop hook finds the ticket from the cwd (`/.worktrees/t<n>`) or, failing that, the last `.worktrees/t<n>` in the last 2 MB of the transcript.
+The hook scripts live in the kit installed on the machine (since 2.1), outside every repository: an agent started inside a worktree loads that worktree's settings and hooks (Antigravity checked with agy 1.6.1), but has no copy of the scripts to edit. The commands use `$HOME` (Antigravity expands it in hook commands, checked with agy under the agflow service) and find the project from their working folder through `--git-common-dir` (Antigravity runs hooks with cwd = `.agents/`). When the kit is missing, the guard's command prints a `deny` itself, written as `if [ -f … ]; then exec bash …; else printf deny; fi`: with `&& … ||` a guard that printed and exited non-zero would add a second JSON object, and Antigravity fails open on malformed output. Since 2.2 the guard's rules live in the `agflow` binary (`agflow hook guard antigravity`, TypeScript, about 25 ms instead of 65 ms with bash and python3); `hooks/command-guard.sh` only forwards to it (`$AGFLOW_BIN`, then `~/.local/bin/agflow`, then `agflow` on the PATH). It fails closed (deny on unreadable input, internal errors, a missing binary or one too old for `hook guard`) because Antigravity lets a command through on any hook failure. The stop hook finds the ticket from the cwd (`/.worktrees/t<n>`) or, failing that, the last `.worktrees/t<n>` in the last 2 MB of the transcript.
 
 ## Tests
 
 ```bash
-bash tests/command-guard.sh   # 23 commands denied, 9 allowed, 7 unreadable inputs (fails closed), 7 file edits
+bash tests/command-guard.sh   # 23 commands denied, 9 allowed, 7 unreadable inputs (fails closed), 7 file edits, 15 read-only session cases
 bash tests/e2e-local.sh       # node + local board in a throwaway repo: take, failing check, hooks, fix, finish
 ```

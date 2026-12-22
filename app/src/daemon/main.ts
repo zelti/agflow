@@ -1,0 +1,233 @@
+// `agflow serve`: the long-running service. Owns the sessions, the history and the quota readings.
+
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { socketPath } from "../cli/client.ts";
+import { dataDir } from "../shared/paths.ts";
+import { policy } from "../shared/roles.ts";
+import { POOLS, type Pool, type QuotaSnapshot } from "../shared/types.ts";
+import { allDrivers, driverFor } from "./agents/index.ts";
+import { Bus } from "./bus.ts";
+import { loadConfig } from "./config.ts";
+import { DEFAULT_BRAKE, watchRuns } from "./watch.ts";
+import { FileAuth } from "./auth.ts";
+import { FlowBoard } from "./board.ts";
+import { SessionManager } from "./manager.ts";
+import { FileProjectRegistry } from "./projects.ts";
+import { FilePush } from "./push.ts";
+import { createApp } from "./server.ts";
+import { Store } from "./store.ts";
+import { createWebApp } from "./web.ts";
+
+const QUOTA_EVERY_MS = 5 * 60 * 1000;
+
+/** Phone notification texts, in config.json's "language". */
+const PUSH_TEXT = {
+  es: {
+    permission: "permiso pendiente",
+    planReady: "plan listo",
+    turnEnded: "turno terminado",
+    pausedQuota: "sin cuota, en pausa",
+    pausedBrake: "freno de seguridad, en pausa",
+    failed: "la sesión falló",
+  },
+  en: {
+    permission: "permission waiting",
+    planReady: "plan ready",
+    turnEnded: "turn ended",
+    pausedQuota: "out of quota, paused",
+    pausedBrake: "safety brake, paused",
+    failed: "the session failed",
+  },
+} as const;
+
+export interface ServeOptions {
+  /** Port of the web app on 127.0.0.1 (default 7777). */
+  port?: number;
+  /** Publish the web app on the tailnet with `tailscale serve` (HTTPS, only the user's devices). */
+  tailscale?: boolean;
+  /**
+   * HTTPS port on the tailnet name (default 8443). Not 443: tailscaled binds the port on the machine's
+   * tailnet addresses, and a local web server or Docker container publishing 0.0.0.0:443 then can't start.
+   */
+  tailscalePort?: number;
+}
+
+/** The built web app: AGFLOW_WEB, or app/web/dist next to this checkout or binary. */
+function webDir(): string | undefined {
+  const candidates = [
+    process.env.AGFLOW_WEB,
+    resolve(import.meta.dir, "..", "..", "web", "dist"),
+    resolve(process.execPath, "..", "..", "web", "dist"),
+  ];
+  return candidates.find((dir) => dir && existsSync(join(dir, "index.html")));
+}
+
+export async function serve(options: ServeOptions = {}): Promise<void> {
+  mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
+  const socket = socketPath();
+  if (existsSync(socket)) {
+    const alive = await fetch("http://agflow/status", { unix: socket }).then(() => true, () => false);
+    if (alive) throw new Error(`agflow is already running (${socket})`);
+    rmSync(socket);
+  }
+
+  const quota = new Map<Pool, QuotaSnapshot>();
+  // Quota an agent pushes only arrives during one of its sessions (Claude's): keep the last readings across restarts.
+  const pushedQuotaFile = join(dataDir(), "pushed-quota.json");
+  for (const snapshot of loadPushedQuota(pushedQuotaFile, join(dataDir(), "claude-quota.json"))) quota.set(snapshot.pool, snapshot);
+  const store = new Store(join(dataDir(), "agflow.db"));
+  const bus = new Bus();
+  const manager = new SessionManager(
+    store,
+    (session, method, params) => {
+      const snapshot = driverFor(session.choice.agent).quotaFromNotification?.(method, params);
+      if (!snapshot) return;
+      quota.set(snapshot.pool, snapshot);
+      savePushedQuota(pushedQuotaFile, [...quota.values()].filter((s) => isPushed(s.pool)));
+      bus.emit("quota.updated", snapshot);
+    },
+    bus,
+  );
+  // Pools whose agent pushes its quota (no readQuota to poll).
+  const isPushed = (pool: Pool) => allDrivers().some((d) => !d.readQuota && d.pools.includes(pool));
+
+  const readQuota = () =>
+    Promise.all(
+      allDrivers().map((driver) =>
+        driver.readQuota?.().then(
+          (snapshots) =>
+            snapshots.forEach((s) => {
+              quota.set(s.pool, s);
+              bus.emit("quota.updated", s);
+            }),
+          (error: unknown) => console.error(`agflow: could not read ${driver.label} quota: ${error instanceof Error ? error.message : error}`),
+        ),
+      ),
+    );
+  void readQuota();
+  // Pause a run when its pool runs out or the safety brake trips (config.json "brake" overrides the defaults).
+  let brake = DEFAULT_BRAKE;
+  let pushLanguage: keyof typeof PUSH_TEXT = "es";
+  try {
+    const config = loadConfig();
+    brake = { ...DEFAULT_BRAKE, ...config.brake };
+    pushLanguage = config.language ?? "es";
+  } catch (error) {
+    console.error(`agflow: ${error instanceof Error ? error.message : error}; using the default safety brake`);
+  }
+  watchRuns(manager, bus, () => [...quota.values()], brake);
+  const timer = setInterval(() => void readQuota(), QUOTA_EVERY_MS);
+
+  const auth = new FileAuth();
+  const push = new FilePush();
+  const app = createApp({ manager, projects: new FileProjectRegistry(), board: new FlowBoard(), quota: () => [...quota.values()] });
+
+  // Only the CLI (same user, socket mode 0600) may set the password; the web cannot.
+  app.post("/password", async (c) => {
+    const { password } = (await c.req.json()) as { password?: unknown };
+    if (typeof password !== "string") throw new Error("missing password");
+    await auth.setPassword(password);
+    return c.json({ ok: true });
+  });
+
+  const server = Bun.serve({ unix: socket, fetch: app.fetch });
+  chmodSync(socket, 0o600);
+  console.log(`agflow is running · socket ${socket}`);
+
+  const port = options.port ?? 7777;
+  const staticDir = webDir();
+  const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp({ api: app, auth, push, staticDir }).fetch, idleTimeout: 0 });
+  console.log(`web app on http://127.0.0.1:${port}${staticDir ? "" : " (not built yet: pnpm --dir app/web build)"}`);
+  if (!auth.hasPassword()) console.log("No password yet: the web app stays locked until you run: agflow password");
+  if (options.tailscale) publishOnTailnet(port, options.tailscalePort ?? 8443);
+
+  // Phone notifications: a permission waiting for you, a worker or planner that finished or failed.
+  manager.subscribe((stored) => {
+    const session = manager.get(stored.sessionId)?.info ?? store.getSession(stored.sessionId);
+    if (!session) return;
+    const where = `${session.project}${session.ticket ? ` #${session.ticket}` : ""}`;
+    const url = `/sessions/${session.id}`;
+    const event = stored.event;
+    let message: { title: string; body: string } | undefined;
+    const say = PUSH_TEXT[pushLanguage];
+    if (event.type === "permission") message = { title: `${where}: ${say.permission}`, body: event.title.slice(0, 120) };
+    else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd) {
+      message = { title: `${where}: ${policy(session.role).savesPlan ? say.planReady : say.turnEnded}`, body: event.stopReason };
+    } else if (event.type === "paused") {
+      message = { title: `${where}: ${event.reason === "quota" ? say.pausedQuota : say.pausedBrake}`, body: event.detail };
+    } else if (event.type === "state" && event.state === "failed") message = { title: `${where}: ${say.failed}`, body: session.choice.model };
+    if (!message) return;
+    void push.notify({ ...message, url, tag: session.id }).catch((error: unknown) => {
+      console.error(`agflow: push failed: ${error instanceof Error ? error.message : error}`);
+    });
+  });
+
+  let stopping = false;
+  const stop = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`agflow: ${signal}, closing sessions…`);
+    clearInterval(timer);
+    await manager.closeAll();
+    await server.stop(true);
+    await web.stop(true);
+    store.close();
+    rmSync(socket, { force: true });
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void stop("SIGTERM"));
+  process.on("SIGINT", () => void stop("SIGINT"));
+  await new Promise<never>(() => {});
+}
+
+function isSnapshot(value: unknown): value is QuotaSnapshot {
+  const v = value as Partial<QuotaSnapshot> | null;
+  return (
+    typeof v === "object" && v !== null &&
+    POOLS.includes(v.pool as Pool) &&
+    typeof v.fiveHourRemaining === "number" &&
+    typeof v.weeklyRemaining === "number" &&
+    typeof v.readAt === "string"
+  );
+}
+
+/** The last pushed readings; `legacy` is the single Claude reading older versions kept. */
+function loadPushedQuota(file: string, legacy: string): QuotaSnapshot[] {
+  for (const path of [file, legacy]) {
+    try {
+      const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+      const list = Array.isArray(value) ? value : [value];
+      return list.filter(isSnapshot);
+    } catch {
+      // missing or unreadable: try the next file
+    }
+  }
+  return [];
+}
+
+function savePushedQuota(file: string, snapshots: QuotaSnapshot[]): void {
+  try {
+    writeFileSync(`${file}.tmp`, JSON.stringify(snapshots), { mode: 0o600 });
+    renameSync(`${file}.tmp`, file);
+  } catch (error) {
+    console.error(`agflow: could not save the quota readings: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+/** `tailscale serve --bg`: HTTPS on the machine's tailnet name, proxied to the local web app. */
+function publishOnTailnet(port: number, httpsPort: number): void {
+  if (!Bun.which("tailscale")) {
+    console.error("agflow: --tailscale needs Tailscale installed and logged in (https://tailscale.com/download/linux)");
+    return;
+  }
+  const result = spawnSync("tailscale", ["serve", "--bg", `--https=${httpsPort}`, `http://127.0.0.1:${port}`], {
+    encoding: "utf8",
+  });
+  if (result.status !== 0) {
+    console.error(`agflow: tailscale serve failed: ${(result.stderr || result.stdout).trim()}`);
+    return;
+  }
+  console.log((result.stdout || "").trim() || "published on the tailnet with tailscale serve");
+}

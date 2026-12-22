@@ -1,3 +1,4 @@
-.agents-flow/cache/
-.agents-flow/board/
+.agflow/cache/
+.agflow/board/
 notes/
+.worktrees/

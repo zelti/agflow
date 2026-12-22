@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Installs agents-flow in a project.
+# Installs agflow in a project.
 #
 #   ./install.sh [--dry-run] [--yes] <project-path>
 #
 # The first time it asks for the repository, the board, the stack adapter and the site name, and
-# writes .agents-flow.conf (owned by the project afterwards). Then it writes every managed file,
+# writes .agflow.conf (owned by the project afterwards). Then it writes every managed file,
 # exactly like update.sh. If the conf already exists, it is reused and nothing is asked.
 #
 # Answers can come from the environment instead of the prompts: REPO, BOARD, BOARD_PROJECT,
@@ -29,9 +29,12 @@ done
 PROJECT="$(cd "$PROJECT" && pwd)"
 top="$(git -C "$PROJECT" rev-parse --show-toplevel 2>/dev/null)" || { echo "$PROJECT is not a git repository." >&2; exit 1; }
 [[ "$top" == "$PROJECT" ]] || { echo "Give the repository's top folder ($top), not a subfolder." >&2; exit 1; }
-if [[ "$(git -C "$PROJECT" rev-parse --git-dir)" != "$(git -C "$PROJECT" rev-parse --git-common-dir)" ]]; then
-    echo "$PROJECT is a worktree; install into the main folder." >&2
-    exit 1
+# A worktree is fine (install on a ticket's branch, commit, merge); defaults come from the main folder.
+MAIN_FOLDER="$PROJECT"
+common="$(cd "$PROJECT" && cd "$(git rev-parse --git-common-dir)" && pwd)"
+if [[ "$(cd "$PROJECT" && cd "$(git rev-parse --git-dir)" && pwd)" != "$common" ]]; then
+    MAIN_FOLDER="$(dirname "$common")"
+    echo "Installing into a worktree of $MAIN_FOLDER: commit the files on its branch and merge them."
 fi
 
 # Answers given in the environment, captured before anything else sets these names.
@@ -43,9 +46,15 @@ done
 # shellcheck source=installer/sync.sh
 source "$AF_SRC/installer/sync.sh"
 
-conf="$PROJECT/.agents-flow.conf"
+# The scripts themselves are installed once per machine; the project only gets .agflow/crew.
+if [[ "$DRY_RUN" != true ]]; then
+    bash "$AF_SRC/install-kit.sh" | sed '$d'
+fi
+
+conf="$PROJECT/.agflow.conf"
+[[ -f "$conf" ]] || [[ ! -f "$PROJECT/.agents-flow.conf" ]] || conf="$PROJECT/.agents-flow.conf"
 if [[ -f "$conf" ]]; then
-    say "Using the existing .agents-flow.conf (edit it by hand to change the answers)."
+    say "Using the existing $(basename "$conf") (edit it by hand to change the answers)."
     sync_project "$conf"
     exit 0
 fi
@@ -104,7 +113,7 @@ if [[ "$BOARD" == github-* && -z "$REPO" ]]; then
 fi
 # shellcheck disable=SC2046
 ask ADAPTER "Stack adapter" "$default_adapter" $(list_names "$AF_SRC/adapters")
-ask SITE_NAME "Site name (worktree sites are <name>-t<n>)" "$(basename "$PROJECT")"
+ask SITE_NAME "Site name (worktree sites are <name>-t<n>)" "$(basename "$MAIN_FOLDER")"
 ask INTEGRATION_BRANCH "Integration branch" develop
 ask RELEASE_BRANCH "Release branch" main
 
@@ -115,8 +124,8 @@ optional_keys() { # file
 }
 
 {
-    echo "# agents-flow configuration. Owned by this project: install.sh and update.sh never rewrite it."
-    echo "# Keys are documented in agents-flow's README (\"Conf keys\")."
+    echo "# agflow configuration. Owned by this project: install.sh and update.sh never rewrite it."
+    echo "# Keys are documented in agflow's README (\"Conf keys\")."
     printf 'REPO=%q\n' "$REPO"
     printf 'BOARD=%q\n' "$BOARD"
     [[ -n "$BOARD_PROJECT" ]] && printf 'BOARD_PROJECT=%q\n' "$BOARD_PROJECT"
@@ -142,5 +151,5 @@ optional_keys() { # file
 EOF
 } > "$SYNC_TMP/conf"
 
-put_generated .agents-flow.conf "$SYNC_TMP/conf"
+put_generated .agflow.conf "$SYNC_TMP/conf"
 sync_project "$SYNC_TMP/conf"

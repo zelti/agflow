@@ -1,10 +1,15 @@
-# agents-flow
+# agflow
 
 [English](README.md) · **Español**
 
 **Permite que varios agentes de IA programen en el mismo proyecto a la vez sin pisarse, y sin publicar nada que tú no hayas pedido.**
 
-agents-flow es un conjunto pequeño de scripts, hooks y reglas que se instala dentro de un proyecto. Funciona con Claude Code y Antigravity, con una o varias sesiones de cada uno.
+agflow tiene dos partes:
+
+- **El kit del proyecto:** un conjunto pequeño de scripts, hooks y reglas. Los scripts se instalan una vez por máquina; cada proyecto recibe las reglas, las entradas de los hooks y un `.agflow/crew` pequeño. Funciona con Claude Code y Antigravity, con una o varias sesiones de cada uno. Este README habla sobre todo de él.
+- **El panel** (en construcción, en `app/`): un servicio local y el comando `agflow`, que lanzan los agentes por ti, muestran lo que hacen y te dejan responder sus pedidos de permiso desde la terminal o, más adelante, desde el celular. Usa el kit; el kit funciona sin él.
+
+(El kit se llamaba agents-flow. Desde la 2.0 sus archivos en un proyecto son `.agflow/` y `.agflow.conf`, y los agentes lo usan como `.agflow/crew`; `update.sh` migra un proyecto 1.x.)
 
 ## El problema
 
@@ -16,7 +21,7 @@ Abre dos o tres sesiones de agentes en el mismo repositorio y, tarde o temprano:
 - uno dice "listo" con los tests en rojo;
 - uno sube cambios a producción sin preguntar.
 
-Escribir "por favor no hagas eso" en las instrucciones no alcanza. agents-flow pone las reglas **en el entorno**: un tablero de tareas, un espacio de trabajo separado por ticket, una revisión que corre cada vez que un agente intenta terminar y comandos que directamente están bloqueados.
+Escribir "por favor no hagas eso" en las instrucciones no alcanza. agflow pone las reglas **en el entorno**: un tablero de tareas, un espacio de trabajo separado por ticket, una revisión que corre cada vez que un agente intenta terminar y comandos que directamente están bloqueados.
 
 ## Cómo funciona, en un dibujo
 
@@ -36,7 +41,7 @@ flowchart LR
 ```
 
 1. **Tablero de tickets.** Cada tarea es un ticket. Un agente *toma* uno y queda marcado con el nombre de su sesión; nadie más puede tomarlo.
-2. **Un cuarto por ticket.** Tomar el ticket #12 crea `.worktrees/t12`: una copia aparte del proyecto en su propia rama, con su propia base de datos y su propio sitio local. La carpeta principal no se edita nunca.
+2. **Un cuarto por ticket.** Tomar el ticket #12 crea `.worktrees/t12`: una copia aparte del proyecto en su propia rama, con su propia base de datos y su propio sitio local. En la carpeta principal, que queda en `develop`, no se trabaja ningún ticket.
 3. **Primero un plan.** Antes de programar, el agente escribe su plan en el ticket. Los tickets delicados esperan tu aprobación.
 4. **El inspector.** Cada vez que el agente intenta terminar, corren los tests, el formateador y la compilación sobre lo que cambió. Si algo falla, tiene que seguir corrigiendo (hasta 3 intentos; después avisa en el ticket).
 5. **Guardias.** Leer `.env`, `git reset --hard`, forzar un push o subir directo a `main`/`develop` está bloqueado.
@@ -82,12 +87,12 @@ gitGraph
 Requisitos: Linux (o WSL), bash 4+, git, python3, `flock`; `gh` para los tableros de GitHub; las herramientas de tu stack (por ejemplo PHP DevForge para Laravel, node para JavaScript).
 
 ```bash
-git clone https://github.com/zelti/agents-flow.git ~/agents-flow
-~/agents-flow/install.sh --dry-run ~/ruta/al/proyecto   # muestra qué escribiría
-~/agents-flow/install.sh ~/ruta/al/proyecto             # hace 5 o 6 preguntas e instala
+git clone https://github.com/zelti/agflow.git ~/agflow
+~/agflow/install.sh --dry-run ~/ruta/al/proyecto   # muestra qué escribiría
+~/agflow/install.sh ~/ruta/al/proyecto             # hace 5 o 6 preguntas e instala
 ```
 
-Haz commit de los archivos nuevos en `main` y en `develop`, abre una sesión de agente en el proyecto y dile: *"toma un ticket disponible"*. Para actualizar después: `~/agents-flow/update.sh ~/ruta/al/proyecto`.
+Haz commit de los archivos nuevos en `develop`, abre una sesión de agente en el proyecto y dile: *"toma un ticket disponible"*. Para actualizar después: `~/agflow/update.sh ~/ruta/al/proyecto`; un arreglo de los scripts solo necesita `~/agflow/install-kit.sh`, para todos los proyectos a la vez.
 
 ## Piezas intercambiables
 

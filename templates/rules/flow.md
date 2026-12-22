@@ -1,25 +1,25 @@
-## Working between agents (agents-flow {{AF_VERSION}})
+## Working between agents (agflow)
 
-Several AI agents (Claude Code, Antigravity, one or more sessions of each) work on this repository. Tasks come from a ticket board and each ticket is worked in its own folder. This section is managed by agents-flow: don't edit it by hand, it is rewritten by `update.sh`.
+Several AI agents (Claude Code, Antigravity, one or more sessions of each) work on this repository. Tasks come from a ticket board and each ticket is worked in its own folder. This section is managed by agflow: don't edit it by hand, it is rewritten by `update.sh`.
 
 **Language:** this section is in English, but the project's own rules decide the language of commits, PRs, ticket comments, UI text and your answers to the user. Follow them.
 
-**Session name:** each session (one conversation, one ticket) has a name that marks its tickets on the board. If the user gave you one (usually the name of their terminal tab), pass it to the commands. Otherwise leave the session out: `.agents-flow/flow` builds `<agent>-<4 chars of the session id>-t<ticket>`, e.g. `claude-fd71-t12` (`.agents-flow/flow ticket whoami <n>` prints it). After `take`, tell the user the name so they can name their tab the same. Two sessions never share a name.
+**Session name:** each session (one conversation, one ticket) has a name that marks its tickets on the board. If the user gave you one (usually the name of their terminal tab), pass it to the commands. Otherwise leave the session out: `.agflow/crew` builds `<agent>-<4 chars of the session id>-t<ticket>`, e.g. `claude-fd71-t12` (`.agflow/crew ticket whoami <n>` prints it). After `take`, tell the user the name so they can name their tab the same. Two sessions never share a name.
 
 ### Branches, PRs and deploys
 
 - `{{INTEGRATION_BRANCH}}` integrates, `{{RELEASE_BRANCH}}` is what's published. Never push straight to `{{RELEASE_BRANCH}}` or `{{INTEGRATION_BRANCH}}`.
 - One ticket = one new branch from `origin/{{INTEGRATION_BRANCH}}` = one PR **against `{{INTEGRATION_BRANCH}}`**. Prefixes: `feat/`, `fix/`, `chore/`. Changes that must ship together go in one PR.
-- Before opening or updating a PR, `.agents-flow/flow check <n>` must pass (the stop hook runs it anyway).
+- Before opening or updating a PR, `.agflow/crew check <n>` must pass (the stop hook runs it anyway).
 - **Merge into `{{INTEGRATION_BRANCH}}`:** with green CI, merge the PR yourself (this publishes nothing).
-- **Deploy only on request:** after the merge **don't ask** whether to deploy; mark the ticket with `.agents-flow/flow ticket done <n> [<session>]`. The user decides when to publish and asks any session. That session checks `.agents-flow/flow ticket pending`, opens **one** PR `{{INTEGRATION_BRANCH}}` → `{{RELEASE_BRANCH}}` with `.agents-flow/flow ticket publish` (it lists the `{{LABEL_READY}}` tickets), waits for CI, merges, checks the deploy finished well and runs `.agents-flow/flow ticket published`.
+- **Deploy only on request:** after the merge **don't ask** whether to deploy; mark the ticket with `.agflow/crew ticket done <n> [<session>]`. The user decides when to publish and asks any session. That session checks `.agflow/crew ticket pending`, opens **one** PR `{{INTEGRATION_BRANCH}}` → `{{RELEASE_BRANCH}}` with `.agflow/crew ticket publish` (it lists the `{{LABEL_READY}}` tickets), waits for CI, merges, checks the deploy finished well and runs `.agflow/crew ticket published`.
 - Never commit `.env`, keys or passwords, and never ask for them in the chat.
 
 ### Ticket board
 
 - Board: {{BOARD_DESCRIPTION}}.
 - Labels: `{{LABEL_AGENT_PREFIX}}<session>` marks which session took a ticket; `{{LABEL_BLOCKED}}` means it waits for a user decision; `{{LABEL_READY}}` means it is merged into `{{INTEGRATION_BRANCH}}` and not yet published.
-- Use `.agents-flow/flow ticket` instead of editing the board by hand:
+- Use `.agflow/crew ticket` instead of editing the board by hand:
   - `available`: open tickets nobody took. `mine <session>`: yours. `show <n>`: read one.
   - `take <n> [<session>] <branch>`: claims the ticket (race-safe), moves it to In Progress, comments the branch and creates the worktree. If another session has it, it fails: pick another one.
   - `release <n> [<session>]`: back to Todo (only your own tickets).
@@ -32,19 +32,19 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 
 ### A ticket's flow
 
-All agents open in the main repo folder, which stays on `{{RELEASE_BRANCH}}` and is never edited. Each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored).
+All agents open in the main repo folder. It stays on `{{INTEGRATION_BRANCH}}`, up to date (`git pull --ff-only` when it has no local changes), so it always has every merged change, the kit's included. Nobody commits there: each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored), and pushing straight to `{{INTEGRATION_BRANCH}}` or `{{RELEASE_BRANCH}}` is blocked.
 
-1. `.agents-flow/flow ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
-2. `.agents-flow/flow ticket take <n> [<session>] <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
+1. `.agflow/crew ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
+2. `.agflow/crew ticket take <n> [<session>] <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).
 3. **Plan before coding** with the `plan` skill: write the plan on the ticket (approach, files, risks, verification). If the ticket is **Sensitive**, mark it blocked and wait for the user's approval of the plan before editing anything; otherwise start right away.
-4. Go into the folder (`cd .worktrees/t<n>`) and edit, commit and test **only there**: the stop hook recognizes the ticket by that folder. Tests: `.agents-flow/flow wt test <n> [args]`; other commands in the worktree's environment: `.agents-flow/flow wt run <n> <cmd…>`.
+4. Go into the folder (`cd .worktrees/t<n>`) and edit, commit and test **only there**: the stop hook recognizes the ticket by that folder. Tests: `.agflow/crew wt test <n> [args]`; other commands in the worktree's environment: `.agflow/crew wt run <n> <cmd…>`.
 5. If the ticket touches the UI, use the `verify` skill when it is installed. Open the PR **against `{{INTEGRATION_BRANCH}}`** from the worktree's branch (`gh pr create --base {{INTEGRATION_BRANCH}}`), with `Closes #<n>` and what changed, why and how it was verified. That's the handover to the other agents: don't leave context only in your chat.
-6. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agents-flow/flow ticket done <n> [<session>]`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
-7. After the merge: `.agents-flow/flow ticket finish <n>` deletes the worktree and everything it created. If the ticket is abandoned: `release`, then `finish`.
+6. Wait for CI, merge into `{{INTEGRATION_BRANCH}}` and `.agflow/crew ticket done <n> [<session>]`. The ticket stays open until the change reaches `{{RELEASE_BRANCH}}`.
+7. After the merge: `.agflow/crew ticket finish <n>` deletes the worktree and everything it created. If the ticket is abandoned: `release`, then `finish`.
 
 ### Check on stop, blocks and coordination
 
-- **Automatic check:** `.agents-flow/flow check <n>` checks what the ticket changed against `{{INTEGRATION_BRANCH}}` (tests, formatter, build, `bash -n`, depending on the files). The Stop hook runs it every time you're about to finish (Claude Code: `.claude/settings.json`; Antigravity: `.agents/hooks.json`). If it fails, keep working and fix it. After 3 attempts it lets you finish: comment on the ticket what fails and tell the user. Don't edit the hooks, `.agents-flow/` or `.agents-flow.conf` to make it pass; if they're wrong, tell the user.
+- **Automatic check:** `.agflow/crew check <n>` checks what the ticket changed against `{{INTEGRATION_BRANCH}}` (tests, formatter, build, `bash -n`, depending on the files). The Stop hook runs it every time you're about to finish (Claude Code: `.claude/settings.json`; Antigravity: `.agents/hooks.json`). If it fails, keep working and fix it. After 3 attempts it lets you finish: comment on the ticket what fails and tell the user. Don't edit the hooks, `.agflow/` or `.agflow.conf` to make it pass; if they're wrong, tell the user.
 - **Blocks:** reading `.env`, `git reset --hard`, `git clean`, `git stash drop/clear`, `push --force` and pushing straight to `{{RELEASE_BRANCH}}` or `{{INTEGRATION_BRANCH}}` are blocked (Claude Code: permissions; Antigravity: a PreToolUse hook). Don't work around them.
 - **Plans are written on the ticket:** what you decided before coding is part of the handover, like the PR. Sensitive tickets need the user's approval of the plan.
 - **Coordinate:** with the `coordinate` skill, on the user's request, one session reviews the board, turns requests into well-defined tickets and publishes when asked. It doesn't code tickets.
@@ -52,5 +52,5 @@ All agents open in the main repo folder, which stays on `{{RELEASE_BRANCH}}` and
 
 ### Rules to not step on each other
 
-- Don't switch branches or run `git stash`, `reset` or `checkout` in the main folder or in a worktree that isn't yours (`.agents-flow/flow wt list` shows them).
+- Don't switch branches or run `git stash`, `reset` or `checkout` in the main folder or in a worktree that isn't yours (`.agflow/crew wt list` shows them).
 - A branch can be checked out in only one worktree at a time.

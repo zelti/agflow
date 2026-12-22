@@ -4,22 +4,22 @@
 # <session> names the agent session. Give the name the user chose (e.g. their terminal tab's) or
 # leave it out: flow then uses <agent>-<4 chars of the session id>-t<n>, e.g. claude-fd71-t12.
 #
-#   flow ticket whoami [<n>]                the automatic session name (for ticket <n>)
-#   flow ticket available                  open tickets nobody took
-#   flow ticket mine <session>             open tickets taken by that session
-#   flow ticket show <n>                   title, state and body of a ticket
-#   flow ticket take <n> [<session>] <branch>  claim it, move it to In Progress, create .worktrees/t<n>
-#   flow ticket release <n> [<session>]    back to Todo (only your own tickets)
-#   flow ticket done <n> [<session>]       after the merge into the integration branch: mark it in-develop
-#   flow ticket finish <n>                 delete the worktree, its site, its databases and local branch
-#   flow ticket block <n> "<question>"     comment the question and mark the ticket blocked
-#   flow ticket unblock <n>                remove the blocked mark once the user answered
-#   flow ticket comment <n> "<text>"       comment on a ticket
-#   flow ticket pending                    tickets in the integration branch, not yet published
-#   flow ticket board                      summary: available, in progress, blocked, in-develop, open PRs
-#   flow ticket publish                    ONLY when the user asked to deploy: open the release PR
-#   flow ticket published                  after the release PR is merged: close the published tickets
-#   flow ticket new "<title>" "<body>"     create a ticket, print its number
+#   crew ticket whoami [<n>]                the automatic session name (for ticket <n>)
+#   crew ticket available                  open tickets nobody took
+#   crew ticket mine <session>             open tickets taken by that session
+#   crew ticket show <n>                   title, state and body of a ticket
+#   crew ticket take <n> [<session>] <branch>  claim it, move it to In Progress, create .worktrees/t<n>
+#   crew ticket release <n> [<session>]    back to Todo (only your own tickets)
+#   crew ticket done <n> [<session>]       after the merge into the integration branch: mark it in-develop
+#   crew ticket finish <n>                 delete the worktree, its site, its databases and local branch
+#   crew ticket block <n> "<question>"     comment the question and mark the ticket blocked
+#   crew ticket unblock <n>                remove the blocked mark once the user answered
+#   crew ticket comment <n> "<text>"       comment on a ticket
+#   crew ticket pending                    tickets in the integration branch, not yet published
+#   crew ticket board                      summary: available, in progress, blocked, in-develop, open PRs
+#   crew ticket publish                    ONLY when the user asked to deploy: open the release PR
+#   crew ticket published                  after the release PR is merged: close the published tickets
+#   crew ticket new [--number] "<title>" "<body>"  create a ticket; --number prints only its number
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -110,7 +110,7 @@ case "$cmd" in
         host_pr_summary
         ;;
     publish)
-        [[ -n "$REPO" ]] || die "No REPO in .agents-flow.conf: merge $INTEGRATION_BRANCH into $RELEASE_BRANCH by hand, then run 'flow ticket published'."
+        [[ -n "$REPO" ]] || die "No REPO in .agflow.conf: merge $INTEGRATION_BRANCH into $RELEASE_BRANCH by hand, then run 'crew ticket published'."
         mapfile -t numbers < <(pending_numbers)
         if ((${#numbers[@]} == 0)); then
             warn "No ticket is marked $LABEL_READY. Make sure $INTEGRATION_BRANCH has changes before publishing."
@@ -130,9 +130,11 @@ case "$cmd" in
         echo "Published tickets closed: ${numbers[*]:-none}."
         ;;
     new)
+        only_number=false
+        [[ "${1:-}" == --number ]] && { only_number=true; shift; }
         title="${1:?Missing the title}"
         number="$(bd_new "$title" "${2:-}")"
-        echo "Created ticket #$number: $title"
+        if [[ "$only_number" == true ]]; then echo "$number"; else echo "Created ticket #$number: $title"; fi
         ;;
     help | -h | --help)
         sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'

@@ -1,0 +1,189 @@
+import { afterEach, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SessionManager } from "../src/daemon/manager.ts";
+import { agflowLaunch } from "../src/daemon/session.ts";
+import { Store } from "../src/daemon/store.ts";
+import type { ModelChoice, StoredEvent } from "../src/shared/types.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "agflow-session-"));
+const log = join(dir, "agent.log");
+const choice: ModelChoice = { agent: "agy", pool: "agy:gemini", model: "gemini-4-hydrogen-medium" };
+let manager: SessionManager | undefined;
+
+beforeAll(() => {
+  process.env.AGFLOW_AGY_ACP = join(import.meta.dir, "fake-agent.ts");
+  process.env.FAKE_AGENT_LOG = log;
+});
+afterEach(async () => {
+  await manager?.closeAll();
+  rmSync(log, { force: true });
+});
+
+function setup() {
+  const store = new Store(":memory:");
+  manager = new SessionManager(store);
+  const events: StoredEvent[] = [];
+  manager.subscribe((e) => events.push(e));
+  return { store, manager, events };
+}
+
+test("starts, sets mode and model, and streams a turn", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  expect(info.state).toBe("idle");
+  const calls = readFileSync(log, "utf8");
+  expect(calls).toContain('session/set_mode {"sessionId":"fake-1","modeId":"auto"}');
+  expect(calls).toContain('session/set_model {"sessionId":"fake-1","modelId":"gemini-4-hydrogen-medium"}');
+  await manager.require(info.id).prompt("hello");
+  expect(events.map((e) => e.event.type)).toContain("turn-end");
+  expect(manager.require(info.id).lastReply()).toBe("echo: hello");
+});
+
+test("one session that may change files per folder; read-only sessions run beside it", async () => {
+  const { manager } = setup();
+  const coordinator = await manager.start({ project: "p", role: "coordinator", cwd: dir, choice });
+  expect(manager.start({ project: "p", role: "free", cwd: dir, choice })).rejects.toThrow(/may already change files/);
+  // A planner and a question share the main folder with the coordinator.
+  await manager.start({ project: "p", role: "planner", cwd: dir, choice });
+  const chat = await manager.start({ project: "p", role: "chat", cwd: dir, choice });
+  // A chat cannot be allowed to make changes while another session holds the folder.
+  expect(manager.allowChanges(chat.id)).rejects.toThrow(/may already change files/);
+  expect(manager.require(chat.id).info.role).toBe("chat");
+  await manager.require(coordinator.id).close();
+  await manager.allowChanges(chat.id);
+  expect(manager.require(chat.id).info.role).toBe("free");
+  expect(manager.start({ project: "p", role: "worker", cwd: dir, choice })).rejects.toThrow(/may already change files/);
+});
+
+test("read-only sessions refuse edits without asking the user, and set AGFLOW mode default", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "p", role: "chat", cwd: dir, choice });
+  expect(readFileSync(log, "utf8")).toContain('"modeId":"default"');
+  await manager.require(info.id).prompt("permission");
+  expect(manager.pendingPermissions()).toHaveLength(0);
+  expect(manager.require(info.id).lastReply()).toBe("answer: no");
+});
+
+test("worker permissions wait for the user", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  const turn = manager.require(info.id).prompt("permission");
+  while (manager.pendingPermissions().length === 0) await Bun.sleep(10);
+  const [request] = manager.pendingPermissions();
+  expect(request?.title).toBe("Write b.txt");
+  expect(manager.require(info.id).info.state).toBe("waiting-permission");
+  manager.resolvePermission(request!.id, "yes");
+  await turn;
+  expect(manager.require(info.id).lastReply()).toBe("answer: yes");
+  expect(events.some((e) => e.event.type === "permission-resolved")).toBe(true);
+});
+
+test("cancel ends a slow turn and close stops the agent", async () => {
+  const { manager, store } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  const session = manager.require(info.id);
+  const turn = session.prompt("slow");
+  await Bun.sleep(50);
+  session.cancel();
+  await turn;
+  expect(store.events(info.id).some((e) => e.event.type === "turn-end" && e.event.stopReason === "cancelled")).toBe(true);
+  await session.close();
+  expect(store.getSession(info.id)?.state).toBe("closed");
+  expect(manager.get(info.id)).toBeUndefined();
+});
+
+test("a model the agent does not offer fails the start and frees the folder", async () => {
+  const { manager } = setup();
+  expect(manager.start({ project: "p", role: "worker", cwd: dir, choice: { ...choice, model: "nope" } })).rejects.toThrow(/no model nope/);
+  await Bun.sleep(100);
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  expect(info.state).toBe("idle");
+});
+
+test("a read-only chat can be allowed to make changes and keeps its conversation", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "p", role: "chat", cwd: dir, choice });
+  const session = manager.require(info.id);
+  await session.prompt("env");
+  expect(session.lastReply()).toBe("RO=1");
+
+  expect(readFileSync(log, "utf8")).toContain("read-only for now");
+  await session.prompt("env");
+  expect(readFileSync(log, "utf8").match(/read-only for now/g)?.length).toBe(1); // only on the first prompt
+
+  await session.allowChanges();
+  expect(session.info.role).toBe("free");
+  expect(session.info.state).toBe("idle");
+  const calls = readFileSync(log, "utf8");
+  expect(calls).toContain('session/load {"sessionId":"fake-1"');
+  expect(calls).toContain('session/set_mode {"sessionId":"fake-1","modeId":"auto"}');
+  // The replayed conversation is not stored again.
+  expect(events.some((e) => e.event.type === "agent-text" && e.event.text === "replayed history")).toBe(false);
+  expect(events.some((e) => e.event.type === "role" && e.event.role === "free")).toBe(true);
+
+  await session.prompt("env");
+  expect(session.lastReply()).toBe("RO=");
+  expect(readFileSync(log, "utf8")).toContain("the user allowed changes");
+  // The note is for the agent only: the user's message is stored as typed.
+  expect(events.filter((e) => e.event.type === "user").every((e) => e.event.type === "user" && e.event.text === "env")).toBe(true);
+  expect(manager.get(info.id)).toBeDefined();
+});
+
+test("only an idle read-only chat can be allowed to make changes", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  await expect(manager.require(info.id).allowChanges()).rejects.toThrow("a worker session cannot be allowed to make changes");
+});
+
+test("the coordinator learns the flow on its first prompt and hears from the sessions it started", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "shop", role: "coordinator", cwd: dir, choice });
+  const coordinator = manager.require(info.id);
+  await coordinator.prompt("hello");
+  const first = readFileSync(log, "utf8");
+  expect(first).toContain("you are the coordinator of project shop");
+  expect(first).toContain("plan shop <n>");
+  expect(first).toContain('session/set_mode {"sessionId":"fake-1","modeId":"auto"}');
+
+  // A message from agflow while idle is sent at once, and shown as a child event, not as the user's.
+  coordinator.notify("[agflow: the planner finished]", { type: "child", sessionId: "abcd1234", role: "planner", ticket: 7, what: "plan-saved" });
+  await Bun.sleep(150);
+  expect(readFileSync(log, "utf8")).toContain("the planner finished");
+  expect(events.some((e) => e.event.type === "child" && e.event.ticket === 7)).toBe(true);
+  expect(events.filter((e) => e.event.type === "user").length).toBe(1);
+  expect(readFileSync(log, "utf8").match(/you are the coordinator/g)?.length).toBe(1);
+});
+
+test("a message from agflow waits until the agent's turn ends", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "shop", role: "coordinator", cwd: dir, choice });
+  const coordinator = manager.require(info.id);
+  const slow = coordinator.prompt("slow");
+  coordinator.notify("[agflow: later]", { type: "child", sessionId: "x", role: "worker", what: "turn-end" });
+  await Bun.sleep(100);
+  expect(readFileSync(log, "utf8")).not.toContain("later");
+  coordinator.cancel();
+  await slow;
+  await Bun.sleep(150);
+  expect(readFileSync(log, "utf8")).toContain("[agflow: later]");
+});
+
+test("the coordinator may start planners and workers without a permission card", () => {
+  expect(agflowLaunch("agflow plan shop 57")).toBe(true);
+  expect(agflowLaunch("agflow run shop 57 --agent claude --model opus")).toBe(true);
+  expect(agflowLaunch("/home/u/agflow/app/dist/agflow tickets shop")).toBe(true);
+  expect(agflowLaunch("agflow run shop 57; rm -rf /")).toBe(false);
+  expect(agflowLaunch("agflow password")).toBe(false);
+  expect(agflowLaunch("agflow run shop $(whoami)")).toBe(false);
+  expect(agflowLaunch("notagflow run shop 1")).toBe(false);
+});
+
+test("a closed session cannot change state again", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  const session = manager.require(info.id);
+  await session.close();
+  expect(() => session["setState"]("running")).toThrow("cannot go from closed to running");
+});

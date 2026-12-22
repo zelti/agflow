@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agents-flow board adapter: GitHub issues + labels, no Project.
+# agflow board adapter: GitHub issues + labels, no Project.
 #
 # A ticket is an open issue of $REPO. State comes from labels and open/closed:
 #   Todo         open, no agent label
@@ -8,7 +8,7 @@
 #   Done         closed (GitHub closes it via "Closes #n" when the release PR is merged)
 # <LABEL_BLOCKED> marks a ticket waiting for a user decision. Labels are created on demand.
 #
-# Conf keys: REPO (owner/name). Sourced by .agents-flow/lib.sh; see docs/boards.md.
+# Conf keys: REPO (owner/name). Sourced by the kit's lib.sh; see docs/boards.md.
 
 _gh_agent_label() { echo "${LABEL_AGENT_PREFIX}$1"; }
 
@@ -64,7 +64,12 @@ bd_owner() { # n
 }
 
 bd_show() { # n
-    gh issue view "$1" --repo "$REPO"
+    # The issue, then its comments (the plan and its estimate live in a comment).
+    gh issue view "$1" --repo "$REPO" || return
+    local comments
+    comments="$(gh issue view "$1" --repo "$REPO" --comments 2>/dev/null)"
+    [[ -n "$comments" ]] && printf '\n--- comments\n%s\n' "$comments"
+    return 0
 }
 
 bd_take() { # n session branch

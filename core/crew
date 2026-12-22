@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# agents-flow: single entry point.
+# agflow: single entry point.
 #
-#   .agents-flow/flow ticket <command> …   tickets on the board        (flow ticket help)
-#   .agents-flow/flow wt <command> …       one worktree per ticket     (flow wt help)
-#   .agents-flow/flow check <n> [--force]  checks what ticket <n> changed
-#   .agents-flow/flow version
+#   .agflow/crew ticket <command> …   tickets on the board        (crew ticket help)
+#   .agflow/crew wt <command> …       one worktree per ticket     (crew wt help)
+#   .agflow/crew check <n> [--force]  checks what ticket <n> changed
+#   .agflow/crew version
 #
 # Run it from the main repository folder or from any worktree.
 set -euo pipefail

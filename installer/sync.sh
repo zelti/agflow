@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
-# Shared by install.sh and update.sh: writes every managed file of agents-flow into a project.
+# Shared by install.sh and update.sh: writes every managed file of agflow into a project.
 # Not installed in projects. Expects: AF_SRC (this repo), PROJECT (target), DRY_RUN (true|false).
 #
+# Since 2.1 the scripts are not copied into projects: install-kit.sh installs them once per machine,
+# and the project gets .agflow/crew, a small forwarder to them (plus, during 2.1.x, forwarders at
+# .agflow/hooks/ for worktrees opened before 2.1). The project's files change only when the rules,
+# skills or hook entries change, not with every kit version.
+#
 # Ownership:
-#   managed   .agents-flow/** (except extra-*.json), .claude/settings.json, .agents/hooks.json,
-#             .claude/skills/{coordinate,plan,verify}, .agents/skills/{coordinate,plan,verify},
-#             the agents-flow block of AGENTS.md (or .ai/guidelines/agents-flow.md with Boost)
-#   project   .agents-flow.conf, everything in AGENTS.md outside the markers, CLAUDE.md when it is
-#             not just "@AGENTS.md", .agents-flow/extra-claude-settings.json,
-#             .agents-flow/extra-agents-hooks.json, .github/ISSUE_TEMPLATE/task.yml (created once)
+#   managed   .agflow/** (except extra-*.json and the board/cache folders), .claude/settings.json,
+#             .agents/hooks.json, .claude/skills/{coordinate,plan,verify}, .agents/skills/{…},
+#             the agflow block of AGENTS.md (or .ai/guidelines/agflow.md with Boost),
+#             the agflow block of .dockerignore and .gitattributes (only when the project has them)
+#   project   .agflow.conf, everything in AGENTS.md outside the markers, CLAUDE.md when it is
+#             not just "@AGENTS.md", .agflow/extra-claude-settings.json,
+#             .agflow/extra-agents-hooks.json, everything outside the agflow blocks,
+#             .github/ISSUE_TEMPLATE/task.yml (created once, and only if the project has no templates)
+#
+# Migration from 1.x (.agents-flow/, .agents-flow.conf, flow): the conf, the extra-*.json files,
+# the local board and the cache move to the new names first; then the new files are written; only
+# then are the old files removed (the previous MANIFEST lists them).
 
 AF_VERSION="$(cat "$AF_SRC/VERSION")"
+KIT_MIN="$(cat "$AF_SRC/installer/KIT_MIN")"
+CHECK="${CHECK:-false}"
 SYNC_TMP="$(mktemp -d)"
 trap 'rm -rf "$SYNC_TMP"' EXIT
 CHANGES=0
@@ -37,7 +50,7 @@ put() {
     CHANGES=$((CHANGES + 1))
     if [[ "$DRY_RUN" == true ]]; then
         say "would $status  $rel"
-        if [[ "${SHOW_DIFF:-}" == true && "$status" != chmod ]]; then
+        if [[ "${SHOW_DIFF:-}" == true && "$CHECK" != true && "$status" != chmod ]]; then
             if [[ -f "$dest" ]]; then
                 diff -u --label "a/$rel" --label "b/$rel" "$dest" "$src" | sed 's/^/    /' | head -n 400 || true
             else
@@ -69,6 +82,23 @@ remove() { # rel
     fi
 }
 
+move() { # from to, relative to PROJECT; a file or a folder. Skipped when the target exists.
+    [[ -e "$PROJECT/$1" && ! -e "$PROJECT/$2" ]] || return 0
+    CHANGES=$((CHANGES + 1))
+    if [[ "$DRY_RUN" == true ]]; then
+        say "would move  $1 → $2"
+    else
+        mkdir -p "$(dirname "$PROJECT/$2")"
+        mv "$PROJECT/$1" "$PROJECT/$2"
+        say "move  $1 → $2"
+    fi
+}
+
+# The project's file under its 2.x name, or under its 1.x name before the migration ran (dry run).
+project_file() { # new-rel old-rel
+    if [[ -e "$PROJECT/$1" ]]; then echo "$PROJECT/$1"; else echo "$PROJECT/$2"; fi
+}
+
 # render <template> <out>: replaces {{KEY}} with the value of $KEY.
 render() {
     python3 - "$1" "$2" <<'PY'
@@ -77,7 +107,7 @@ text = open(sys.argv[1]).read()
 def sub(m):
     key = m.group(1)
     if key not in os.environ:
-        sys.exit(f"agents-flow: no value for {{{{{key}}}}} in {sys.argv[1]}")
+        sys.exit(f"agflow: no value for {{{{{key}}}}} in {sys.argv[1]}")
     return os.environ[key]
 open(sys.argv[2], "w").write(re.sub(r"\{\{([A-Z_]+)\}\}", sub, text))
 PY
@@ -107,12 +137,43 @@ with open(sys.argv[3], "w") as fh:
 PY
 }
 
+# put_block <file relative to PROJECT> <lines>: writes the lines between "# agflow:start" and
+# "# agflow:end" in that file (also replacing a 1.x "# agents-flow:start" block); the rest of the
+# file is the project's. Keeps CRLF line endings. Stops on a start marker without its end, rather
+# than guess where the block ends and drop the project's lines.
+put_block() {
+    python3 - "$PROJECT/$1" "$2" "$SYNC_TMP/block-out" <<'PY' || exit 1
+import re, sys
+path, lines, out = sys.argv[1:]
+raw = open(path, newline="").read()
+crlf = "\r\n" in raw
+text = raw.replace("\r\n", "\n")
+block = ("# agflow:start (managed by agflow; write your own lines outside this block)\n"
+         + open(lines).read() + "# agflow:end\n")
+start = re.compile(r"^# (?:agents-flow|agflow):start\b", re.M)
+whole = re.compile(r"^# (?:agents-flow|agflow):start\b.*?^# (?:agents-flow|agflow):end[ \t]*(?:\n|\Z)", re.S | re.M)
+starts, blocks = len(start.findall(text)), len(whole.findall(text))
+if starts != blocks or blocks > 1:
+    sys.exit(f"agflow: {path} has a '# agflow:start' line without its '# agflow:end', or more than one "
+             "agflow block. Fix it by hand (one start line, one end line) and run again.")
+if blocks:
+    text = whole.sub(lambda m: block, text, count=1)
+else:
+    text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + block
+if crlf:
+    text = text.replace("\n", "\r\n")
+open(out, "w", newline="").write(text)
+PY
+    put_generated "$1" "$SYNC_TMP/block-out"
+}
+
 # Loads the project's conf (and the adapter and board, to know what they offer) into this shell.
 load_conf() { # conf file
     REPO=""
     BOARD="local"
     ADAPTER="node"
-    SITE_NAME="$(basename "$PROJECT")"
+    AGENTS="claude antigravity"
+    SITE_NAME="$(basename "$(dirname "$(git -C "$PROJECT" rev-parse --path-format=absolute --git-common-dir)")")"
     INTEGRATION_BRANCH="develop"
     RELEASE_BRANCH="main"
     LABEL_AGENT_PREFIX="agent:"
@@ -129,17 +190,37 @@ load_conf() { # conf file
     source "$AF_SRC/adapters/$ADAPTER.sh"
     # shellcheck disable=SC1090
     source "$AF_SRC/boards/$BOARD.sh"
+    local agent
+    for agent in $AGENTS; do
+        [[ -f "$AF_SRC/agents/$agent.sh" ]] || { echo "Unknown agent '$agent' in AGENTS (see $AF_SRC/agents)." >&2; exit 1; }
+        # shellcheck disable=SC1090
+        source "$AF_SRC/agents/$agent.sh"
+    done
     # shellcheck disable=SC1090
     source "$1"
     HAS_SITE=false
     declare -F af_site_url >/dev/null && HAS_SITE=true
 }
 
+# 1.x → 2.x: the project-owned files move to their new names before anything is written.
+migrate_1x() {
+    [[ -e "$PROJECT/.agents-flow.conf" || -e "$PROJECT/.agents-flow/extra-claude-settings.json" \
+        || -e "$PROJECT/.agents-flow/extra-agents-hooks.json" || -d "$PROJECT/.agents-flow/board" ]] || return 0
+    move .agents-flow.conf .agflow.conf
+    move .agents-flow/extra-claude-settings.json .agflow/extra-claude-settings.json
+    move .agents-flow/extra-agents-hooks.json .agflow/extra-agents-hooks.json
+    move .agents-flow/board .agflow/board
+    move .agents-flow/cache .agflow/cache
+    note "agflow 2.0 moved the kit from .agents-flow/ to .agflow/ (flow is now .agflow/crew, the conf is .agflow.conf). Worktrees opened before this update still call the 1.x paths: finish or recreate them."
+}
+
 sync_project() { # conf file
-    local conf="$1" f rel manifest_old manifest_new req skill extra
+    local conf="$1" f rel manifest_old manifest_new skill extra
+    migrate_1x
+    [[ "$conf" == "$PROJECT/.agents-flow.conf" && -f "$PROJECT/.agflow.conf" ]] && conf="$PROJECT/.agflow.conf"
     load_conf "$conf"
 
-    export AF_VERSION INTEGRATION_BRANCH RELEASE_BRANCH LABEL_AGENT_PREFIX LABEL_BLOCKED LABEL_READY
+    export AF_VERSION KIT_MIN INTEGRATION_BRANCH RELEASE_BRANCH LABEL_AGENT_PREFIX LABEL_BLOCKED LABEL_READY
     export BOARD_DESCRIPTION SITE_URL_PATTERN VERIFY_NOTES
     BOARD_DESCRIPTION="$(bd_describe)"
     SITE_URL_PATTERN=""
@@ -147,65 +228,54 @@ sync_project() { # conf file
     VERIFY_NOTES=""
     [[ -f "$AF_SRC/templates/skills/verify/adapters/$ADAPTER.md" ]] && VERIFY_NOTES="$(cat "$AF_SRC/templates/skills/verify/adapters/$ADAPTER.md")"$'\n'
 
-    # 1. Scripts, adapter and board in .agents-flow/.
+    # 1. The entry point: .agflow/crew forwards to the kit installed on the machine. The 2.0 scripts
+    #    (VERSION, lib.sh, adapter.sh…) leave through the MANIFEST below. The hook forwarders serve
+    #    worktrees opened before 2.1, whose settings still call .agflow/hooks/ (2.1.x only).
     manifest_new="$SYNC_TMP/MANIFEST"
     : > "$manifest_new"
     managed() { echo "$1" >> "$manifest_new"; }
 
-    printf '%s\n' "$AF_VERSION" > "$SYNC_TMP/VERSION"
-    put .agents-flow/VERSION "$SYNC_TMP/VERSION"; managed .agents-flow/VERSION
-    for f in flow lib.sh ticket.sh worktree.sh check.sh hooks/on-stop.sh hooks/command-guard.sh; do
-        put ".agents-flow/$f" "$AF_SRC/core/$f" 755; managed ".agents-flow/$f"
-    done
-    put .agents-flow/adapter.sh "$AF_SRC/adapters/$ADAPTER.sh" 644; managed .agents-flow/adapter.sh
-    put .agents-flow/board.sh "$AF_SRC/boards/$BOARD.sh" 644; managed .agents-flow/board.sh
-    for req in $(sed -nE 's/^# requires: *//p' "$AF_SRC/boards/$BOARD.sh"); do
-        put ".agents-flow/boards/$req.sh" "$AF_SRC/boards/$req.sh" 644; managed ".agents-flow/boards/$req.sh"
+    render "$AF_SRC/installer/project/crew" "$SYNC_TMP/crew"
+    put .agflow/crew "$SYNC_TMP/crew" 755; managed .agflow/crew
+    for f in hooks/on-stop.sh hooks/command-guard.sh; do
+        put ".agflow/$f" "$AF_SRC/installer/project/$f" 755; managed ".agflow/$f"
     done
 
-    # 2. Claude Code settings (+ the project's extra settings) and Antigravity hooks.
-    if [[ -f "$PROJECT/.claude/settings.json" ]] && ! grep -q '.agents-flow/hooks/on-stop.sh' "$PROJECT/.claude/settings.json" \
-        && [[ ! -f "$PROJECT/.agents-flow/extra-claude-settings.json" ]]; then
-        put .agents-flow/extra-claude-settings.json "$PROJECT/.claude/settings.json"
-        note "Your previous .claude/settings.json goes to .agents-flow/extra-claude-settings.json and is merged into the managed one. Review it: drop anything the old flow put there."
-    fi
-    render "$AF_SRC/templates/claude-settings.json" "$SYNC_TMP/claude.json"
-    extra="$PROJECT/.agents-flow/extra-claude-settings.json"
-    [[ "$DRY_RUN" == true && ! -f "$extra" && -f "$PROJECT/.claude/settings.json" ]] \
-        && ! grep -q '.agents-flow/hooks/on-stop.sh' "$PROJECT/.claude/settings.json" && extra="$PROJECT/.claude/settings.json"
-    merge_json "$SYNC_TMP/claude.json" "$extra" "$SYNC_TMP/claude-merged.json"
-    put_generated .claude/settings.json "$SYNC_TMP/claude-merged.json"
+    # 2. Each agent's hook settings (agents/<name>.sh, for the agents in AGENTS). An agent the
+    #    project no longer uses loses agflow's settings file (its extra file, if any, stays in .agflow/).
+    for agent in $AGENTS; do "${agent}_install"; done
+    for f in "$AF_SRC"/agents/*.sh; do
+        agent="$(basename "$f" .sh)"
+        [[ " $AGENTS " == *" $agent "* ]] && continue
+        rel="$(bash -c 'source "$1"; "$2_settings_file"' _ "$f" "$agent")"
+        if [[ -n "$rel" && -f "$PROJECT/$rel" ]] && grep -q 'hooks/on-stop.sh' "$PROJECT/$rel"; then
+            remove "$rel"
+            note "AGENTS leaves out $agent: removed agflow's $rel."
+        fi
+    done
 
-    if [[ -f "$PROJECT/.agents/hooks.json" ]] && ! grep -q '.agents-flow/hooks/on-stop.sh' "$PROJECT/.agents/hooks.json" \
-        && [[ ! -f "$PROJECT/.agents-flow/extra-agents-hooks.json" ]]; then
-        put .agents-flow/extra-agents-hooks.json "$PROJECT/.agents/hooks.json"
-        note "Your previous .agents/hooks.json goes to .agents-flow/extra-agents-hooks.json and is merged into the managed one. Review it: drop anything the old flow put there."
-    fi
-    render "$AF_SRC/templates/agents-hooks.json" "$SYNC_TMP/agents.json"
-    extra="$PROJECT/.agents-flow/extra-agents-hooks.json"
-    [[ "$DRY_RUN" == true && ! -f "$extra" && -f "$PROJECT/.agents/hooks.json" ]] \
-        && ! grep -q '.agents-flow/hooks/on-stop.sh' "$PROJECT/.agents/hooks.json" && extra="$PROJECT/.agents/hooks.json"
-    merge_json "$SYNC_TMP/agents.json" "$extra" "$SYNC_TMP/agents-merged.json"
-    put_generated .agents/hooks.json "$SYNC_TMP/agents-merged.json"
-
-    # 3. Skills, identical for Claude Code and Antigravity. verify only when the stack has a site.
+    # 3. Skills, identical for every agent, in each agent's skills folder. verify only when the
+    #    stack has a site.
     for skill in coordinate plan verify; do
         [[ "$skill" == verify && "$HAS_SITE" != true ]] && continue
         render "$AF_SRC/templates/skills/$skill/SKILL.md" "$SYNC_TMP/$skill.md"
-        for f in .claude .agents; do
-            put "$f/skills/$skill/SKILL.md" "$SYNC_TMP/$skill.md" 644; managed "$f/skills/$skill/SKILL.md"
+        for agent in $AGENTS; do
+            f="$("${agent}_skills_dir")"
+            put "$f/$skill/SKILL.md" "$SYNC_TMP/$skill.md" 644; managed "$f/$skill/SKILL.md"
         done
     done
 
-    # Files managed by the previous version that this one no longer writes.
-    managed .agents-flow/MANIFEST
-    manifest_old="$PROJECT/.agents-flow/MANIFEST"
+    # Files managed by the previous version that this one no longer writes (read before removing:
+    # the 1.x manifest lists itself).
+    managed .agflow/MANIFEST
+    manifest_old="$(project_file .agflow/MANIFEST .agents-flow/MANIFEST)"
     if [[ -f "$manifest_old" ]]; then
+        cp "$manifest_old" "$SYNC_TMP/MANIFEST.old"
         while IFS= read -r rel; do
             [[ -n "$rel" ]] && ! grep -qxF "$rel" "$manifest_new" && remove "$rel"
-        done < "$manifest_old"
+        done < "$SYNC_TMP/MANIFEST.old"
     fi
-    put .agents-flow/MANIFEST "$manifest_new"
+    put .agflow/MANIFEST "$manifest_new"
 
     # 4. Rules.
     render "$AF_SRC/templates/rules/flow.md" "$SYNC_TMP/rules.md"
@@ -215,23 +285,29 @@ sync_project() { # conf file
     fi
     if [[ -f "$PROJECT/boost.json" ]]; then
         local before="$CHANGES"
-        put_generated .ai/guidelines/agents-flow.md "$SYNC_TMP/rules.md"
+        put_generated .ai/guidelines/agflow.md "$SYNC_TMP/rules.md"
+        remove .ai/guidelines/agents-flow.md
         if [[ "$CHANGES" -gt "$before" ]]; then
             note "Laravel Boost project: regenerate AGENTS.md and CLAUDE.md with 'php artisan boost:update' (DevForge: forge run php artisan boost:update --no-interaction)."
         fi
     else
-        python3 - "$PROJECT/AGENTS.md" "$SYNC_TMP/rules.md" "$AF_VERSION" "$SYNC_TMP/AGENTS.md" <<'PY'
+        python3 - "$PROJECT/AGENTS.md" "$SYNC_TMP/rules.md" "$SYNC_TMP/AGENTS.md" <<'PY' || exit 1
 import os, re, sys
-path, rules, version, out = sys.argv[1:]
-block = f"<!-- agents-flow:start v{version} -->\n" + open(rules).read().rstrip("\n") + "\n<!-- agents-flow:end -->\n"
+path, rules, out = sys.argv[1:]
+block = "<!-- agflow:start -->\n" + open(rules).read().rstrip("\n") + "\n<!-- agflow:end -->\n"
 if os.path.exists(path):
     text = open(path).read()
 else:
     text = ("# AGENTS.md\n\nWrite this project's own rules here: what it is, language of commits and UI, "
-            "business rules, hard-won technical details. The block below is managed by agents-flow.\n")
-pattern = re.compile(r"<!-- agents-flow:start[^>]*-->.*?<!-- agents-flow:end -->\n?", re.S)
-if pattern.search(text):
-    text = pattern.sub(lambda m: block, text, count=1)
+            "business rules, hard-won technical details. The block below is managed by agflow.\n")
+start = re.compile(r"<!-- (?:agents-flow|agflow):start")
+whole = re.compile(r"<!-- (?:agents-flow|agflow):start[^>]*-->.*?<!-- (?:agents-flow|agflow):end -->\n?", re.S)
+starts, blocks = len(start.findall(text)), len(whole.findall(text))
+if starts != blocks or blocks > 1:
+    sys.exit(f"agflow: {path} has an agflow:start marker without its agflow:end, or more than one agflow "
+             "block. Fix it by hand (one start, one end) and run again.")
+if blocks:
+    text = whole.sub(lambda m: block, text, count=1)
 else:
     text = text.rstrip("\n") + "\n\n" + block
 open(out, "w").write(text)
@@ -249,28 +325,53 @@ PY
     touch "$SYNC_TMP/gitignore"
     [[ -f "$PROJECT/.gitignore" ]] && cat "$PROJECT/.gitignore" > "$SYNC_TMP/gitignore"
     local missing=()
-    for f in .worktrees/ .agents-flow/cache/ .agents-flow/board/; do
+    for f in .worktrees/ .agflow/cache/ .agflow/board/; do
         sed -E 's#^/##; s#/$##' "$SYNC_TMP/gitignore" | grep -qxF "${f%/}" || missing+=("$f")
     done
     if ((${#missing[@]})); then
         { [[ -s "$SYNC_TMP/gitignore" && "$(tail -c 1 "$SYNC_TMP/gitignore")" != "" ]] && echo
           [[ -s "$SYNC_TMP/gitignore" ]] && echo
-          echo "# agents-flow"
+          echo "# agflow"
           printf '%s\n' "${missing[@]}"; } >> "$SYNC_TMP/gitignore"
         put_generated .gitignore "$SYNC_TMP/gitignore"
     fi
 
-    # 6. GitHub issue template: project-owned, created once.
-    if [[ "$BOARD" == github-* && ! -f "$PROJECT/.github/ISSUE_TEMPLATE/task.yml" ]]; then
-        put .github/ISSUE_TEMPLATE/task.yml "$AF_SRC/templates/github/ISSUE_TEMPLATE/task.yml"
+    # 6. Keep the agents' files out of what ships: an agflow block in .dockerignore (Docker builds)
+    #    and in .gitattributes (export-ignore, for git archive), when the project has those files.
+    local shipped=(.agflow .agflow.conf .worktrees .agents .claude AGENTS.md CLAUDE.md GEMINI.md)
+    [[ -f "$PROJECT/boost.json" ]] && shipped+=(.ai/guidelines/agflow.md)
+    if [[ -f "$PROJECT/.dockerignore" ]]; then
+        printf '%s\n' "${shipped[@]}" > "$SYNC_TMP/block"
+        put_block .dockerignore "$SYNC_TMP/block"
+    fi
+    if [[ -f "$PROJECT/.gitattributes" ]]; then
+        printf '/%s export-ignore\n' "${shipped[@]}" > "$SYNC_TMP/block"
+        put_block .gitattributes "$SYNC_TMP/block"
     fi
 
-    if [[ "$DRY_RUN" == true ]]; then
-        say "Dry run: $CHANGES file(s) would change. Nothing was written."
+    # 7. GitHub issue template: project-owned, created once, and only if the project has none of its own.
+    if [[ "$BOARD" == github-* && ! -f "$PROJECT/.github/ISSUE_TEMPLATE/task.yml" ]]; then
+        local own=()
+        for f in "$PROJECT"/.github/ISSUE_TEMPLATE/*.{yml,yaml,md} "$PROJECT"/{.github/,docs/,}ISSUE_TEMPLATE.md; do
+            [[ -f "$f" ]] || continue
+            [[ "$(basename "$f")" == config.yml || "$(basename "$f")" == config.yaml ]] && continue
+            own+=("${f#"$PROJECT/"}")
+        done
+        if ((${#own[@]})); then
+            note "The project already has issue templates (${own[*]}), so agflow's task.yml was not added. Its fields are in $AF_SRC/templates/github/ISSUE_TEMPLATE/task.yml if you want them."
+        else
+            put .github/ISSUE_TEMPLATE/task.yml "$AF_SRC/templates/github/ISSUE_TEMPLATE/task.yml"
+        fi
+    fi
+
+    if [[ "$CHECK" == true ]]; then
+        if [[ "$CHANGES" -eq 0 ]]; then say "Up to date."; else say "$CHANGES change(s) pending."; fi
+    elif [[ "$DRY_RUN" == true ]]; then
+        say "Dry run: $CHANGES change(s) would be made. Nothing was written."
     elif [[ "$CHANGES" -eq 0 ]]; then
-        say "agents-flow $AF_VERSION: everything is up to date."
+        say "agflow $AF_VERSION: everything is up to date."
     else
-        say "agents-flow $AF_VERSION: $CHANGES file(s) written. Review and commit them."
+        say "agflow $AF_VERSION: $CHANGES change(s) made. Review and commit them."
     fi
     if ((${#NOTES[@]})); then
         echo

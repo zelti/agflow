@@ -1,6 +1,6 @@
 # Multi-agent workflow (Claude Code + Antigravity)
 
-Designed and tested in December 2026 in a real project (Laravel on PHP DevForge). This repo (`agents-flow`) turns it into something installable in any project.
+Designed and tested in December 2026 in a real project (Laravel on PHP DevForge). This repo (`agflow`) turns it into something installable in any project.
 
 ## Problem
 
@@ -25,7 +25,7 @@ Two or more AI agents (several Claude Code and Antigravity sessions) work on the
 - Coordination is written in tickets and PRs, not in chats: it's the only thing every agent reads and it survives closing sessions.
 
 ### 3. One disposable worktree per ticket
-- All agents open in the main repo folder, which stays on the release branch and is never edited.
+- All agents open in the main repo folder, which stays on the integration branch (develop), kept up to date, and gets no commits: ticket work happens in worktrees. (Until kit 2.0.3 it stayed on the release branch; that meant kit updates and merged work only reached the main folder, the local site and free conversations after a deploy.)
 - `worktree.sh create <n> <branch>` creates `.worktrees/t<n>` (git-ignored) from `origin/develop`, with:
   - dependencies installed and a build;
   - its own local site (Laravel on DevForge: `<project>-t<n>.phpforge.dev` via `forge link`);

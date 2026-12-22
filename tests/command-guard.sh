@@ -1,12 +1,30 @@
 #!/usr/bin/env bash
 # Tests for core/hooks/command-guard.sh: 23 commands that must be denied and 9 that must pass
 # (the 32 cases the original implementation was validated with), plus 7 cases of unreadable input,
-# where the guard must fail closed, and 7 file-edit cases. Run from any folder, also from .agents/:
+# where the guard must fail closed, 7 file-edit cases and the read-only session cases. Run from any folder, also from .agents/:
 #
 #   bash tests/command-guard.sh
 set -uo pipefail
 
-guard="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/core/hooks/command-guard.sh"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+guard="$root/core/hooks/command-guard.sh"
+
+# Default AGFLOW_BIN to this checkout's compiled binary (if present) or a temporary bun runner so
+# tests always validate this checkout's guard rather than an older binary in ~/.local/bin.
+tmp_bin=""
+trap '[[ -n "$tmp_bin" ]] && rm -rf "$tmp_bin"' EXIT
+if [[ -z "${AGFLOW_BIN:-}" ]]; then
+    if [[ -x "$root/app/dist/agflow" ]]; then
+        export AGFLOW_BIN="$root/app/dist/agflow"
+    else
+        tmp_bin="$(mktemp -d)"
+        bun_bin="$root/app/node_modules/.bin/bun"
+        [[ -x "$bun_bin" ]] || bun_bin="$(command -v bun 2>/dev/null || true)"
+        printf '#!/usr/bin/env bash\nexec "%s" "%s/app/src/cli/main.ts" "$@"\n' "$bun_bin" "$root" > "$tmp_bin/agflow"
+        chmod +x "$tmp_bin/agflow"
+        export AGFLOW_BIN="$tmp_bin/agflow"
+    fi
+fi
 
 deny_cases=(
     'cat .env'
@@ -81,21 +99,41 @@ raw deny  'CommandLine not a string' '{"toolCall":{"args":{"CommandLine":["git",
 raw allow 'empty command'           '{"toolCall":{"args":{"CommandLine":"  "}}}'
 raw allow 'commandLine (lowercase)' '{"toolCall":{"args":{"commandLine":"git status"}}}'
 
-# File-writing tools: agents-flow's own files need the user's approval, other files pass.
+# File-writing tools: agflow's own files need the user's approval, other files pass.
 raw force_ask 'edit_file on the worktree hooks'  '{"toolCall":{"name":"edit_file","args":{"Path":"/p/.worktrees/t1/.agents/hooks.json","Target":"a","Replacement":"b"}}}'
-raw force_ask 'write_file on a flow script'      '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow/hooks/on-stop.sh","Content":"exit 0"}}}'
-raw force_ask 'write_file on the conf'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow.conf","Content":""}}}'
+raw force_ask 'write_file on a flow script'      '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agflow/hooks/on-stop.sh","Content":"exit 0"}}}'
+raw force_ask 'write_file on the conf'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agflow.conf","Content":""}}}'
+raw force_ask 'write_file on a 1.x forwarding copy' '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow/hooks/on-stop.sh","Content":"exit 0"}}}'
+raw force_ask 'write_file on the 1.x conf'       '{"toolCall":{"name":"write_file","args":{"Path":"/p/.agents-flow.conf","Content":""}}}'
 raw force_ask 'old IDE tool on claude settings'  '{"toolCall":{"name":"replace_file_content","args":{"TargetFile":"/p/.claude/settings.json"}}}'
 raw allow     'write_file on app code'           '{"toolCall":{"name":"write_file","args":{"Path":"/p/.worktrees/t1/src/app.js","Content":"x"}}}'
 raw allow     'edit_file on a look-alike name'   '{"toolCall":{"name":"edit_file","args":{"Path":"/p/docs/agents-flow.md"}}}'
 raw deny      'write_file without a path'        '{"toolCall":{"name":"write_file","args":{"Content":"x"}}}'
 
-# Without python3 every command is denied.
-nopy="$(mktemp -d)"
-for tool in bash cat dirname sed tail; do ln -s "$(command -v "$tool")" "$nopy/$tool"; done
-got="$(printf '%s' '{"toolCall":{"args":{"CommandLine":"git status"}}}' | PATH="$nopy" "$nopy/bash" "$guard")"
-rm -rf "$nopy"
-if [[ "$got" == '{"decision": "deny"'* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: without python3 the guard must deny (got: $got)"; fi
+# Read-only agflow sessions (AGFLOW_READ_ONLY=1): no file writes, only read-only commands.
+ro_allow=("ls -la" "git status" "git -C sub log --oneline -5" "grep -rn foo src | head -20" "find . -name '*.ts'" "cat README.md && git diff --stat"
+    ".agflow/crew ticket board" ".agflow/crew ticket show 12" ".agents-flow/flow ticket available" ".agflow/crew wt list" ".agflow/crew version"
+    "git log --oneline -n 30; echo ---; ls -la .worktrees 2>&1 || true" "git status >/dev/null 2>&1")
+ro_deny=("touch b.txt" "echo hi > b.txt" "git commit -m x" "find . -name x -delete" "rm -rf build" "ls \$(rm x)" "npm install" "sed -i s/a/b/ f"
+    ".agflow/crew ticket take 12 s feat/x" ".agflow/crew ticket comment 12 hi" ".agflow/crew wt create 12 b" ".agflow/crew check 12"
+    "ls 2>&1 > out.txt" "ls >/dev/nullx" "cat < /etc/passwd")
+for c in "${ro_allow[@]}"; do AGFLOW_READ_ONLY=1 check allow "$c"; done
+for c in "${ro_deny[@]}"; do AGFLOW_READ_ONLY=1 check deny "$c"; done
+export AGFLOW_READ_ONLY=1
+raw deny      'read-only: write_file'            '{"toolCall":{"name":"write_file","args":{"Path":"/p/src/app.js","Content":"x"}}}'
+unset AGFLOW_READ_ONLY
 
-echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 7 bad input + 7 file edits)"
+# Without an agflow binary, or with an old/broken binary, every command is denied (fail closed).
+nobin="$(mktemp -d)"
+for tool in bash; do ln -s "$(command -v "$tool")" "$nobin/$tool"; done
+got="$(printf '%s' '{"toolCall":{"args":{"CommandLine":"git status"}}}' | AGFLOW_BIN="" HOME="$nobin" PATH="$nobin" "$nobin/bash" "$guard")"
+if [[ "$got" == '{"decision": "deny"'* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: without agflow binary the guard must deny (got: $got)"; fi
+
+printf '#!/usr/bin/env bash\necho "agflow: hook is not implemented yet"\nexit 0\n' > "$nobin/old-agflow"
+chmod +x "$nobin/old-agflow"
+got="$(printf '%s' '{"toolCall":{"args":{"CommandLine":"git status"}}}' | AGFLOW_BIN="$nobin/old-agflow" bash "$guard")"
+rm -rf "$nobin"
+if [[ "$got" == '{"decision": "deny"'* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: with an old agflow binary the guard must deny (got: $got)"; fi
+
+echo "command-guard: $pass passed, $fail failed (${#deny_cases[@]} deny + ${#allow_cases[@]} allow + 6 bad input + 9 file edits + $(( ${#ro_allow[@]} + ${#ro_deny[@]} + 1 )) read-only + 2 fail-closed)"
 (( fail == 0 ))

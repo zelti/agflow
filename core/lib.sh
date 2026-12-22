@@ -1,34 +1,42 @@
 #!/usr/bin/env bash
-# agents-flow shared library. Sourced by flow, ticket.sh, worktree.sh and check.sh.
+# agflow shared library. Sourced by crew, ticket.sh, worktree.sh and check.sh.
+#
+# Since 2.1 these scripts live once per machine (install-kit.sh puts them in
+# ~/.local/share/agflow/kit/<version>/), not in each project. The project is the one in
+# AF_ROOT (the project's .agflow/crew exports it) or, failing that, the git repository of the
+# current folder.
 #
 # Loads, in this order:
 #   1. defaults;
-#   2. the project's .agents-flow.conf (next to the .agents-flow/ folder these scripts live in);
-#   3. the stack adapter (adapter.sh) and the board adapter (board.sh);
+#   2. the project's .agflow.conf (in its main folder);
+#   3. the stack adapter (adapters/<ADAPTER>.sh), the board adapter (boards/<BOARD>.sh) and the
+#      agent adapters (agents/<name>.sh, for each name in AGENTS);
 #   4. the conf again, so functions defined there override the adapter's (e.g. af_test() { make test; }).
 #
 # Variables available to adapters:
-#   AF_HOME   folder holding these scripts (.agents-flow/)
+#   AF_HOME   folder holding these scripts (the installed kit)
 #   AF_ROOT   main repository folder (never a worktree), where .worktrees/ lives
-#   AF_CONF   path of the loaded .agents-flow.conf
+#   AF_CONF   path of the loaded .agflow.conf
 
 # --- locations -------------------------------------------------------------------------------
 
 AF_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AF_CHECKOUT="$(dirname "$AF_HOME")"
-AF_ROOT="$(dirname "$(git -C "$AF_HOME" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+if [[ -z "${AF_ROOT:-}" ]]; then
+    AF_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+fi
 if [[ -z "$AF_ROOT" || "$AF_ROOT" == "." ]]; then
-    echo "agents-flow: $AF_HOME is not inside a git repository." >&2
+    echo "agflow: $PWD is not inside a git repository; run .agflow/crew from the project." >&2
     exit 1
 fi
-AF_CONF="${AF_CONF:-$AF_CHECKOUT/.agents-flow.conf}"
-[[ -f "$AF_CONF" ]] || AF_CONF="$AF_ROOT/.agents-flow.conf"
+export AF_ROOT
+AF_CONF="${AF_CONF:-$AF_ROOT/.agflow.conf}"
 
 # --- defaults --------------------------------------------------------------------------------
 
 REPO=""
 BOARD="local"
 ADAPTER="node"
+AGENTS="claude antigravity"
 SITE_NAME="$(basename "$AF_ROOT")"
 INTEGRATION_BRANCH="develop"
 RELEASE_BRANCH="main"
@@ -46,7 +54,7 @@ TAKE_RECHECK_SECONDS=2
 # --- helpers ---------------------------------------------------------------------------------
 
 die() { echo "$*" >&2; exit 1; }
-warn() { echo "agents-flow: $*" >&2; }
+warn() { echo "agflow: $*" >&2; }
 has_fn() { declare -F "$1" >/dev/null; }
 
 # Path of a ticket's worktree.
@@ -70,15 +78,22 @@ base_ref() {
 # The agent kind and session id come from the environment (AF_AGENT / AF_SESSION_ID override them).
 
 session_kind() {
-    if [[ -n "${AF_AGENT:-}" ]]; then echo "$AF_AGENT"
-    elif [[ "${CLAUDECODE:-}" == 1 || "${AI_AGENT:-}" == claude* ]]; then echo claude
-    elif [[ "${AI_AGENT:-}" == *antigravity* ]] || env | grep -q '^ANTIGRAVITY'; then echo antigravity
-    elif [[ -n "${AI_AGENT:-}" ]]; then echo "${AI_AGENT%%[_-]*}"
-    fi
+    local agent
+    if [[ -n "${AF_AGENT:-}" ]]; then echo "$AF_AGENT"; return; fi
+    for agent in $AGENTS; do
+        if "${agent}_detect"; then echo "$agent"; return; fi
+    done
+    [[ -n "${AI_AGENT:-}" ]] && echo "${AI_AGENT%%[_-]*}"
 }
 
 session_id() {
-    local id="${AF_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-${ANTIGRAVITY_ROOT_CONVERSATION_ID:-${ANTIGRAVITY_CONVERSATION_ID:-}}}}"
+    local id="${AF_SESSION_ID:-}" agent
+    if [[ -z "$id" ]]; then
+        for agent in $AGENTS; do
+            id="$("${agent}_session_id")"
+            [[ -n "$id" ]] && break
+        done
+    fi
     id="$(tr -cd 'a-z0-9' <<< "${id,,}")"
     echo "${id:0:4}"
 }
@@ -114,8 +129,14 @@ check_number() {
 
 # Shared cache for board adapters (git-ignored, shared by all worktrees).
 af_cache_dir() {
-    mkdir -p "$AF_ROOT/.agents-flow/cache"
-    echo "$AF_ROOT/.agents-flow/cache"
+    # agflow 1.x cached in .agents-flow/cache/ of the main folder, which the 2.0 .gitignore no longer
+    # covers. A cache is rebuilt on demand: drop the old one. (Goes away in 2.1.)
+    if [[ -d "$AF_ROOT/.agents-flow/cache" ]]; then
+        rm -rf "$AF_ROOT/.agents-flow/cache"
+        rmdir "$AF_ROOT/.agents-flow" 2>/dev/null || true
+    fi
+    mkdir -p "$AF_ROOT/.agflow/cache"
+    echo "$AF_ROOT/.agflow/cache"
 }
 
 # --- code host (GitHub in v1; a GitLab host would replace these functions) -------------------
@@ -142,18 +163,50 @@ host_pr_summary() {
 
 # --- adapters ---------------------------------------------------------------------------------
 
+# Required contract for stack adapters (af_*) and board adapters (bd_*), checked on load.
+# Optional functions (af_format_check, af_build, af_site_url, af_describe, bd_show) are guarded
+# with has_fn by the scripts that call them.
+AF_ADAPTER_API=(af_setup af_teardown af_run af_test af_check_plan)
+# Agent adapters: each function is prefixed with the agent's name (claude_detect…).
+AF_AGENT_API=(detect session_id stop skills_dir settings_file install)
+AF_BOARD_API=(
+    bd_describe bd_available bd_mine bd_owner bd_take bd_release bd_done
+    bd_pending bd_release_refs bd_released bd_new bd_comment bd_block
+    bd_unblock bd_summary
+)
+
+af_validate_api() { # kind name functions…
+    local kind="$1" name="$2" fn missing=()
+    shift 2
+    for fn in "$@"; do
+        has_fn "$fn" || missing+=("$fn")
+    done
+    if ((${#missing[@]})); then
+        local joined
+        printf -v joined '%s, ' "${missing[@]}"
+        die "agflow: $kind '$name' lacks ${joined%, }"
+    fi
+}
+
 af_load_file() { # kind name
     local kind="$1" name="$2" file
-    file="$AF_HOME/$kind.sh"
-    # Running from the agents-flow repo itself: use adapters/ and boards/ directly.
+    file="$AF_HOME/${kind}s/$name.sh"
+    # Running from the agflow repo itself (core/): adapters/ and boards/ are next to it.
     [[ -f "$file" ]] || file="$AF_HOME/../${kind}s/$name.sh"
-    [[ -f "$file" ]] || die "agents-flow: $kind '$name' not found ($AF_HOME/$kind.sh)."
+    [[ -f "$file" ]] || die "agflow: $kind '$name' not found in $AF_HOME/${kind}s/."
     # shellcheck disable=SC1090
     source "$file"
+    case "$kind" in
+        adapter) af_validate_api "$kind" "$name" "${AF_ADAPTER_API[@]}" ;;
+        board) af_validate_api "$kind" "$name" "${AF_BOARD_API[@]}" ;;
+        agent) af_validate_api "$kind" "$name" "${AF_AGENT_API[@]/#/${name}_}" ;;
+    esac
 }
 
 af_load_file adapter "$ADAPTER"
 af_load_file board "$BOARD"
+for _agent in $AGENTS; do af_load_file agent "$_agent"; done
+unset _agent
 # Project overrides win over adapter functions.
 # shellcheck disable=SC1090
 [[ -f "$AF_CONF" ]] && source "$AF_CONF"
