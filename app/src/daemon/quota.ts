@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { tmpdir } from "node:os";
 import { z } from "zod";
 import type { QuotaReader } from "../shared/contracts";
 import type { Pool, QuotaSnapshot } from "../shared/types";
@@ -194,4 +195,130 @@ export function fromClaudeQuotaUpdate(
     readAt: now().toISOString(),
     source: "claude-acp",
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Claude Code's own /usage command, run without its screen: `claude -p /usage`. It makes no model
+// call (0 turns, 0 tokens) and reports the subscription's windows, whatever used them (terminal,
+// web, phone). The text is read line by line; a format it doesn't recognize gives no reading
+// rather than a wrong one.
+//
+//   Current session: 33% used · 2h 7m of 5h · resets Dec 22, 10:40am (America/Santiago)
+//   Current week (all models): 37% used · day 4 of 7 · resets Dec 25, 5pm (America/Santiago)
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** Minutes east of UTC of a time zone at a given instant, e.g. -180 for America/Santiago in summer. */
+function zoneOffsetMinutes(timeZone: string, at: Date): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+    .formatToParts(at)
+    .find((p) => p.type === "timeZoneName")?.value;
+  const m = /GMT([+-])(\d{2}):?(\d{2})?/.exec(name ?? "");
+  if (!m) return 0;
+  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0));
+}
+
+/**
+ * "Dec 22, 10:40am (America/Santiago)" or "10:40am (America/Santiago)" → ISO time. The year is
+ * not printed: the next such time after a day ago. Undefined when it can't be read.
+ */
+export function parseUsageReset(text: string, now: Date): string | undefined {
+  const m = /^(?:([A-Za-z]{3})\w*\s+(\d{1,2}),?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?$/i.exec(text.trim());
+  if (!m) return undefined;
+  const [, mon, day, h, min, ampm, zone] = m;
+  let hour = Number(h) % 12;
+  if (ampm!.toLowerCase() === "pm") hour += 12;
+  const timeZone = zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try {
+    zoneOffsetMinutes(timeZone, now);
+  } catch {
+    return undefined;
+  }
+  const local = (y: number, mo: number, d: number) => {
+    const guess = Date.UTC(y, mo, d, hour, Number(min ?? 0));
+    // The zone's offset at that moment (twice, for a change of offset in between).
+    let t = guess - zoneOffsetMinutes(timeZone, new Date(guess)) * 60_000;
+    t = guess - zoneOffsetMinutes(timeZone, new Date(t)) * 60_000;
+    return t;
+  };
+  const today = new Date(now.getTime() + zoneOffsetMinutes(timeZone, now) * 60_000);
+  let t: number;
+  if (mon) {
+    const mo = MONTHS.indexOf(mon.toLowerCase());
+    if (mo < 0) return undefined;
+    t = local(today.getUTCFullYear(), mo, Number(day));
+    if (t < now.getTime() - 86_400_000) t = local(today.getUTCFullYear() + 1, mo, Number(day));
+  } else {
+    t = local(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+    if (t < now.getTime()) t += 86_400_000;
+  }
+  return new Date(t).toISOString();
+}
+
+/** The text `claude -p /usage` prints → the claude-code pool's snapshot, or undefined. */
+export function parseClaudeUsage(text: string, now: Date = new Date()): QuotaSnapshot | undefined {
+  const line = (label: RegExp) => {
+    const found = text.split("\n").find((l) => label.test(l));
+    if (!found) return undefined;
+    const used = /(\d+(?:\.\d+)?)\s*%\s*used/i.exec(found);
+    if (!used) return undefined;
+    const reset = /resets\s+(.+)$/i.exec(found);
+    return { left: clamp01((100 - Number(used[1])) / 100), resetsAt: reset ? parseUsageReset(reset[1]!, now) : undefined };
+  };
+  const session = line(/^\s*current session\b/i);
+  const week = line(/^\s*current week\b(?!.*\bsonnet\b|.*\bopus\b)/i) ?? line(/^\s*current week\b/i);
+  if (!session || !week) return undefined;
+  return {
+    pool: "claude-code",
+    fiveHourRemaining: session.left,
+    weeklyRemaining: week.left,
+    ...(session.resetsAt ? { fiveHourResetsAt: session.resetsAt } : {}),
+    ...(week.resetsAt ? { weeklyResetsAt: week.resetsAt } : {}),
+    readAt: now.toISOString(),
+    source: "claude-usage",
+  };
+}
+
+export interface ClaudeUsageReaderOptions {
+  /** Override for tests: returns what `claude -p /usage` printed (its "result" text). */
+  run?: () => Promise<string>;
+  timeoutMs?: number;
+  now?: () => Date;
+}
+
+/** Reads the claude-code pool with `claude -p /usage`; no reading when Claude Code isn't installed. */
+export class ClaudeUsageReader {
+  private readonly run: () => Promise<string | undefined>;
+  private readonly now: () => Date;
+
+  constructor(options: ClaudeUsageReaderOptions = {}) {
+    this.now = options.now ?? (() => new Date());
+    const timeoutMs = options.timeoutMs ?? 60_000;
+    this.run =
+      options.run ??
+      (async () => {
+        const claude = Bun.which("claude") ?? Bun.which("claude", { PATH: `${process.env.HOME}/.local/bin` });
+        if (!claude) return undefined;
+        // Not inside a Claude Code session's environment, and nothing saved to disk.
+        const env = { ...process.env };
+        delete env.CLAUDECODE;
+        delete env.CLAUDE_CODE_ENTRYPOINT;
+        const { stdout } = await execFileAsync(
+          claude,
+          ["-p", "/usage", "--output-format", "json", "--no-session-persistence"],
+          { encoding: "utf8", timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024, cwd: tmpdir(), env },
+        );
+        const result = (JSON.parse(stdout) as { result?: unknown }).result;
+        if (typeof result !== "string") throw new Error('"claude -p /usage" returned no text');
+        return result;
+      });
+  }
+
+  async read(): Promise<QuotaSnapshot[]> {
+    const text = await this.run();
+    if (text === undefined) return [];
+    const snapshot = parseClaudeUsage(text, this.now());
+    if (!snapshot) throw new Error(`could not read "claude -p /usage" (its format may have changed): ${text.slice(0, 200)}`);
+    return [snapshot];
+  }
 }

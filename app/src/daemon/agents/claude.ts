@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { AGENTS } from "../../shared/agents.ts";
-import { fromClaudeQuotaUpdate } from "../quota.ts";
+import { ClaudeUsageReader, fromClaudeQuotaUpdate } from "../quota.ts";
 import type { AgentDriver } from "./driver.ts";
 
 /** Where claude-agent-acp is, or undefined. Order: AGFLOW_CLAUDE_ACP, PATH, the checkout's node_modules. */
@@ -30,6 +30,8 @@ function claudeCommand(): { command: string; args: string[] } {
   return { command: path, args: [] };
 }
 
+const usage = new ClaudeUsageReader();
+
 export const claudeDriver: AgentDriver = {
   ...AGENTS.claude,
   command: claudeCommand,
@@ -41,5 +43,7 @@ export const claudeDriver: AgentDriver = {
   },
   closeBeforeReload: false,
   readOnlyNeedsGuard: false,
+  // Polled like Antigravity's (claude -p /usage costs no tokens); a session's pushes still update it in between.
+  readQuota: () => usage.read(),
   quotaFromNotification: (method, params) => (method === "quota/status_update" ? fromClaudeQuotaUpdate(params) : undefined),
 };

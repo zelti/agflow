@@ -44,7 +44,7 @@ export interface QuotaSnapshot {
   weeklyResetsAt?: string;
   /** ISO time of the reading. */
   readAt: string;
-  source: "agy-usage" | "claude-acp";
+  source: "agy-usage" | "claude-acp" | "claude-usage";
 }
 
 /** A model choice: which agent runs it, which pool it spends and the model id the agent expects. */
