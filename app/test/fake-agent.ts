@@ -29,6 +29,8 @@ async function handle(m: Msg): Promise<void> {
       update(String(p.sessionId), { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "replayed history" } });
       return send({ id: m.id, result: {} });
     case "session/new":
+      // FAKE_AGENT_ANY_MODEL: list no models, so agflow may set any (tests that start other models).
+      if (process.env.FAKE_AGENT_ANY_MODEL) return send({ id: m.id, result: { sessionId: "fake-1" } });
       return send({ id: m.id, result: { sessionId: "fake-1", models: { availableModels: [{ modelId: "gemini-4-hydrogen-medium" }] } } });
     case "session/set_mode":
     case "session/set_model":

@@ -127,8 +127,8 @@ export function createApp(deps: ServerDeps): Hono {
   type StartRequest = z.infer<typeof StartBody> & {
     cwd?: string;
     kitSession?: { agent: string; id: string };
-    /** Called with a planner's saved plan instead of telling its parent (an escalation's planner). */
-    onPlanSaved?: (plan: string) => void;
+    /** Called with a planner's saved plan (undefined: it gave none) instead of telling its parent (an escalation's planner). */
+    onPlanSaved?: (plan: string | undefined) => void;
   };
 
   /** Workers whose current turn agflow started (not the user): their turn end is judged, and maybe escalated. */
@@ -191,6 +191,11 @@ export function createApp(deps: ServerDeps): Hono {
       prompt: escalationPrompt(info, round, max, context),
       onPlanSaved: (plan) => {
         if (manager.get(info.id) !== session) return;
+        if (!plan) {
+          autoTurns.delete(info.id);
+          tellParent(info, "turn-end", " It did not finish, and the planner called in gave no plan. Tell the user.");
+          return;
+        }
         tellParent(info, "turn-end", ` It did not finish, so a ${planner.choice.agent} ${planner.choice.model} planner revised the plan (escalation ${round} of ${max}) and the worker goes on with it; no need to tell the user yet.`);
         driveWorker(session, project, ticket, resumePrompt(plan));
       },
@@ -262,9 +267,13 @@ export function createApp(deps: ServerDeps): Hono {
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
             if (body.onPlanSaved) body.onPlanSaved(reply);
             else tellParent(session.info, "plan-saved");
-          } else if (rules.savesPlan) tellParent(session.info, "turn-end");
+          } else if (body.onPlanSaved) body.onPlanSaved(undefined);
+          else if (rules.savesPlan) tellParent(session.info, "turn-end");
         })
-        .catch((error: unknown) => session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) }));
+        .catch((error: unknown) => {
+          session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
+          body.onPlanSaved?.(undefined);
+        });
     }
     return info;
   };

@@ -31,7 +31,7 @@ describe("where a worker left its ticket", () => {
 
 describe("the planner called in", () => {
   const full = (pool: QuotaSnapshot["pool"], left = 0.9): QuotaSnapshot =>
-    ({ pool, fiveHourRemaining: left, weeklyRemaining: left, source: "test", readAt: new Date().toISOString() }) as QuotaSnapshot;
+    ({ pool, fiveHourRemaining: left, weeklyRemaining: left, source: "agy-usage", readAt: new Date().toISOString() }) as QuotaSnapshot;
   const worker = (pool: SessionInfo["choice"]["pool"], agent: SessionInfo["choice"]["agent"], model: string) =>
     ({ id: "w1", ticket: 7, choice: { agent, model, pool } }) as SessionInfo;
 
