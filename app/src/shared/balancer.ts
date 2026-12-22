@@ -163,12 +163,15 @@ type Candidate = Omit<ModelChoice, "pool">;
 const agy = (model: string): Candidate => ({ agent: "agy", model });
 const claude = (model: string, effort?: string): Candidate => ({ agent: "claude", model, ...(effort ? { effort } : {}) });
 
-/** Who builds, per level: one model per pool. Editable. */
+/**
+ * Who builds, per level: one model per pool. Editable. Antigravity's big tickets go to its Orchestrator (a big model
+ * plans read-only, Hydrogen builds, in one conversation); small ones stay on Hydrogen, which is cheaper for them.
+ */
 export const WORK_TABLE: Record<Level, Record<Pool, Candidate>> = {
   0: { "agy:gemini": agy("gemini-4-hydrogen-medium"), "agy:claude": agy("claude-sonnet-5-5-low"), "claude-code": claude("haiku") },
   1: { "agy:gemini": agy("gemini-4-hydrogen-high"), "agy:claude": agy("claude-sonnet-5-5-medium"), "claude-code": claude("sonnet") },
-  2: { "agy:gemini": agy("gemini-4-neon-medium"), "agy:claude": agy("claude-sonnet-5-5-high"), "claude-code": claude("sonnet", "high") },
-  3: { "agy:gemini": agy("gemini-4-neon-high"), "agy:claude": agy("claude-opus-5-5-medium"), "claude-code": claude("opus") },
+  2: { "agy:gemini": agy("gemini-pro-orchestrator-neon"), "agy:claude": agy("claude-sonnet-5-5-high"), "claude-code": claude("sonnet", "high") },
+  3: { "agy:gemini": agy("gemini-pro-orchestrator"), "agy:claude": agy("claude-opus-5-5-medium"), "claude-code": claude("opus") },
 };
 
 /** Who plans: one level above the builder, capped at "high"; planning badly costs more than planning well. */
