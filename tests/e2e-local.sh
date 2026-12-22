@@ -7,6 +7,7 @@
 set -uo pipefail
 
 AF_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export AGFLOW_BIN="$AF_SRC/app/dist/agflow"
 WORK="${1:-}"
 if [[ -z "$WORK" ]]; then
     WORK="$(mktemp -d)"

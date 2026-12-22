@@ -63,6 +63,13 @@ async function main(argv: string[]): Promise<void> {
     const { runGuardHook } = await import("../hooks/cli.ts");
     process.exit(runGuardHook(argv[2]));
   }
+  // Kit installer commands (sync, init, global): run directly without the daemon.
+  if (argv[0] === "kit" && (argv[1] === "sync" || argv[1] === "init" || argv[1] === "global")) {
+    const { runGlobalCli, runInitCli, runSyncCli } = await import("../kit/install/cli.ts");
+    if (argv[1] === "sync") process.exit(runSyncCli(argv.slice(2)));
+    if (argv[1] === "init") process.exit(runInitCli(argv.slice(2)));
+    process.exit(runGlobalCli(argv.slice(2)));
+  }
   // init and update pass every argument (--dry-run, --yes…) through to the kit's scripts.
   if (argv[0] === "init" || argv[0] === "update") {
     const { runKit } = await import("./kit.ts");
