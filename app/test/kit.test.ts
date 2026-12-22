@@ -198,7 +198,7 @@ exit 0
     expect(status).toEqual({
       installed: "2.1.0",
       latest: "2.1.0",
-      projects: [{ name: "demo", layout: "global", min: "2.1.0", needsUpdate: true }],
+      projects: [{ name: "demo", layout: "global", min: "2.1.0", needsUpdate: true, changes: ["update AGENTS.md"] }],
     });
   });
 
@@ -223,6 +223,8 @@ exit 0
       project: "demo",
       status: "pr",
       url: "https://github.com/owner/demo/pull/42",
+      files: ["AGENTS.md"],
+      merge: "auto",
     });
 
     // Worktree was cleaned up; remote branch exists.
@@ -246,7 +248,8 @@ exit 0
       project: "demo",
       status: "pr",
       url: "https://github.com/owner/demo/pull/42",
-      message: "auto-merge not available",
+      files: ["AGENTS.md"],
+      merge: "manual",
     });
     const remoteHeads2 = git(join(workDir, "demo-remote.git"), "branch", "--list");
     expect(remoteHeads2).toContain("chore/agflow-kit-2.1.0-2");

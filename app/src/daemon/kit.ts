@@ -21,6 +21,8 @@ const execFileAsync = promisify(execFile);
 export interface KitProjectStatus extends ProjectKitInfo {
   name: string;
   needsUpdate: boolean;
+  /** What an update would do, from update.sh --check: "update AGENTS.md", "remove .agents/hooks.json"… */
+  changes?: string[];
 }
 
 export interface KitStatusResponse {
@@ -40,7 +42,21 @@ export interface KitUpdateResult {
   project: string;
   status: "up-to-date" | "pr" | "error";
   url?: string;
+  /** The files the PR changes. */
+  files?: string[];
+  /** "auto": GitHub merges the PR once its checks pass; "manual": the repository has no auto-merge, merge it by hand. */
+  merge?: "auto" | "manual";
   message?: string;
+}
+
+/** "would update  AGENTS.md" → "update AGENTS.md": the lines of update.sh --check that name a change. */
+export function pendingChanges(output: string): string[] {
+  const out: string[] = [];
+  for (const line of output.split("\n")) {
+    const m = /^would (create|update|remove|move|chmod)\s+(.+)$/.exec(line.trim());
+    if (m) out.push(`${m[1]} ${m[2]}`);
+  }
+  return out;
 }
 
 export interface KitOpOptions {
@@ -129,10 +145,12 @@ export async function getKitStatus(
   for (const project of projects) {
     const info = projectKit(project.path);
     let needsUpdate = false;
+    let changes: string[] = [];
     try {
       const check = await checkProjectUpdate(project.path, options);
       if (check.status === "needs-update") {
         needsUpdate = true;
+        changes = pendingChanges(check.output);
       } else if (check.status === "error") {
         // Fallback when update.sh --check is unavailable or fails on an old checkout.
         needsUpdate = info.layout === "repo" && !!info.version && !!latest && compareVersions(info.version, latest) < 0;
@@ -147,6 +165,7 @@ export async function getKitStatus(
       ...(info.version ? { version: info.version } : {}),
       ...(info.min ? { min: info.min } : {}),
       needsUpdate,
+      ...(changes.length ? { changes } : {}),
     });
   }
 
@@ -320,6 +339,11 @@ export async function updateProjectKit(
       deleteLocalBranch = true;
       return { project: project.name, status: "up-to-date" };
     }
+    // "XY path" or "XY old -> new": the path the PR leaves.
+    const files = st.stdout
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((l) => l.slice(3).split(" -> ").pop()!.replace(/^"|"$/g, ""));
 
     const add = await runCmd("git", ["-C", worktreePath, "add", "-A"], { env });
     if (add.exitCode !== 0) {
@@ -376,21 +400,20 @@ export async function updateProjectKit(
     }
 
     const url = extractPrUrl(pr.stdout);
-    let message: string | undefined;
+    let merge: "auto" | "manual" = "manual";
 
     if (!options.noMerge && url) {
       const mergeArgs = ["pr", "merge", "--auto", "--squash", url, ...(repo ? ["--repo", repo] : [])];
-      const merge = await runCmd("gh", mergeArgs, { cwd: worktreePath, env, timeout: 30_000 });
-      if (merge.exitCode !== 0) {
-        message = "auto-merge not available";
-      }
+      const res = await runCmd("gh", mergeArgs, { cwd: worktreePath, env, timeout: 30_000 });
+      if (res.exitCode === 0) merge = "auto";
     }
 
     return {
       project: project.name,
       status: "pr",
       ...(url ? { url } : {}),
-      ...(message ? { message } : {}),
+      ...(files.length ? { files } : {}),
+      merge,
     };
   } finally {
     // 6. Always remove the disposable worktree; delete the local branch only if nothing was pushed.
