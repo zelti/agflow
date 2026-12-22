@@ -35,6 +35,8 @@ export interface KitProjectStatus {
   version?: string;
   min?: string;
   needsUpdate: boolean;
+  /** What an update would do: "update AGENTS.md", "remove .agents/hooks.json"… */
+  changes?: string[];
 }
 
 export interface KitStatus {
@@ -47,6 +49,9 @@ export interface KitUpdateResult {
   project: string;
   status: "up-to-date" | "pr" | "error";
   url?: string;
+  files?: string[];
+  /** "auto": GitHub merges it when its checks pass; "manual": merge it by hand. */
+  merge?: "auto" | "manual";
   message?: string;
 }
 

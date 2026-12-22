@@ -131,6 +131,9 @@ function run(ticket: number) {
   void start("worker", ticket);
 }
 
+/** "https://github.com/o/r/pull/63" → "63". */
+const prNumber = (url: string) => /\/pull\/(\d+)/.exec(url)?.[1] ?? "";
+
 async function updateKit() {
   if (!armingKit.value) return void (armingKit.value = true);
   armingKit.value = false;
@@ -164,6 +167,12 @@ async function updateKit() {
               :needs-update="projectKitInfo?.needsUpdate"
               long
             />
+            <details v-if="projectKitInfo?.needsUpdate && projectKitInfo.changes?.length" class="mt-1 text-[0.85rem]">
+              <summary class="cursor-pointer font-bold underline">{{ t("kit.changesTitle", { n: projectKitInfo.changes.length }) }}</summary>
+              <ul class="mt-1 font-mono text-[0.78rem] [overflow-wrap:anywhere]">
+                <li v-for="change in projectKitInfo.changes" :key="change">{{ change }}</li>
+              </ul>
+            </details>
           </div>
           <button
             type="button"
@@ -176,15 +185,22 @@ async function updateKit() {
             {{ updatingKit ? t("kit.updating") : armingKit ? t("kit.updateConfirm") : t("kit.update") }}
           </button>
         </div>
-        <div v-if="kitResult" role="status" class="mt-2 flex flex-wrap items-center gap-2 border-2 bg-white px-3 py-2 text-[0.88rem]" :class="kitResult.status === 'error' ? 'border-stop' : 'border-ink'">
-          <SignIcon :sign="kitResult.status === 'error' ? 'stop' : 'ok'" :size="20" />
+        <p v-if="updatingKit" role="status" class="mt-2 border-2 border-ink bg-white px-3 py-2 text-[0.88rem]">{{ t("kit.updatingHow") }}</p>
+        <div v-if="kitResult" role="status" class="mt-2 flex items-start gap-2 border-2 bg-white px-3 py-2 text-[0.88rem] [overflow-wrap:anywhere]" :class="kitResult.status === 'error' ? 'border-stop' : 'border-ink'">
+          <SignIcon :sign="kitResult.status === 'error' ? 'stop' : 'ok'" :size="20" class="mt-0.5 shrink-0" />
           <span v-if="kitResult.status === 'up-to-date'">{{ t("kit.updatedUpToDate") }}</span>
-          <span v-else-if="kitResult.status === 'pr'" class="min-w-0 flex-1">
-            {{ t("kit.updatedPr") }}
-            <a v-if="kitResult.url" :href="kitResult.url" target="_blank" rel="noopener" class="font-mono underline">{{ kitResult.url }}</a>
-            <span v-if="kitResult.message" class="ml-1 text-ink-2">({{ kitResult.message }})</span>
-          </span>
-          <span v-else>{{ t("error.generic", { message: kitResult.message ?? "error" }) }}</span>
+          <div v-else-if="kitResult.status === 'pr'" class="min-w-0 flex-1">
+            <a v-if="kitResult.url" :href="kitResult.url" target="_blank" rel="noopener" class="font-bold underline">{{ t("kit.prOpened", { n: prNumber(kitResult.url) }) }}</a>
+            <span v-else class="font-bold">{{ t("kit.updatedPr") }}</span>
+            <p class="mt-0.5">{{ kitResult.merge === "auto" ? t("kit.mergeAuto") : t("kit.mergeManual") }} {{ t("kit.afterMerge") }}</p>
+            <details v-if="kitResult.files?.length" class="mt-1">
+              <summary class="cursor-pointer underline">{{ t("kit.prFiles", { n: kitResult.files.length }) }}</summary>
+              <ul class="mt-1 font-mono text-[0.78rem]">
+                <li v-for="file in kitResult.files" :key="file">{{ file }}</li>
+              </ul>
+            </details>
+          </div>
+          <span v-else class="min-w-0 flex-1">{{ t("error.generic", { message: kitResult.message ?? "error" }) }}</span>
         </div>
       </div>
 

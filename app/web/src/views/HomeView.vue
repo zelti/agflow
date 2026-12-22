@@ -7,7 +7,6 @@ import SignIcon from "../components/SignIcon.vue";
 import Icon from "../components/Icon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
 import SessionPlate from "../components/SessionPlate.vue";
-import QuotaGauge from "../components/QuotaGauge.vue";
 import { api } from "../api.ts";
 import { t } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
@@ -15,7 +14,14 @@ import { POOLS } from "../../../src/shared/types.ts";
 
 const panel = usePanel();
 /** All three pools, always: a pool with no reading says so instead of disappearing. */
-const pools = computed(() => POOLS.map((pool) => ({ pool, quota: panel.status.quota.find((q) => q.pool === pool) })));
+const pools = computed(() =>
+  POOLS.map((pool) => {
+    const quota = panel.status.quota.find((q) => q.pool === pool);
+    if (!quota) return { pool, text: "?", level: "none" };
+    const left = Math.min(quota.fiveHourRemaining, quota.weeklyRemaining);
+    return { pool, text: `${Math.round(left * 100)} %`, level: left < 0.1 ? "stop" : left < 0.3 ? "warn" : "ok" };
+  }),
+);
 
 function older(a: string, b: string): boolean {
   const pa = a.split(".").map((n) => Number.parseInt(n, 10) || 0);
@@ -112,18 +118,17 @@ onMounted(() => void panel.refreshKit());
     </div>
 
     <aside class="min-w-0">
-      <section class="mb-6" aria-labelledby="quota-h">
-        <h2 id="quota-h" class="sign mb-2 text-[1.5rem]">{{ t("home.quota") }}</h2>
-        <div class="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-          <template v-for="row in pools" :key="row.pool">
-            <QuotaGauge v-if="row.quota" :quota="row.quota" />
-            <div v-else class="border-[3px] border-ink bg-plate px-3 py-2.5">
-              <div class="sign text-[1.05rem]">{{ t(`pool.${row.pool}`) }}</div>
-              <p class="text-[0.88rem] text-ink-2">{{ t("quota.none") }}</p>
-            </div>
-          </template>
-        </div>
-      </section>
+      <!-- One line per pool; the gauges are on their own screen (/quota). -->
+      <RouterLink to="/quota" class="mb-6 flex min-h-14 items-center gap-3 border-[3px] border-ink bg-plate px-3 py-2 hover:bg-plate-2" :aria-label="t('quota.open')">
+        <span class="sign shrink-0 text-[1.2rem]">{{ t("home.quota") }}</span>
+        <span class="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-0.5 text-[0.85rem]">
+          <span v-for="row in pools" :key="row.pool" class="whitespace-nowrap">
+            {{ t(`poolShort.${row.pool}`) }}
+            <span class="font-bold" :class="{ 'bg-warn px-1': row.level === 'warn', 'text-stop': row.level === 'stop' }">{{ row.text }}</span>
+          </span>
+        </span>
+        <Icon name="chevron" :size="18" />
+      </RouterLink>
 
       <section aria-labelledby="projects-h">
         <h2 id="projects-h" class="sign mb-2 text-[1.5rem]">{{ t("home.projects") }}</h2>

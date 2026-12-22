@@ -22,6 +22,10 @@ import { createWebApp } from "./web.ts";
 
 const QUOTA_EVERY_MS = 5 * 60 * 1000;
 
+// Started by hand over SSH, the agents would inherit SSH_*: agy then keeps its login in a file
+// apart from the gnome-keyring one, and the two log each other out every hour (canal 049).
+for (const name of ["SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY"]) delete process.env[name];
+
 /** Phone notification texts, in config.json's "language". */
 const PUSH_TEXT = {
   es: {
