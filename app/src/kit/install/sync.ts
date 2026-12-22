@@ -39,7 +39,7 @@ export interface SyncOptions {
   dryRun?: boolean;
   /** Implies dryRun, suppresses diffs, and returns exitCode 3 when changes > 0. */
   check?: boolean;
-  /** Initial change count (e.g. 1 when `kit init --dry-run` already queued `.agflow.conf`). */
+  /** Initial change count (e.g. 1 when `kit init --dry-run` already queued `.agflow.json`). */
   initialChanges?: number;
   /** Override environment variables for tests. */
   env?: NodeJS.ProcessEnv;
@@ -415,7 +415,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
   }
 
   // 6. Keep agents' files out of Docker builds and git archive.
-  const shipped = [".agflow", ".agflow.json", ".agflow.conf", ".worktrees", ".agents", ".claude", "AGENTS.md", "CLAUDE.md", "GEMINI.md"];
+  const shipped = [".agflow", ".agflow.json", ".worktrees", ".agents", ".claude", "AGENTS.md", "CLAUDE.md", "GEMINI.md"];
   if (hasBoost) shipped.push(".ai/guidelines/agflow.md");
 
   const dockerignorePath = join(projectPath, ".dockerignore");
