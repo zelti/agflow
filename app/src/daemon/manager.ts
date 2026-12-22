@@ -2,7 +2,7 @@
 // worktree): two such agents in one folder would step on each other's files. Read-only sessions (questions,
 // plans) take no lock, so they can run beside a coordinator or a free conversation.
 
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import type { JsonObject } from "./acp.ts";
 import { Session, type SessionSpec } from "./session.ts";
 import type { Store } from "./store.ts";
@@ -52,6 +52,44 @@ export class SessionManager {
     if (writes) this.locks.set(folder, session.info.id);
     try {
       await session.start();
+    } catch (error) {
+      this.forget(session);
+      throw error;
+    }
+    return session.info;
+  }
+
+  /**
+   * Reopens a closed session where it was (the agent's session/load): after a restart, or a release by mistake.
+   * Its history stays; the agent gets its own conversation back.
+   */
+  async resume(id: string): Promise<SessionInfo> {
+    const live = this.live.get(id);
+    if (live) return live.info;
+    const stored = this.store.getSession(id);
+    if (!stored) throw new Error(`no session ${id}`);
+    if (!stored.acpSessionId) throw new Error(`session ${id} never got a conversation to reopen`);
+    if (!existsSync(stored.cwd)) throw new Error(`its folder is gone (${stored.cwd}): the ticket was probably finished`);
+    const writes = policy(stored.role).writes;
+    if (writes) this.checkFree(stored.cwd);
+    const session = new Session(
+      {
+        id: stored.id, project: stored.project, role: stored.role, cwd: stored.cwd, choice: stored.choice, createdAt: stored.createdAt,
+        ...(stored.ticket ? { ticket: stored.ticket } : {}),
+        ...(stored.parent && this.live.has(stored.parent) ? { parent: stored.parent } : {}),
+        ...(stored.kitSession ? { kitSession: stored.kitSession } : {}),
+      },
+      this.store,
+      {
+        onEvent: (event) => this.broadcast(event),
+        onAgentNotification: (s, method, params) => this.onAgentNotification(s.info, method, params),
+        onClosed: (s) => this.forget(s),
+      },
+    );
+    this.live.set(id, session);
+    if (writes) this.locks.set(stored.cwd, id);
+    try {
+      await session.start(stored.acpSessionId);
     } catch (error) {
       this.forget(session);
       throw error;

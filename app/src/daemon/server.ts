@@ -593,6 +593,9 @@ export function createApp(deps: ServerDeps): Hono {
     return c.json(updateConfig({ review: Object.keys(review).length ? review : undefined }).review ?? {});
   });
 
+  /** Reopens a closed session where it was: same conversation, same folder. */
+  app.post("/sessions/:id/resume", async (c) => c.json(await manager.resume(c.req.param("id"))));
+
   app.post("/sessions/:id/release", async (c) => {
     const session = manager.require(c.req.param("id"));
     await session.close();

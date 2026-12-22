@@ -29,6 +29,8 @@ export interface SessionSpec {
   ticket?: number;
   parent?: string;
   kitSession?: { agent: string; id: string };
+  /** A session reopened after it closed keeps when it began. */
+  createdAt?: string;
 }
 
 export interface SessionHooks {
@@ -122,8 +124,8 @@ export class Session {
     private readonly hooks: SessionHooks,
   ) {
     const now = new Date().toISOString();
-    const { id = randomUUID().slice(0, 8), ...rest } = spec;
-    this.info = { id, ...rest, state: "starting", createdAt: now, updatedAt: now };
+    const { id = randomUUID().slice(0, 8), createdAt = now, ...rest } = spec;
+    this.info = { id, ...rest, state: "starting", createdAt, updatedAt: now };
     this.store.saveSession(this.info);
   }
 
@@ -144,12 +146,13 @@ export class Session {
   }
 
   /** Starts the agent, opens the ACP session and applies the mode and model for the role. */
-  async start(): Promise<void> {
+  /** Starts the agent: a new conversation, or `load`, the ACP session of one that closed, reopened where it was. */
+  async start(load?: string): Promise<void> {
     try {
-      await this.launch();
+      await this.launch(load);
       this.setState("idle");
     } catch (error) {
-      this.emit({ type: "error", message: `could not start ${this.info.choice.agent}: ${message(error)}` });
+      this.emit({ type: "error", message: `could not ${load ? "reopen" : "start"} ${this.info.choice.agent}: ${message(error)}` });
       await this.close("failed");
       throw error;
     }
