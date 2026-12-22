@@ -41,6 +41,11 @@ export interface HerdrWorkspace {
 const PANE_ID = /^[A-Za-z0-9]+:p[0-9]+$/;
 const WORKSPACE_ID = /^[A-Za-z0-9]+$/;
 /** Keys the panel's key bar sends; nothing else reaches send-keys. */
+/** One step of typing: some text, or one key. */
+export interface TypeOp {
+  text?: string;
+  key?: string;
+}
 export const KEYS = new Set(["enter", "tab", "esc", "up", "down", "left", "right", "backspace", "ctrl+c", "ctrl+d", "ctrl+l", "ctrl+z", "ctrl+r", "ctrl+a", "ctrl+e", "ctrl+u", "ctrl+w"]);
 
 /** Runs herdr; resolves its stdout. Without SSH_*, so an agy started in a new pane uses the desktop's login. */
@@ -108,6 +113,28 @@ export class Herdr {
     const bad = keys.find((k) => !KEYS.has(k));
     if (bad) throw new Error(`key not allowed: ${bad}`);
     await this.run(["pane", "send-keys", pane, ...keys]);
+  }
+
+  /**
+   * Typing as it happens on the phone: text and keys in order, as few herdr calls as possible (runs of text are
+   * sent together, runs of keys too).
+   */
+  async type(pane: string, ops: TypeOp[]): Promise<void> {
+    if (!PANE_ID.test(pane)) throw new Error(`bad pane id ${pane}`);
+    const bad = ops.find((op) => op.key !== undefined && !KEYS.has(op.key));
+    if (bad) throw new Error(`key not allowed: ${bad.key}`);
+    let i = 0;
+    while (i < ops.length) {
+      if (ops[i]!.text !== undefined) {
+        let text = "";
+        while (i < ops.length && ops[i]!.text !== undefined) text += ops[i++]!.text;
+        if (text) await this.run(["pane", "send-text", pane, text]);
+      } else {
+        const keys: string[] = [];
+        while (i < ops.length && ops[i]!.key !== undefined) keys.push(ops[i++]!.key!);
+        await this.run(["pane", "send-keys", pane, ...keys]);
+      }
+    }
   }
 
   /** A new terminal in a workspace, without taking the PC's focus. Returns its pane id when herdr says it. */
@@ -356,6 +383,13 @@ export function terminalRoutes(access: TerminalAccess, herdr: Herdr, session: (c
   app.post("/w/panes/:id/keys", async (c) => {
     const { keys } = z.object({ keys: z.array(z.string()).min(1).max(8) }).parse(await c.req.json());
     await herdr.keys(c.req.param("id"), keys);
+    return c.json({ ok: true });
+  });
+  app.post("/w/panes/:id/type", async (c) => {
+    const { ops } = z
+      .object({ ops: z.array(z.union([z.object({ text: z.string().max(4096) }), z.object({ key: z.string().max(16) })])).min(1).max(200) })
+      .parse(await c.req.json());
+    await herdr.type(c.req.param("id"), ops);
     return c.json({ ok: true });
   });
   app.post("/w/workspaces/:id/tab", async (c) => c.json({ pane: (await herdr.newTab(c.req.param("id"))) ?? null }));
