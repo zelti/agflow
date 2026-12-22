@@ -2,7 +2,7 @@
 // stage 2 adds the web app, login and remote access.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
@@ -389,6 +389,10 @@ export function createApp(deps: ServerDeps): Hono {
         });
     const driver = driverFor(choice.agent);
     if (driver.readOnlyNeedsGuard && !rules.writes) requireReadOnlyGuard(project);
+    // Checked before the ticket is taken, so a missing login leaves the ticket free on the board.
+    if (!body.cwd && driver.signedIn && !(await driver.signedIn())) {
+      throw new Error(`${driver.label} is not signed in: on the PC, run ${driver.command(project.path).command} once and sign in, then try again.`);
+    }
 
     let cwd = body.cwd ?? project.path;
     let prompt = body.prompt;
@@ -591,6 +595,36 @@ export function createApp(deps: ServerDeps): Hono {
     const body = ReviewConfigBody.parse(await c.req.json());
     const review = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined && v !== ""));
     return c.json(updateConfig({ review: Object.keys(review).length ? review : undefined }).review ?? {});
+  });
+
+  /**
+   * Starts a ticket session again when it failed before its agent got going (no conversation to resume):
+   * a new session in the same worktree, with the ticket it had already taken.
+   */
+  app.post("/sessions/:id/retry", async (c) => {
+    const id = c.req.param("id");
+    if (manager.get(id)) throw new Error(`session ${id} is still open`);
+    const stored = manager.store.getSession(id);
+    if (!stored) throw new Error(`no session ${id}`);
+    if (!stored.ticket) throw new Error("only a ticket session can be retried");
+    if (stored.acpSessionId) throw new Error("this session has a conversation: resume it instead");
+    if (!existsSync(stored.cwd)) throw new Error(`its folder is gone (${stored.cwd}): the ticket was probably finished`);
+    const raw = await c.req.text();
+    const body = raw.trim() ? HandoffBody.partial().parse(JSON.parse(raw)) : {};
+    const picked = body.agent && body.model ? body : stored.choice;
+    const project = await requireProject(projects, stored.project);
+    // A worker's worktree is its own; a planner works in the project's main folder and takes nothing.
+    const own = stored.cwd !== project.path;
+    const next = await startSession({
+      project: stored.project, role: stored.role, ticket: stored.ticket,
+      agent: picked.agent, model: picked.model,
+      ...(picked.effort ? { effort: picked.effort } : {}),
+      ...(stored.parent && manager.get(stored.parent) ? { parent: stored.parent } : {}),
+      ...(userGate.has(id) ? { userReview: true } : {}),
+      ...(own ? { cwd: stored.cwd, kitSession: stored.kitSession ?? { agent: driverFor(stored.choice.agent).sessionPrefix, id: stored.id } } : {}),
+    });
+    userGate.delete(id);
+    return c.json(next);
   });
 
   /** Reopens a closed session where it was: same conversation, same folder. */

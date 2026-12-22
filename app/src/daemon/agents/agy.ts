@@ -48,5 +48,6 @@ export const agyDriver: AgentDriver = {
   signedIn: () =>
     process.env.AGFLOW_AGY_ACP
       ? Promise.resolve(true)
-      : new Promise((done) => execFile("agy", ["login", "--status"], { timeout: 10_000 }, (error) => done(!error))),
+      : // A busy PC can make the check time out: that is no sign of a lost login, so it counts as signed in.
+        new Promise((done) => execFile("agy", ["login", "--status"], { timeout: 30_000 }, (error) => done(!error || !!error.killed))),
 };
