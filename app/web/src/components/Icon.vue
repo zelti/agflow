@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Interface icons: one 2.4 stroke, square caps, drawn on a 24 grid. */
-export type IconName = "back" | "settings" | "send" | "stop" | "check" | "x" | "chat" | "plan" | "run" | "bell" | "logout" | "release" | "chevron";
+export type IconName = "back" | "settings" | "send" | "stop" | "check" | "x" | "chat" | "plan" | "run" | "bell" | "logout" | "release" | "chevron" | "terminal";
 withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 22 });
 </script>
 
@@ -24,5 +24,6 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 22 });
     <path v-else-if="name === 'bell'" d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4ZM10 21h4" />
     <path v-else-if="name === 'logout'" d="M14 4H5v16h9M10 12h10M16 8l4 4-4 4" />
     <path v-else-if="name === 'release'" d="M10 4H4v16h16v-6M13 4h7v7M20 4l-9 9" />
+    <path v-else-if="name === 'terminal'" d="M3 4h18v16H3ZM7 9l3 3-3 3M12 15h5" />
   </svg>
 </template>

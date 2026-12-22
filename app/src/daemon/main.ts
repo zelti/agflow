@@ -19,6 +19,7 @@ import { FilePush } from "./push.ts";
 import { createApp } from "./server.ts";
 import { Store } from "./store.ts";
 import { createWebApp } from "./web.ts";
+import { Herdr, TerminalAccess } from "./terminal.ts";
 
 const QUOTA_EVERY_MS = 5 * 60 * 1000;
 
@@ -157,13 +158,23 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     return c.json({ ok: true });
   });
 
+  // The phone's terminal: only the CLI turns it on, and opens the window to register a phone's passkey.
+  const terminal = { access: new TerminalAccess(), herdr: new Herdr() };
+  app.post("/terminal/enable", (c) => c.json(terminal.access.enable()));
+  app.post("/terminal/disable", async (c) => {
+    const { forget } = (await c.req.json().catch(() => ({}))) as { forget?: unknown };
+    terminal.access.disable(forget === true);
+    return c.json({ ok: true });
+  });
+  app.get("/terminal/status", (c) => c.json(terminal.access.status()));
+
   const server = Bun.serve({ unix: socket, fetch: app.fetch });
   chmodSync(socket, 0o600);
   console.log(`agflow is running · socket ${socket}`);
 
   const port = options.port ?? 7777;
   const staticDir = webDir();
-  const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp({ api: app, auth, push, staticDir }).fetch, idleTimeout: 0 });
+  const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp({ api: app, auth, push, staticDir, terminal }).fetch, idleTimeout: 0 });
   console.log(`web app on http://127.0.0.1:${port}${staticDir ? "" : " (not built yet: pnpm --dir app/web build)"}`);
   if (!auth.hasPassword()) console.log("No password yet: the web app stays locked until you run: agflow password");
   if (options.tailscale) publishOnTailnet(port, options.tailscalePort ?? 8443);

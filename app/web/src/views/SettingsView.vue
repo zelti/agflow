@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
 import ModelOptions from "../components/ModelOptions.vue";
@@ -9,6 +9,7 @@ import { t, locale, setLocale, type Locale } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { pushState, enablePush, disablePush, type PushState } from "../push.ts";
 import { api } from "../api.ts";
+import { passkeysSupported, registerPasskey } from "../passkey.ts";
 import { presetBody, presetValue } from "../models.ts";
 
 /** config.json "review": automatic review of workers' PRs, and who reviews ("" = the other company). */
@@ -20,6 +21,29 @@ interface ReviewConfig {
   model?: string;
   effort?: string;
 }
+/** The phone's terminal: turned on from the PC; here the phone registers its passkey. */
+const terminal = ref<{ enabled: boolean; pairing: boolean; passkeys: number; unlocked: boolean }>();
+const terminalBusy = ref(false);
+const terminalDone = ref(false);
+const terminalError = ref("");
+const loadTerminal = async () => {
+  terminal.value = await api.get<typeof terminal.value & object>("/terminal/state").catch(() => undefined);
+};
+onMounted(() => void loadTerminal());
+async function registerPhone() {
+  terminalBusy.value = true;
+  terminalError.value = "";
+  try {
+    await registerPasskey(navigator.userAgent.match(/\(([^;)]+)/)?.[1]?.trim() ?? "");
+    terminalDone.value = true;
+    await loadTerminal();
+  } catch (e) {
+    terminalError.value = e instanceof Error && e.name === "NotAllowedError" ? t("terminal.cancelled") : t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    terminalBusy.value = false;
+  }
+}
+
 const review = ref<ReviewConfig>();
 const reviewWho = ref("");
 const reviewSaved = ref(false);
@@ -118,6 +142,25 @@ const languages: { value: Locale; label: string }[] = [
         </button>
       </template>
       <p v-if="error" role="alert" class="mt-3 font-bold text-stop">{{ error }}</p>
+    </section>
+
+    <section v-if="terminal" class="mb-8" aria-labelledby="terminal-h">
+      <h2 id="terminal-h" class="sign mb-1 text-[1.4rem]">{{ t("settings.terminal") }}</h2>
+      <p class="mb-3 max-w-prose text-ink-2">{{ t("settings.terminalHint") }}</p>
+      <p v-if="!terminal.enabled" class="flex items-start gap-2.5 border-2 border-ink bg-white p-3"><SignIcon sign="off" :size="22" /> {{ t("settings.terminalOff") }}</p>
+      <template v-else>
+        <p class="mb-3 flex items-center gap-2.5 font-bold">
+          <SignIcon :sign="terminal.pairing ? 'must' : 'ok'" :size="22" />
+          {{ terminal.pairing ? t("settings.terminalPairing") : t("settings.terminalOn", { n: terminal.passkeys }) }}
+        </p>
+        <p v-if="terminalDone" class="mb-3 font-bold">{{ t("settings.terminalRegistered") }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button v-if="terminal.pairing" class="btn btn-ink" :disabled="terminalBusy || !passkeysSupported()" @click="registerPhone"><Icon name="check" /> {{ t("settings.terminalRegister") }}</button>
+          <RouterLink v-if="terminal.passkeys" to="/terminal" class="btn" :class="terminal.pairing ? 'btn-line' : 'btn-ink'"><Icon name="run" /> {{ t("settings.terminalOpen") }}</RouterLink>
+        </div>
+        <p v-if="!terminal.pairing" class="mt-3 max-w-prose text-[0.9rem] text-ink-2">{{ t("settings.terminalAnother") }}</p>
+      </template>
+      <p v-if="terminalError" role="alert" class="mt-3 font-bold text-stop">{{ terminalError }}</p>
     </section>
 
     <section class="mb-8" aria-labelledby="review-h">

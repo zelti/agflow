@@ -7,6 +7,7 @@ import { Hono, type Context, type Next } from "hono";
 import { z } from "zod";
 import type { Auth, Push } from "../shared/contracts.ts";
 import { verifyCsrf } from "./auth.ts";
+import { terminalRoutes, type Herdr, type TerminalAccess } from "./terminal.ts";
 
 z.config({ jitless: true });
 
@@ -23,6 +24,8 @@ export interface WebDeps {
   push: Push;
   /** Folder with the built web app (index.html, assets/), or undefined when it has not been built. */
   staticDir: string | undefined;
+  /** The phone's terminal over herdr (off until `agflow terminal enable`). */
+  terminal?: { access: TerminalAccess; herdr: Herdr };
 }
 
 /** Hosts the web app may be reached at: loopback and Tailscale's MagicDNS names. Stops DNS-rebinding attacks. */
@@ -143,6 +146,7 @@ export function createWebApp(deps: WebDeps): Hono {
     return c.json({ ok: true });
   });
 
+  if (deps.terminal) app.route("/api/terminal", terminalRoutes(deps.terminal.access, deps.terminal.herdr, (c) => readCookie(c) ?? ""));
   app.route("/api", deps.api);
 
   // ── The built web app; unknown paths get index.html (client-side routes) ──
