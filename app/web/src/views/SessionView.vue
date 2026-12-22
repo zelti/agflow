@@ -14,7 +14,7 @@ import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
 import { Timeline, blocks, inline, lines, toolTitle } from "../timeline.ts";
-import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState } from "../types.ts";
+import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState, type SiteInfo } from "../types.ts";
 
 const props = defineProps<{ id: string }>();
 const panel = usePanel();
@@ -96,18 +96,31 @@ async function resume() {
   }
 }
 
-/** The ticket's own site (a worker builds there), to look at the work at any time. */
-const site = ref<string>();
+/** The ticket's own site (a worker builds there), to look at the work at any time; public when published. */
+const siteInfo = ref<SiteInfo>();
+const site = computed(() => (siteInfo.value?.published && siteInfo.value.publicUrl) || siteInfo.value?.url || undefined);
+const siteBase = computed(() => (info.value?.ticket ? `/projects/${encodeURIComponent(info.value.project)}/tickets/${info.value.ticket}` : ""));
 watch(
-  () => (info.value?.role === "worker" && info.value.ticket ? `${info.value.project}/${info.value.ticket}` : ""),
-  async (key) => {
-    site.value = undefined;
-    if (!key || !info.value?.ticket) return;
-    const got = await api.get<{ url: string | null }>(`/projects/${encodeURIComponent(info.value.project)}/tickets/${info.value.ticket}/site`).catch(() => undefined);
-    site.value = got?.url ?? undefined;
+  () => (info.value?.role === "worker" ? siteBase.value : ""),
+  async (base) => {
+    siteInfo.value = undefined;
+    if (base) siteInfo.value = await api.get<SiteInfo>(`${base}/site`).catch(() => undefined);
   },
   { immediate: true },
 );
+/** Puts the ticket's site on the tunnel, behind the DevForge password, or takes it off. */
+const publishing = ref(false);
+async function setPublished(on: boolean) {
+  publishing.value = true;
+  error.value = "";
+  try {
+    siteInfo.value = await api.post<SiteInfo>(`${siteBase.value}/${on ? "publish" : "unpublish"}`);
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    publishing.value = false;
+  }
+}
 
 /** A ticket session that failed before its agent got going starts again, in the same worktree. */
 const retryPreset = ref("");
@@ -324,6 +337,26 @@ function toolSign(status?: string) {
   </div>
 
   <main ref="scroller" class="mx-auto max-w-3xl px-3 pb-44 pt-4">
+    <!-- The ticket's site on the phone: published over the tunnel, behind the DevForge password -->
+    <section v-if="siteInfo?.publicUrl && (open || siteInfo.published)" class="mb-4 flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.95rem]">
+      <template v-if="siteInfo.published">
+        <p class="font-bold">{{ t("site.publishedTitle") }}</p>
+        <p class="break-all font-mono text-[0.85rem] text-ink-2">{{ siteInfo.publicUrl }}</p>
+        <p class="text-[0.9rem] text-ink-2">{{ t("site.publishedHint") }}</p>
+        <div class="flex flex-wrap gap-2">
+          <a :href="siteInfo.publicUrl" target="_blank" rel="noopener" class="btn btn-ink"><Icon name="run" /> {{ t("site.open") }}</a>
+          <button class="btn" type="button" :disabled="publishing" @click="setPublished(false)">{{ publishing ? t("site.working") : t("site.unpublish") }}</button>
+        </div>
+      </template>
+      <template v-else>
+        <p>{{ t("site.publishHint") }}</p>
+        <div>
+          <button class="btn btn-ink" type="button" :disabled="publishing" @click="setPublished(true)">
+            <Icon name="run" /> {{ publishing ? t("site.publishing") : t("site.publish") }}
+          </button>
+        </div>
+      </template>
+    </section>
     <p v-if="!timeline.items.length && !pending.length" class="text-ink-2">{{ t("session.empty") }}</p>
 
     <ol class="flex flex-col gap-3">
@@ -407,7 +440,7 @@ function toolSign(status?: string) {
           </div>
           <p class="text-ink-2">{{ t(`yourReview.${item.review}`) }}</p>
           <div class="flex flex-wrap gap-2">
-            <a v-if="item.site" :href="item.site" target="_blank" rel="noopener" class="btn btn-ink"><Icon name="run" /> {{ t("yourReview.site") }}</a>
+            <a v-if="item.site" :href="site ?? item.site" target="_blank" rel="noopener" class="btn btn-ink"><Icon name="run" /> {{ t("yourReview.site") }}</a>
             <a :href="item.pr" target="_blank" rel="noopener" class="btn btn-line">{{ t("yourReview.pr") }}</a>
           </div>
           <template v-if="yourReviewKey === item.key">

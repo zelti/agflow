@@ -59,6 +59,13 @@ export interface KitUpdateResult {
 }
 
 /** The main folder of a project: a free session works there, worktrees start from it. */
+/** A ticket's local site, and its public address over the tunnel when the project has one. */
+export interface SiteInfo {
+  url: string | null;
+  publicUrl: string | null;
+  published: boolean;
+}
+
 export interface FolderState {
   branch: string;
   expected: string;
