@@ -31,10 +31,18 @@ export interface HerdrPane {
   status: string;
   focused: boolean;
 }
+export interface HerdrTab {
+  id: string;
+  label: string;
+  number: number;
+  status: string;
+}
 export interface HerdrWorkspace {
   id: string;
   label: string;
   status: string;
+  activeTab: string;
+  tabs: HerdrTab[];
   panes: HerdrPane[];
 }
 
@@ -73,10 +81,15 @@ export class Herdr {
   async workspaces(): Promise<HerdrWorkspace[]> {
     const listed = (json(await this.run(["workspace", "list"])).workspaces ?? []) as Record<string, unknown>[];
     const panes = (json(await this.run(["pane", "list"])).panes ?? []) as Record<string, unknown>[];
+    const tabs = (json(await this.run(["tab", "list"])).tabs ?? []) as Record<string, unknown>[];
     return listed.map((w) => ({
       id: str(w.workspace_id),
       label: str(w.label),
       status: str(w.agent_status),
+      activeTab: str(w.active_tab_id),
+      tabs: tabs
+        .filter((t) => t.workspace_id === w.workspace_id)
+        .map((t) => ({ id: str(t.tab_id), label: str(t.label) || str(t.tab_id), number: typeof t.number === "number" ? t.number : 0, status: str(t.agent_status) || "unknown" })),
       panes: panes
         .filter((p) => p.workspace_id === w.workspace_id)
         .map((p) => ({
