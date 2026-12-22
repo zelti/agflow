@@ -145,4 +145,34 @@ describe("FileAuth", () => {
     clock += 10 * MINUTE;
     expect((await auth.login("valid-pass-12345", "10.0.0.1")).ok).toBe(true);
   });
+
+  test("a login survives a restart of the daemon, and the file holds no usable token", async () => {
+    let clock = 1_000_000;
+    const first = new FileAuth({ now: () => clock });
+    await first.setPassword("a-long-password");
+    const result = await first.login("a-long-password", "phone");
+    if (!result.ok) throw new Error("login failed");
+
+    const file = join(process.env.AGFLOW_HOME!, "config", "panel-sessions.json");
+    const saved = (await Bun.file(file).text());
+    expect(saved).not.toContain(result.token);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+
+    clock += 5 * MINUTE;
+    const restarted = new FileAuth({ now: () => clock });
+    expect(restarted.check(result.token)?.csrf).toBe(result.csrf);
+
+    restarted.logout(result.token);
+    expect(new FileAuth({ now: () => clock }).check(result.token)).toBeUndefined();
+  });
+
+  test("an idle session found on disk after a restart is not taken back", async () => {
+    let clock = 1_000_000;
+    const first = new FileAuth({ now: () => clock });
+    await first.setPassword("a-long-password");
+    const result = await first.login("a-long-password", "phone");
+    if (!result.ok) throw new Error("login failed");
+    clock += 31 * MINUTE;
+    expect(new FileAuth({ now: () => clock }).check(result.token)).toBeUndefined();
+  });
 });

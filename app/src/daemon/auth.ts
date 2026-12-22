@@ -1,5 +1,5 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -19,6 +19,13 @@ const AuthFileSchema = z.object({
   updatedAt: z.string().min(1).optional(),
 });
 
+const SessionsFileSchema = z.record(
+  z.string(),
+  z.object({ csrf: z.string().min(1), createdAtMs: z.number(), lastSeenAtMs: z.number() }),
+);
+/** How stale lastSeenAtMs may get on disk: the idle timeout is in minutes, so a minute off is harmless. */
+const SAVE_SEEN_EVERY_MS = 60 * 1000;
+
 interface SessionRecord {
   csrf: string;
   createdAtMs: number;
@@ -33,6 +40,8 @@ interface LockoutRecord {
 export interface FileAuthOptions {
   /** Override auth.json location (defaults to configDir()/auth.json). */
   filePath?: string;
+  /** Where logged-in panel sessions are kept across restarts (defaults to panel-sessions.json beside auth.json). */
+  sessionsPath?: string;
   /** Idle session timeout in minutes (default: 30). */
   idleMinutes?: number;
   /** Injectable clock in epoch milliseconds (default: Date.now). */
@@ -49,6 +58,11 @@ function randomToken(): string {
   return Buffer.from(bytes).toString("base64url");
 }
 
+/** What the sessions file keeps instead of the token itself. */
+function tokenKey(token: string): string {
+  return createHash("sha256").update(token).digest("base64url");
+}
+
 /** Constant-time CSRF token comparison. */
 export function verifyCsrf(expected: string, actual: string): boolean {
   if (!expected || !actual) return false;
@@ -62,17 +76,64 @@ export class FileAuth implements Auth {
   private readonly customFilePath?: string;
   private readonly idleMs: number;
   private readonly now: () => number;
-  private readonly sessions = new Map<string, SessionRecord>();
+  private readonly customSessionsPath?: string;
+  /**
+   * Logged-in sessions, keyed by the SHA-256 of their token: the file on disk never holds a token that works,
+   * so reading it does not let anyone in. Kept on disk (0600) so a restart of the daemon does not log the phone out.
+   */
+  private sessionsLoaded?: Map<string, SessionRecord>;
+  private lastSavedMs = 0;
   private readonly lockouts = new Map<string, LockoutRecord>();
 
   constructor(options: FileAuthOptions = {}) {
     this.customFilePath = options.filePath;
+    this.customSessionsPath = options.sessionsPath;
     this.idleMs = (options.idleMinutes ?? DEFAULT_IDLE_MINUTES) * 60 * 1000;
     this.now = options.now ?? (() => Date.now());
   }
 
   private getFilePath(): string {
     return this.customFilePath ?? join(configDir(), "auth.json");
+  }
+
+  private getSessionsPath(): string {
+    return this.customSessionsPath ?? join(dirname(this.getFilePath()), "panel-sessions.json");
+  }
+
+  private get sessions(): Map<string, SessionRecord> {
+    if (this.sessionsLoaded) return this.sessionsLoaded;
+    const loaded = new Map<string, SessionRecord>();
+    try {
+      const parsed = SessionsFileSchema.safeParse(JSON.parse(readFileSync(this.getSessionsPath(), "utf8")));
+      const nowMs = this.now();
+      if (parsed.success) {
+        for (const [key, s] of Object.entries(parsed.data)) {
+          if (nowMs - s.createdAtMs < MAX_SESSION_MS && nowMs - s.lastSeenAtMs < this.idleMs) loaded.set(key, { ...s });
+        }
+      }
+    } catch {
+      // No file yet, or a broken one: start with no sessions (the user logs in again).
+    }
+    this.sessionsLoaded = loaded;
+    return loaded;
+  }
+
+  private saveSessions(): void {
+    const path = this.getSessionsPath();
+    const dir = dirname(path);
+    const tmp = join(dir, `.panel-sessions.${process.pid}.${randomUUID()}.tmp`);
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(tmp, `${JSON.stringify(Object.fromEntries(this.sessions))}\n`, { encoding: "utf8", mode: 0o600 });
+      chmodSync(tmp, 0o600);
+      renameSync(tmp, path);
+      this.lastSavedMs = this.now();
+    } catch {
+      // Keeping sessions across restarts is a convenience: the in-memory sessions still work.
+      try {
+        unlinkSync(tmp);
+      } catch {}
+    }
   }
 
   private readHashSync(): string | undefined {
@@ -116,6 +177,7 @@ export class FileAuth implements Auth {
     }
 
     this.sessions.clear();
+    this.saveSessions();
   }
 
   async login(password: string, clientKey: string): Promise<LoginResult> {
@@ -159,7 +221,8 @@ export class FileAuth implements Auth {
     this.lockouts.delete(clientKey);
     const token = randomToken();
     const csrf = randomToken();
-    this.sessions.set(token, { csrf, createdAtMs: nowMs, lastSeenAtMs: nowMs });
+    this.sessions.set(tokenKey(token), { csrf, createdAtMs: nowMs, lastSeenAtMs: nowMs });
+    this.saveSessions();
     return {
       ok: true,
       token,
@@ -169,20 +232,23 @@ export class FileAuth implements Auth {
   }
 
   check(token: string): { csrf: string } | undefined {
-    const session = this.sessions.get(token);
+    const key = tokenKey(token);
+    const session = this.sessions.get(key);
     if (!session) return undefined;
 
     const nowMs = this.now();
     if (nowMs - session.createdAtMs >= MAX_SESSION_MS || nowMs - session.lastSeenAtMs >= this.idleMs) {
-      this.sessions.delete(token);
+      this.sessions.delete(key);
+      this.saveSessions();
       return undefined;
     }
 
     session.lastSeenAtMs = nowMs;
+    if (nowMs - this.lastSavedMs >= SAVE_SEEN_EVERY_MS) this.saveSessions();
     return { csrf: session.csrf };
   }
 
   logout(token: string): void {
-    this.sessions.delete(token);
+    if (this.sessions.delete(tokenKey(token))) this.saveSessions();
   }
 }
