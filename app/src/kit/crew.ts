@@ -3,7 +3,9 @@
 
 import { loadConf, projectRoot } from "./conf.ts";
 import { KitError } from "./session.ts";
+import { runCheck } from "./check.ts";
 import { runTicket } from "./ticket.ts";
+import { runWorktree } from "./worktree.ts";
 import { boardDescription } from "./boards/index.ts";
 
 export function runCrew(args: string[], env: NodeJS.ProcessEnv = process.env): number {
@@ -13,11 +15,16 @@ export function runCrew(args: string[], env: NodeJS.ProcessEnv = process.env): n
     switch (what) {
       case "ticket":
         return runTicket(rest, conf, env);
+      case "wt":
+      case "worktree":
+        return runWorktree(rest, conf, env);
+      case "check":
+        return runCheck(rest, conf, env);
       case "board-describe":
         console.log(boardDescription(conf));
         return 0;
       default:
-        process.stderr.write("usage: agflow crew ticket <command> … | agflow crew board-describe\n");
+        process.stderr.write("usage: agflow crew ticket|wt|check … | agflow crew board-describe\n");
         return 1;
     }
   } catch (error) {

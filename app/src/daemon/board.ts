@@ -105,7 +105,7 @@ export function parseShowOutput(stdout: string, fallbackNumber: number): ParsedT
   };
 }
 
-/** Extracts the created (or existing) worktree path printed by `core/worktree.sh create`. */
+/** Extracts the created (or existing) worktree path printed by `crew ticket take` (app/src/kit/worktree.ts). */
 export function parseTakeWorktreePath(stdout: string, projectPath: string, ticket: number): string {
   for (const rawLine of stdout.split(/\r?\n/)) {
     const folderMatch = /^Folder:\s*(.+)$/.exec(rawLine.trim());

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# agflow shared library. Sourced by crew, ticket.sh, worktree.sh and check.sh.
+# agflow shared library. Since kit 2.4 it loads the stack adapter for the agflow binary
+# (app/src/kit/stack.ts calls the adapter's af_* functions through it) and for the installer.
 #
 # Since 2.1 these scripts live once per machine (install-kit.sh puts them in
 # ~/.local/share/agflow/kit/<version>/), not in each project. The project is the one in

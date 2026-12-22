@@ -1,13 +1,10 @@
 // crew ticket: tickets on the board (kit 2.4: in TypeScript; was core/ticket.sh).
 
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { kitHome } from "../shared/kit.ts";
 import { boardFor } from "./boards/index.ts";
 import type { KitConf } from "./conf.ts";
 import { prCreate, prSummary } from "./host.ts";
 import { checkNumber, checkSession, KitError, sessionAuto, sessionId, sessionKind } from "./session.ts";
+import { create, remove } from "./worktree.ts";
 
 export const TICKET_USAGE = `Tickets on the board (the board adapter decides where they live).
 
@@ -30,22 +27,6 @@ leave it out: flow then uses <agent>-<4 chars of the session id>-t<n>, e.g. clau
   crew ticket publish                    ONLY when the user asked to deploy: open the release PR
   crew ticket published                  after the release PR is merged: close the published tickets
   crew ticket new [--number] "<title>" "<body>"  create a ticket; --number prints only its number`;
-
-/** The kit's bash scripts still used (worktree.sh until step 3): AF_HOME, else the installed kit. */
-function kitScript(name: string, env: NodeJS.ProcessEnv): string {
-  const dirs = [env.AF_HOME, env.AGFLOW_KIT, join(kitHome(), "current")].filter(Boolean) as string[];
-  const found = dirs.map((d) => join(d, name)).find((p) => existsSync(p));
-  if (!found) throw new KitError(`agflow: the kit's ${name} was not found (install the kit: install-kit.sh).`);
-  return found;
-}
-
-function worktree(conf: KitConf, env: NodeJS.ProcessEnv, ...args: string[]): number {
-  const res = spawnSync("bash", [kitScript("worktree.sh", env), ...args], {
-    stdio: "inherit",
-    env: { ...env, AF_ROOT: conf.root },
-  });
-  return res.status ?? 1;
-}
 
 const need = (value: string | undefined, what: string): string => {
   if (!value) throw new KitError(what);
@@ -102,7 +83,7 @@ export function runTicket(args: string[], conf: KitConf, env: NodeJS.ProcessEnv 
       b.take(n, session, branch);
       console.log(`Ticket #${n} taken by ${session} and moved to In Progress.`);
       console.log(`Session: ${session} (tell the user, so they can name their terminal tab the same).`);
-      return worktree(conf, env, "create", n, branch);
+      return create(conf, n, branch, env);
     }
     case "release": {
       const n = checkNumber(rest[0]);
@@ -120,7 +101,7 @@ export function runTicket(args: string[], conf: KitConf, env: NodeJS.ProcessEnv 
       return 0;
     }
     case "finish":
-      return worktree(conf, env, "delete", checkNumber(rest[0]));
+      return remove(conf, checkNumber(rest[0]), env);
     case "block": {
       const n = checkNumber(rest[0]);
       board().block(n, need(rest[1], "Missing the question for the user"));

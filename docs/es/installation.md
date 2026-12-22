@@ -113,9 +113,8 @@ Para actualizar solo el kit, sin tocar ningún proyecto: `./install-kit.sh`. Par
 |---|---|---|
 | **bash 4+** | todos los scripts | está en cualquier Linux y los agentes lo ejecutan sin instalar nada |
 | **git** | ramas y, sobre todo, **worktrees** | los worktrees dan varias copias de trabajo, cada una en su rama, con un mismo historial: la base de "un cuarto por ticket" |
-| **python3** | leer y escribir JSON, rellenar plantillas, el tablero local | bash es malo con JSON y separando bien una línea de comandos; python viene en casi todo Linux y no necesita librerías extra |
-| **flock** | solo para el tablero `local` | si dos agentes toman el mismo ticket en el mismo segundo, hace que uno espere y gane solo uno |
-| **agflow** (el programa del panel, `~/.local/bin/agflow`) | el guardia de comandos de Antigravity (desde 2.2) | las reglas del guardia corren en él, unas 2,5 veces más rápido que bash con python3; sin él, el guardia rechaza todos los comandos |
+| **python3** | el instalador: leer y escribir JSON, rellenar plantillas (hasta que pase al binario) | bash es malo con JSON y separando bien una línea de comandos; python viene en casi todo Linux y no necesita librerías extra |
+| **agflow** (el programa del panel, `~/.local/bin/agflow`) | el guardia de comandos (desde 2.2) y, desde 2.4, los tickets, tableros, worktrees, el chequeo y el gancho de parada | un solo programa tipado en vez de bash con python3; `.agflow/crew` le reenvía. Sin él, el guardia rechaza todos los comandos y `crew` dice que lo instales |
 
 ### Según el tablero
 

@@ -113,9 +113,8 @@ To update the kit alone, without touching any project: `./install-kit.sh`. To go
 |---|---|---|
 | **bash 4+** | all the scripts | it's on every Linux and agents run it with nothing to install |
 | **git** | branches and, above all, **worktrees** | worktrees give several working copies, each on its branch, sharing one history: the basis of "one room per ticket" |
-| **python3** | reading and writing JSON, filling templates, the local board | bash is bad at JSON and at splitting command lines correctly; python ships with almost every Linux and needs no extra libraries |
-| **flock** | only for the `local` board | if two agents take the same ticket in the same second, it makes one wait so only one wins |
-| **agflow** (the panel's program, `~/.local/bin/agflow`) | Antigravity's command guard (since 2.2) | the guard's rules run in it, about 2.5× faster than bash with python3; without it the guard denies every command |
+| **python3** | the installer: reading and writing JSON, filling templates (until it moves to the binary) | bash is bad at JSON and at splitting command lines correctly; python ships with almost every Linux and needs no extra libraries |
+| **agflow** (the panel's program, `~/.local/bin/agflow`) | the command guard (since 2.2), and since 2.4 the tickets, boards, worktrees, the check and the stop hook | one typed program instead of bash with python3; `.agflow/crew` forwards to it. Without it the guard denies every command and `crew` says to install it |
 
 ### Depending on the board
 

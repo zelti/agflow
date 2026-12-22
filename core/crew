@@ -6,15 +6,25 @@
 #   .agflow/crew check <n> [--force]  checks what ticket <n> changed
 #   .agflow/crew version
 #
-# Run it from the main repository folder or from any worktree.
+# Run it from the main repository folder or from any worktree. Since kit 2.4 the commands run in
+# the agflow binary (app/src/kit/); this forwards to it. The stack adapters (adapters/) and lib.sh
+# stay here until they move too.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "${1:-}" in
-    ticket) shift; exec bash "$here/ticket.sh" "$@" ;;
-    wt | worktree) shift; exec bash "$here/worktree.sh" "$@" ;;
-    check) shift; exec bash "$here/check.sh" "$@" ;;
+    ticket | wt | worktree | check)
+        # shellcheck source=agflow-bin.sh
+        source "$here/agflow-bin.sh"
+        bin="$(agflow_bin)"
+        if [[ -z "$bin" ]]; then
+            echo "agflow: the agflow binary is not installed, and since kit 2.4 the crew commands run in it. Install agflow (see its README) or set AGFLOW_BIN." >&2
+            exit 1
+        fi
+        export AF_HOME="$here"
+        exec "$bin" crew "$@"
+        ;;
     version | --version) cat "$here/VERSION" 2>/dev/null || cat "$here/../VERSION" 2>/dev/null || echo unknown ;;
     *)
         sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'

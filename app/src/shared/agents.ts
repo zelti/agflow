@@ -9,6 +9,13 @@ export interface GuardDecision {
   reason?: string;
 }
 
+/** How a Stop hook answers: let the agent stop, or keep it working with a reason. */
+export interface StopReply {
+  stdout?: string;
+  stderr?: string;
+  exitCode: number;
+}
+
 export interface ModelOption {
   /** The id the agent expects. */
   id: string;
@@ -36,6 +43,8 @@ export interface AgentInfo {
   resumeCommand(cwd: string, acpSessionId: string): string;
   /** Formats a PreToolUse guard decision into the JSON protocol this agent expects on stdout. */
   formatGuardReply(result: GuardDecision): string;
+  /** Answers the Stop hook: undefined lets the agent stop, a reason keeps it working. */
+  formatStopReply(keepWorking?: string): StopReply;
 }
 
 export const AGENTS: Record<AgentKind, AgentInfo> = {
@@ -56,6 +65,11 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     resumeCommand: (cwd, id) => `cd ${cwd} && agy --conversation ${id}`,
     formatGuardReply: (result) =>
       JSON.stringify(result.reason ? { decision: result.decision, reason: result.reason } : { decision: result.decision }),
+    // Always exit 0; the decision goes in JSON on stdout.
+    formatStopReply: (reason) => ({
+      stdout: `${JSON.stringify(reason === undefined ? { decision: "stop" } : { decision: "continue", reason })}\n`,
+      exitCode: 0,
+    }),
   },
   claude: {
     kind: "claude",
@@ -81,6 +95,8 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
         },
       });
     },
+    // exit 0 lets it stop; exit 2 with the reason on stderr keeps it working.
+    formatStopReply: (reason) => (reason === undefined ? { exitCode: 0 } : { stderr: `${reason}\n`, exitCode: 2 }),
   },
 };
 

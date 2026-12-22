@@ -63,6 +63,10 @@ async function main(argv: string[]): Promise<void> {
     const { runGuardHook } = await import("../hooks/cli.ts");
     process.exit(runGuardHook(argv[2]));
   }
+  if (argv[0] === "hook" && argv[1] === "stop") {
+    const { runStopHook } = await import("../hooks/stop.ts");
+    process.exit(runStopHook(argv[2]));
+  }
   // The kit's TypeScript commands (crew ticket …), forwarded by the project's .agflow/crew.
   if (argv[0] === "crew") {
     const { runCrew } = await import("../kit/crew.ts");

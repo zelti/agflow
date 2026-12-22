@@ -26,6 +26,8 @@ flowchart LR
 
 ## 1. The inspector (`on-stop.sh`)
 
+Since kit 2.4 `on-stop.sh` forwards the event to the agflow binary (`agflow hook stop <agent>`, `app/src/hooks/stop.ts`); without the binary it lets the agent stop.
+
 ### What it does, step by step
 
 1. **Works out which ticket the agent is on.** First from the current folder: if it's `.worktrees/t12`, the ticket is 12. If not, it looks for the last mention of `.worktrees/t<n>` in the conversation transcript.
