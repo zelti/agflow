@@ -118,7 +118,7 @@ El instalador escribe en `AGENTS.md` y `CLAUDE.md` (los archivos que los agentes
 | 2. Adaptador de stack | agflow, uno por stack | cómo instalar, probar, formatear, compilar y servir un cuarto |
 | 3. Proyecto | cada proyecto | qué es, reglas de negocio, idioma de commits e interfaz |
 
-Más el **adaptador de tablero**, que se elige por proyecto y no depende del stack. Cuando mejoras el flujo corres `update.sh` en cada proyecto y solo cambian las partes del flujo.
+Más el **adaptador de tablero**, que se elige por proyecto y no depende del stack. Al cargar un adaptador o un tablero, `lib.sh` valida que estén definidas todas las funciones obligatorias de su contrato (`AF_ADAPTER_API` / `AF_BOARD_API`, ver [adapters.md](../adapters.md) y [boards.md](../boards.md)) y falla al instante si falta alguna. Cuando mejoras el flujo corres `update.sh` en cada proyecto y solo cambian las partes del flujo.
 
 ## Por qué un repositorio aparte
 

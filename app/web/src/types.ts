@@ -1,4 +1,5 @@
-// The daemon's contract, shared with the web app as types only.
+// The daemon's contract, shared with the web app.
+export { AGENT_KINDS, POOLS, ROLES } from "../../src/shared/types.ts";
 export type {
   AgentKind,
   Pool,
@@ -11,6 +12,8 @@ export type {
   SessionEvent,
   StoredEvent,
 } from "../../src/shared/types.ts";
+export { AGENTS, agentInfo } from "../../src/shared/agents.ts";
+export { ROLE_POLICIES, policy } from "../../src/shared/roles.ts";
 
 import type { Project, QuotaSnapshot, SessionInfo, PermissionRequest } from "../../src/shared/types.ts";
 

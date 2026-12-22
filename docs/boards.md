@@ -23,7 +23,7 @@ Same everywhere, configurable in `.agflow.conf`:
 
 ## Contract
 
-Functions are prefixed `bd_`. List functions print one ticket per line as `#<n><TAB><title>`, sorted by number.
+Functions are prefixed `bd_`. List functions print one ticket per line as `#<n><TAB><title>`, sorted by number. `core/lib.sh` validates all required functions (`AF_BOARD_API`) immediately after sourcing the board and stops with a clear error if any are missing; only `bd_show` is optional.
 
 | Function | Purpose |
 |---|---|
@@ -40,7 +40,7 @@ Functions are prefixed `bd_`. List functions print one ticket per line as `#<n><
 | `bd_new title body` | create a ticket in Todo, print **only** its number |
 | `bd_comment n text` | comment |
 | `bd_block n text` | comment + blocked |
-| `bd_unblock n` | remove blocked (optional) |
+| `bd_unblock n` | remove blocked |
 | `bd_show n` | print a ticket (optional; `local` needs it because it has no UI) |
 | `bd_summary` | one-call summary: available, in progress (with owner and last update), blocked, in-develop. Core appends the open PRs |
 

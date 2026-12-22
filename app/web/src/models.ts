@@ -1,14 +1,17 @@
-import type { AgentKind } from "./types.ts";
+import { AGENTS, AGENT_KINDS, type AgentKind } from "./types.ts";
 
 /** Model presets offered when starting a session. An empty value keeps the daemon's configured default. */
 export const MODEL_PRESETS: { value: string; agent?: AgentKind; model?: string; label: string }[] = [
   { value: "", label: "" },
-  { value: "agy:gemini-4-hydrogen-medium", agent: "agy", model: "gemini-4-hydrogen-medium", label: "Antigravity · Hydrogen" },
-  { value: "agy:gemini-4-neon-medium", agent: "agy", model: "gemini-4-neon-medium", label: "Antigravity · Neon" },
-  { value: "agy:claude-opus-5-5-medium", agent: "agy", model: "claude-opus-5-5-medium", label: "Antigravity · Opus" },
-  { value: "claude:sonnet", agent: "claude", model: "sonnet", label: "Claude Code · Sonnet" },
-  { value: "claude:opus", agent: "claude", model: "opus", label: "Claude Code · Opus" },
-  { value: "claude:haiku", agent: "claude", model: "haiku", label: "Claude Code · Haiku" },
+  ...AGENT_KINDS.flatMap((kind) => {
+    const agent = AGENTS[kind];
+    return agent.models.map((model) => ({
+      value: `${kind}:${model.id}`,
+      agent: kind,
+      model: model.id,
+      label: `${agent.label} · ${model.label}`,
+    }));
+  }),
 ];
 
 export function presetBody(value: string): { agent?: AgentKind; model?: string } {

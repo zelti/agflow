@@ -4,7 +4,7 @@ import SignIcon from "./SignIcon.vue";
 import Icon from "./Icon.vue";
 import { t, ago } from "../i18n.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
-import type { SessionInfo } from "../types.ts";
+import { AGENTS, type SessionInfo } from "../types.ts";
 
 defineProps<{ session: SessionInfo }>();
 </script>
@@ -22,7 +22,7 @@ defineProps<{ session: SessionInfo }>();
     <span class="min-w-0 flex-1">
       <span class="block truncate text-[1.05rem] font-bold">{{ where(session) }}</span>
       <span class="block text-[0.88rem] leading-snug text-ink-2 sm:truncate">
-        {{ t(`role.${session.role}`) }} · <span class="max-sm:hidden">{{ `${session.choice.agent === "agy" ? "Antigravity" : "Claude"}\u00a0` }}</span>{{ modelLabel(session.choice.model) }}
+        {{ t(`role.${session.role}`) }} · <span class="max-sm:hidden">{{ `${AGENTS[session.choice.agent].shortLabel}\u00a0` }}</span>{{ modelLabel(session.choice.model) }}
       </span>
     </span>
     <span class="shrink-0 text-right">
