@@ -96,6 +96,24 @@ async function resume() {
   }
 }
 
+/** A ticket session that failed before its agent got going starts again, in the same worktree. */
+const retryPreset = ref("");
+const retrying = ref(false);
+const canRetry = computed(() => !!info.value?.ticket && !info.value.acpSessionId && state.value === "failed");
+async function retry() {
+  retrying.value = true;
+  error.value = "";
+  try {
+    const next = await api.post<SessionInfo>(`/sessions/${encodeURIComponent(props.id)}/retry`, retryPreset.value ? presetBody(retryPreset.value) : {});
+    await panel.refresh();
+    await router.push(`/sessions/${next.id}`);
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    retrying.value = false;
+  }
+}
+
 async function send() {
   const text = draft.value.trim();
   if (!text || sending.value) return;
@@ -422,6 +440,18 @@ function toolSign(status?: string) {
         <Icon name="run" /> {{ resuming ? t("session.resuming") : t("session.resume") }}
       </button>
     </div>
+    <div v-if="!open && canRetry" class="mt-3 flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.95rem]">
+      <p>{{ t("session.retryHint") }}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="retry-model" class="sr-only">{{ t("project.model") }}</label>
+        <select id="retry-model" v-model="retryPreset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
+          <option value="">{{ t("session.retrySame") }}</option>
+          <ModelOptions />
+        </select>
+        <button class="btn btn-ink" type="button" :disabled="retrying" @click="retry"><Icon name="run" /> {{ retrying ? t("session.retrying") : t("session.retry") }}</button>
+      </div>
+    </div>
+    <p v-if="!open && error" role="alert" class="mt-3 text-[0.9rem] font-bold text-stop">{{ error }}</p>
   </main>
 
   <!-- Composer -->
