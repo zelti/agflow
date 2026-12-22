@@ -4,16 +4,29 @@ import { execFile } from "node:child_process";
 import { isObject, str } from "../acp.ts";
 import { AGENTS } from "../../shared/agents.ts";
 import { AgyQuotaReader } from "../quota.ts";
+import { kitHome } from "../../shared/kit.ts";
 import type { AgentDriver } from "./driver.ts";
 
 const reader = new AgyQuotaReader();
 
+/**
+ * Folders a session needs besides its own: Antigravity runs the commands of its Claude models in a sandbox that only
+ * sees the workspace, so a session in a ticket's worktree also gets the main checkout (where the worktree's git
+ * data lives) and the installed kit (.agflow/crew runs from there).
+ */
+export function workspaceDirs(cwd: string | undefined): string[] {
+  if (!cwd) return [];
+  const main = cwd.includes("/.worktrees/") ? cwd.slice(0, cwd.indexOf("/.worktrees/")) : undefined;
+  return [...(main ? [main] : []), kitHome()];
+}
+
 export const agyDriver: AgentDriver = {
   ...AGENTS.agy,
-  command() {
+  command(cwd) {
     // AGFLOW_AGY_ACP replaces the whole command (tests use a fake agent).
     const override = process.env.AGFLOW_AGY_ACP;
-    return { command: override ?? "agy", args: override ? [] : ["acp"] };
+    if (override) return { command: override, args: [] };
+    return { command: "agy", args: ["acp", ...workspaceDirs(cwd).flatMap((dir) => ["--add-dir", dir])] };
   },
   // ACP sessions start in mode "default" whatever the user's settings say, so the mode is always set. Read-only
   // sessions stay in "default": the user's auto settings may let the agent act without asking, so the daemon sets

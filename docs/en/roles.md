@@ -76,10 +76,11 @@ The planner ends its plan with an estimate block (size S/M/L/XL, risk, areas, fi
 
 - the level comes from the size; high risk, sensitive areas (database, auth, payments, security, infrastructure), more than 8 files or a sensitive ticket raise it, never lower it;
 - each pool counts as the lower of its 5-hour and weekly windows: over 30% it's used, 15–30% avoided, under 15% kept in reserve (only by hand);
-- Claude Code (a small Pro pool) is spared on big tickets while Antigravity's Claude has quota;
+- Claude inside Antigravity plans and reviews but never builds: Antigravity runs its Claude models' commands in a sandbox with no network, Docker or `~/.local/bin`, so they cannot push, open a PR or run the stack's tools;
+- Claude Code (a small Pro pool) is spared on big tickets;
 - the planner works one level up, capped at "high".
 
-On the project page, **Who does it?** shows the suggestion and why; tapping **Run** once shows who would build it, and the second tap confirms. With no model picked, Plan and Run use the suggestion; a model picked in the list, or a manual choice on the ticket (`plan: agy:claude/claude-opus-5-5-medium` or `work: claude-code/sonnet:high` inside the block), wins. From the terminal: `agflow suggest <project> <n>`; the coordinator runs it too and offers its suggestion first.
+On the project page, tapping **Plan** or **Run** on a ticket opens a confirmation with who would do it (the suggestion), its own model picker and the quota; nothing starts until you confirm. With no model picked there, the suggestion is used; a model picked there, or a manual choice on the ticket (`plan: agy:claude/claude-opus-5-5-medium` or `work: claude-code/sonnet:high` inside the block), wins. From the terminal: `agflow suggest <project> <n>`; the coordinator runs it too and offers its suggestion first.
 
 ### When the quota runs out, and the safety brake
 
