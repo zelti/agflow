@@ -99,7 +99,15 @@ async function resume() {
 /** A ticket session that failed before its agent got going starts again, in the same worktree. */
 const retryPreset = ref("");
 const retrying = ref(false);
-const canRetry = computed(() => !!info.value?.ticket && !info.value.acpSessionId && state.value === "failed");
+/** The session that took this one's place: the same ticket and role, started later, still open. */
+const replacedBy = computed(() => {
+  const me = info.value;
+  if (!me?.ticket || open.value) return undefined;
+  return panel.status.sessions.find(
+    (s) => s.id !== me.id && s.project === me.project && s.ticket === me.ticket && s.role === me.role && s.createdAt > me.createdAt && s.state !== "closed" && s.state !== "failed",
+  );
+});
+const canRetry = computed(() => !!info.value?.ticket && !info.value.acpSessionId && state.value === "failed" && !replacedBy.value);
 async function retry() {
   retrying.value = true;
   error.value = "";
@@ -108,6 +116,9 @@ async function retry() {
     await panel.refresh();
     await router.push(`/sessions/${next.id}`);
   } catch (e) {
+    // A slow start can lose the answer while the new session runs: if it is there, go to it.
+    await panel.refresh();
+    if (replacedBy.value) return void (await router.push(`/sessions/${replacedBy.value.id}`));
     error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
   } finally {
     retrying.value = false;
@@ -440,7 +451,16 @@ function toolSign(status?: string) {
         <Icon name="run" /> {{ resuming ? t("session.resuming") : t("session.resume") }}
       </button>
     </div>
-    <div v-if="!open && canRetry" class="mt-3 flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.95rem]">
+    <div v-if="replacedBy" class="mt-3 flex flex-wrap items-center gap-3 border-[3px] border-ink bg-white p-3 text-[0.95rem]" role="status">
+      <SignIcon sign="safe" :size="24" />
+      <p class="min-w-0 flex-1 font-bold">{{ t("session.replaced") }}</p>
+      <RouterLink :to="`/sessions/${replacedBy.id}`" class="btn btn-ink"><Icon name="run" /> {{ t("session.replacedGo") }}</RouterLink>
+    </div>
+    <div v-if="retrying" class="mt-3 flex items-center gap-3 border-[3px] border-ink bg-white p-3 text-[0.95rem] font-bold" role="status">
+      <span class="size-5 animate-spin rounded-full border-[3px] border-ink border-t-transparent" aria-hidden="true"></span>
+      <span>{{ t("session.relaunching") }}</span>
+    </div>
+    <div v-else-if="!open && canRetry" class="mt-3 flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.95rem]">
       <p>{{ t("session.retryHint") }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <label for="retry-model" class="sr-only">{{ t("project.model") }}</label>
