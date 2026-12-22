@@ -12,7 +12,8 @@ export type {
   SessionEvent,
   StoredEvent,
 } from "../../src/shared/types.ts";
-export { AGENTS, agentInfo, modelLabel } from "../../src/shared/agents.ts";
+export { AGENTS, agentInfo, atLevel, modelLabel } from "../../src/shared/agents.ts";
+export type { ModelLevel } from "../../src/shared/agents.ts";
 export { ROLE_POLICIES, policy } from "../../src/shared/roles.ts";
 export type { Estimate, Suggestion } from "../../src/shared/balancer.ts";
 

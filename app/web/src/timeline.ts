@@ -88,9 +88,56 @@ export class Timeline {
 }
 
 /** Agent text split into prose and fenced code blocks. */
-export function blocks(text: string): { code: boolean; text: string }[] {
-  const parts = text.split(/^```[^\n]*\n?/m);
-  return parts.map((part, index) => ({ code: index % 2 === 1, text: index % 2 === 1 ? part.replace(/\n$/, "") : part.trim() })).filter((b) => b.text);
+export function blocks(text: string): { code: boolean; text: string; boxed?: boolean }[] {
+  // split with a capture group: prose, fence language, code, prose, fence language, code, ...
+  const parts = text.split(/^```([^\n]*)\n?/m);
+  const out: { code: boolean; text: string; boxed?: boolean }[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const prose = parts[i]!.trim();
+    if (prose) out.push({ code: false, text: prose });
+    if (i + 1 >= parts.length) break;
+    const lang = parts[i + 1]!.trim().toLowerCase();
+    // The code runs to the next fence: it is the next prose slot, so skip one more.
+    const code = (parts[i + 2] ?? "").replace(/\n$/, "");
+    i += 2;
+    if (!code) continue;
+    // A markdown fence (often a ticket or PR body the agent shows) reads better formatted, in a box.
+    out.push(lang === "markdown" || lang === "md" ? { code: false, text: code.trim(), boxed: true } : { code: true, text: code });
+  }
+  return out;
+}
+
+/** One line of prose: a heading, a list item (bulleted or numbered, with its indent), a quote, or plain text. */
+export interface Line {
+  kind: "heading" | "bullet" | "number" | "quote" | "text";
+  text: string;
+  /** Heading level 1-6, or the list item's nesting (0 = top). */
+  level: number;
+  /** A numbered item's number, as written. */
+  mark?: string;
+}
+
+/** The block-level markdown agents use: # headings, - / * / 1. lists, > quotes; other lines stay as text. */
+export function lines(text: string): Line[] {
+  const out: Line[] = [];
+  for (const raw of text.split("\n")) {
+    const heading = /^(#{1,6})\s+(.*)$/.exec(raw);
+    const bullet = /^(\s*)[-*+]\s+(.*)$/.exec(raw);
+    const number = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(raw);
+    const quote = /^>\s?(.*)$/.exec(raw);
+    if (heading) out.push({ kind: "heading", level: heading[1]!.length, text: heading[2]! });
+    else if (bullet) out.push({ kind: "bullet", level: Math.floor(bullet[1]!.length / 2), text: bullet[2]! });
+    else if (number) out.push({ kind: "number", level: Math.floor(number[1]!.length / 2), mark: number[2]!, text: number[3]! });
+    else if (quote) out.push({ kind: "quote", level: 0, text: quote[1]! });
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(raw)) continue;
+    else {
+      const last = out.at(-1);
+      // A paragraph's lines join; a blank line starts a new one.
+      if (raw.trim() && last?.kind === "text" && last.text) last.text += `\n${raw}`;
+      else out.push({ kind: "text", level: 0, text: raw.trim() });
+    }
+  }
+  return out.filter((line, i, all) => line.text || (i > 0 && all[i - 1]!.text));
 }
 
 /** Prose split into plain runs and `inline code`. */

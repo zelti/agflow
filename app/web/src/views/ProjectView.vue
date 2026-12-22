@@ -3,13 +3,14 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
+import ModelOptions from "../components/ModelOptions.vue";
 import KitBadge from "../components/KitBadge.vue";
 import SignIcon from "../components/SignIcon.vue";
 import SessionPlate from "../components/SessionPlate.vue";
 import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
-import { MODEL_PRESETS, presetBody } from "../models.ts";
+import { presetBody } from "../models.ts";
 import { AGENTS, modelLabel, policy, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
@@ -202,6 +203,7 @@ async function updateKit() {
             </details>
           </div>
           <button
+            v-if="projectKitInfo?.needsUpdate || armingKit || updatingKit"
             type="button"
             class="btn"
             :class="armingKit ? 'bg-safe-ink text-white border-safe-ink' : 'btn-line'"
@@ -266,7 +268,8 @@ async function updateKit() {
             <div class="flex flex-wrap items-center gap-2 p-2">
               <label for="model" class="sr-only">{{ t("project.model") }}</label>
               <select id="model" v-model="preset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
-                <option v-for="p in MODEL_PRESETS" :key="p.value" :value="p.value">{{ p.value ? p.label : `${t("project.model")}: ${t("project.modelDefault")}` }}</option>
+                <option value="">{{ `${t("project.model")}: ${t("project.modelDefault")}` }}</option>
+                <ModelOptions />
               </select>
               <button type="submit" class="btn btn-ink" :disabled="busy || !question.trim()"><Icon name="chat" /> {{ t(current.action) }}</button>
             </div>
@@ -314,7 +317,7 @@ async function updateKit() {
                       <label :for="`pick-${ticket.number}`" class="block font-bold">{{ t(opening.role === "planner" ? "suggest.plan" : "suggest.work") }}</label>
                       <select :id="`pick-${ticket.number}`" v-model="ticketPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
                         <option value="" :disabled="!s">{{ s ? t("suggest.suggested", { who: who(s) }) : t("suggest.none") }}</option>
-                        <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+                        <ModelOptions />
                       </select>
                       <p v-if="s" class="mt-1 text-[0.82rem] text-ink-2">{{ t("suggest.quota", { pools: quotaLine(s) }) }}</p>
                     </template>

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
+import ModelOptions from "../components/ModelOptions.vue";
 import SignIcon from "../components/SignIcon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
 import { api, ApiError, followEvents } from "../api.ts";
@@ -10,7 +11,7 @@ import { useRouter } from "vue-router";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
-import { Timeline, blocks, inline, toolTitle } from "../timeline.ts";
+import { Timeline, blocks, inline, lines, toolTitle } from "../timeline.ts";
 import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState } from "../types.ts";
 
 const props = defineProps<{ id: string }>();
@@ -272,9 +273,26 @@ function toolSign(status?: string) {
         <div v-else-if="item.kind === 'agent'" class="max-w-[68ch]">
           <template v-for="(block, i) in blocks(item.text)" :key="i">
             <pre v-if="block.code" class="my-2 overflow-x-auto border-2 border-ink bg-white p-3 font-mono text-[0.85rem] leading-relaxed">{{ block.text }}</pre>
-            <p v-else class="my-2 whitespace-pre-wrap break-words text-[1.02rem] leading-relaxed">
-              <template v-for="(run, j) in inline(block.text)" :key="j"><code v-if="run.kind === 'code'" class="bg-plate-2 px-1 py-px font-mono text-[0.9em]">{{ run.text }}</code><strong v-else-if="run.kind === 'bold'" class="font-bold">{{ run.text }}</strong><a v-else-if="run.kind === 'link'" :href="run.href" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2">{{ run.text }}</a><template v-else>{{ run.text }}</template></template>
-            </p>
+            <div v-else class="my-2 text-[1.02rem] leading-relaxed" :class="block.boxed ? 'border-2 border-ink bg-white px-3 py-1' : ''">
+              <template v-for="(line, k) in lines(block.text)" :key="k">
+                <component
+                  :is="line.kind === 'heading' ? `h${Math.min(line.level + 2, 6)}` : line.kind === 'quote' ? 'blockquote' : 'p'"
+                  class="whitespace-pre-wrap break-words"
+                  :class="{
+                    'mt-3 mb-1 font-bold': line.kind === 'heading',
+                    'text-[1.15rem]': line.kind === 'heading' && line.level <= 2,
+                    'my-1.5': line.kind === 'text',
+                    'my-0.5 flex gap-2': line.kind === 'bullet' || line.kind === 'number',
+                    'my-1 border-l-4 border-rule pl-3 text-ink-2': line.kind === 'quote',
+                  }"
+                  :style="line.kind === 'bullet' || line.kind === 'number' ? { paddingLeft: `${line.level * 1.25}rem` } : undefined"
+                >
+                  <span v-if="line.kind === 'bullet'" class="shrink-0 font-bold" aria-hidden="true">•</span>
+                  <span v-else-if="line.kind === 'number'" class="shrink-0 font-bold tabular-nums">{{ line.mark }}.</span>
+                  <span class="min-w-0"><template v-for="(run, j) in inline(line.text)" :key="j"><code v-if="run.kind === 'code'" class="bg-plate-2 px-1 py-px font-mono text-[0.9em] [overflow-wrap:anywhere]">{{ run.text }}</code><strong v-else-if="run.kind === 'bold'" class="font-bold">{{ run.text }}</strong><a v-else-if="run.kind === 'link'" :href="run.href" target="_blank" rel="noopener noreferrer" class="underline decoration-2 underline-offset-2">{{ run.text }}</a><template v-else>{{ run.text }}</template></template></span>
+                </component>
+              </template>
+            </div>
           </template>
         </div>
 
@@ -328,7 +346,7 @@ function toolSign(status?: string) {
             <div class="flex flex-wrap items-center gap-2">
               <label :for="`handoff-${item.key}`" class="sr-only">{{ t("project.model") }}</label>
               <select :id="`handoff-${item.key}`" v-model="handoffPreset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
-                <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+                <ModelOptions />
               </select>
               <button class="btn btn-ink" :disabled="handingOff" @click="handoff"><Icon name="run" /> {{ t("paused.handoffGo") }}</button>
             </div>
@@ -377,7 +395,7 @@ function toolSign(status?: string) {
         <label for="review-pick" class="mt-2 block font-bold">{{ t("settings.reviewWho") }}</label>
         <select id="review-pick" v-model="reviewPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
           <option value="">{{ t("settings.reviewSuggested") }}</option>
-          <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+          <ModelOptions />
         </select>
         <div class="mt-3 grid grid-cols-2 gap-2">
           <button class="btn btn-line" type="button" @click="reviewOpen = false">{{ t("suggest.cancel") }}</button>
