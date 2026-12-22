@@ -185,9 +185,6 @@ export const PLAN_TABLE: Record<0 | 1 | 2, Record<Pool, Candidate>> = {
 
 // --- quota -------------------------------------------------------------------------------------
 
-/** Pools whose models cannot build a ticket (see the rule in suggest()). */
-export const UNFIT_TO_BUILD: readonly Pool[] = ["agy:claude"];
-
 /** Whose models each pool runs: a second opinion should come from the other company. */
 export const POOL_VENDOR: Record<Pool, "google" | "anthropic"> = {
   "agy:gemini": "google",
@@ -238,9 +235,6 @@ export function suggest(input: BalanceInput): Suggestion | undefined {
   const table: Record<Pool, Candidate> = role === "worker" ? WORK_TABLE[level] : PLAN_TABLE[level as 0 | 1 | 2];
   let candidates = POOLS.map((pool) => ({ ...table[pool], pool, standing: pools.find((p) => p.pool === pool)! }));
 
-  // Rule: Antigravity runs its Claude models' commands in a sandbox with no network, Docker or ~/.local/bin, so they
-  // cannot push, open a PR or run a stack's tools: they plan and review, they do not build.
-  if (role === "worker") candidates = candidates.filter((c) => !UNFIT_TO_BUILD.includes(c.pool));
   // Rule: never what the user excluded.
   candidates = candidates.filter((c) => !excluded.has(c.model) && !excluded.has(c.pool));
   // Rule: a pool under 15% is a reserve: only by hand.

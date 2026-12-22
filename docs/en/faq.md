@@ -48,6 +48,10 @@ That's why the important parts aren't just instructions:
 
 What remains instruction-only (working inside its room, writing the plan) is reinforced by the hook, which finds the ticket from the room's folder.
 
+## Antigravity says it cannot see the repository, the kit or the network
+
+In auto mode (the one agflow's workers use) Antigravity runs commands in a sandbox that sees only the workspace and has no network, Docker or `~/.local/bin`. agflow adds the main checkout and the kit to the workspace (`--add-dir`), and the kit's rules (2.9+) tell the agent to run `.agflow/crew`, `gh`, `git fetch/pull/push` and the stack's host tools (`forge`, `docker`) outside the sandbox, each on its own. The command guard applies the same inside and outside. If a worker in a project with an older kit stops for this, update the project's kit.
+
 ## Does it work in cloud sessions?
 
 Not fully. A cloud session needs the stack installed (PHP, Postgres…), and it doesn't load the repository's hooks and blocks the same way. It's on the list of ideas.

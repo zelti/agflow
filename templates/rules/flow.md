@@ -50,6 +50,16 @@ All agents open in the main repo folder. It stays on `{{INTEGRATION_BRANCH}}`, u
 - **Coordinate:** with the `agflow-coordinate` skill, on the user's request, one session reviews the board, turns requests into well-defined tickets and publishes when asked. It doesn't code tickets.
 - **One session per ticket:** when the ticket is finished, close the session. Long conversations cost more tokens on every message.
 
+### Antigravity's terminal sandbox
+
+In Antigravity's auto mode your commands run in a sandbox that sees only the workspace (plus the main checkout and the kit agflow adds) and has no network, no Docker and no programs from `~/.local/bin`. This project's rules tell you to run these **outside the sandbox** (`BypassSandbox: true`), because they need those things:
+
+- `.agflow/crew …` (every subcommand: it reads the board, runs the stack's tools and the checks);
+- `gh …`, and git commands that reach the remote: `git fetch`, `git pull`, `git push`;
+- the stack's own host tools named in the stack notes below.
+
+Run each of them as its own command, not chained with `&&` or `;` to other steps, so only that step leaves the sandbox. Everything else (reading and editing files, local git such as `status`, `diff`, `add`, `commit`) stays in the sandbox. If a command fails with a sandbox error (a path that exists is missing, no network, command not found), run that one step again outside the sandbox. The command guard and the blocks above apply the same inside and outside the sandbox. In Claude Code this section does not apply.
+
 ### Rules to not step on each other
 
 - Don't switch branches or run `git stash`, `reset` or `checkout` in the main folder or in a worktree that isn't yours (`.agflow/crew wt list` shows them).

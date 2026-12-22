@@ -38,6 +38,10 @@ En parte:
 - La **imposición automática** (hook al terminar, bloqueos) solo está conectada para Claude Code y Antigravity.
 - Los nombres de sesión aceptan cualquier tipo de agente (`AF_AGENT=codex`).
 
+## Antigravity dice que no ve el repositorio, el kit o internet
+
+En modo auto (el que usan los ejecutores de agflow) Antigravity corre los comandos en un sandbox que solo ve la carpeta de trabajo y no tiene internet, Docker ni `~/.local/bin`. agflow suma el repositorio principal y el kit a la carpeta de trabajo (`--add-dir`), y las reglas del kit (2.9 en adelante) le indican al agente correr `.agflow/crew`, `gh`, `git fetch/pull/push` y las herramientas del stack (`forge`, `docker`) fuera del sandbox, cada uno por separado. El guardia de comandos aplica igual dentro y fuera. Si un ejecutor de un proyecto con un kit más viejo se detiene por esto, actualiza el kit del proyecto.
+
 ## ¿Y si un agente ignora las reglas?
 
 Por eso lo importante no son solo instrucciones:
