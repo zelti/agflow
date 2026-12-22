@@ -187,3 +187,27 @@ test("a closed session cannot change state again", async () => {
   await session.close();
   expect(() => session["setState"]("running")).toThrow("cannot go from closed to running");
 });
+
+test("a closed session reopens where it was, also after a restart, and keeps its history", async () => {
+  const store = new Store(":memory:");
+  const first = new SessionManager(store);
+  manager = first;
+  const info = await first.start({ project: "p", role: "chat", cwd: dir, choice });
+  await first.require(info.id).prompt("hello");
+  await first.closeAll();
+  // A new daemon on the same store: the session is closed, and comes back by its id.
+  const second = new SessionManager(store);
+  manager = second;
+  expect(store.getSession(info.id)?.state).toBe("closed");
+  const back = await second.resume(info.id);
+  expect(back.id).toBe(info.id);
+  expect(back.state).toBe("idle");
+  expect(back.createdAt).toBe(info.createdAt);
+  expect(readFileSync(log, "utf8")).toContain('session/load {"sessionId":"fake-1"');
+  // Its history is still there, and it takes new messages.
+  expect(store.events(info.id).some((e) => e.event.type === "user")).toBe(true);
+  await second.require(info.id).prompt("again");
+  expect(second.require(info.id).lastReply()).toContain("again");
+  // An unknown session or one with no conversation cannot be reopened.
+  expect(second.resume("nope")).rejects.toThrow(/no session/);
+});

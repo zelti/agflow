@@ -78,6 +78,22 @@ function connect() {
 watch(() => props.id, connect, { immediate: true });
 onBeforeUnmount(() => stop());
 
+/** A closed session (a restart, a release by mistake) reopens where it was: same conversation, same folder. */
+const resuming = ref(false);
+async function resume() {
+  resuming.value = true;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/resume`);
+    await panel.refresh();
+    connect();
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    resuming.value = false;
+  }
+}
+
 async function send() {
   const text = draft.value.trim();
   if (!text || sending.value) return;
@@ -415,7 +431,12 @@ function toolSign(status?: string) {
     </section>
 
     <p v-if="released" class="mt-4 border-2 border-ink bg-white p-3 text-[0.95rem]">{{ released }}</p>
-    <p v-else-if="!open" class="mt-4 flex items-center gap-2.5 text-ink-2"><SignIcon sign="off" :size="22" /> {{ t("session.ended") }}</p>
+    <div v-else-if="!open" class="mt-4 flex flex-wrap items-center gap-3 text-ink-2">
+      <p class="flex items-center gap-2.5"><SignIcon sign="off" :size="22" /> {{ t("session.ended") }}</p>
+      <button v-if="info?.acpSessionId" class="btn btn-ink" type="button" :disabled="resuming" @click="resume">
+        <Icon name="run" /> {{ resuming ? t("session.resuming") : t("session.resume") }}
+      </button>
+    </div>
   </main>
 
   <!-- Composer -->
