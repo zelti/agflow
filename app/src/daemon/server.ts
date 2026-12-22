@@ -120,7 +120,18 @@ export function createApp(deps: ServerDeps): Hono {
   /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
   app.get("/projects/:name/folder", async (c) => c.json(mainFolderState((await requireProject(projects, c.req.param("name"))).path)));
 
-  app.get("/projects/:name/tickets", async (c) => c.json(await board.available(await requireProject(projects, c.req.param("name")))));
+  /** The board's available tickets, each marked when agflow already has its plan (and the plan's size). */
+  app.get("/projects/:name/tickets", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    return c.json(
+      (await board.available(project)).map((ticket) => {
+        const plan = manager.store.getPlan(project.name, ticket.number);
+        if (!plan) return ticket;
+        const size = parseEstimate(plan)?.size;
+        return { ...ticket, planned: size ? { size } : {} };
+      }),
+    );
+  });
 
   app.get("/sessions", (c) => c.json(manager.list()));
 

@@ -275,6 +275,9 @@ async function updateKit() {
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
                   <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
                 </div>
+                <p v-if="ticket.planned" class="flex items-center gap-1.5 px-3 pt-1 text-[0.86rem] font-bold">
+                  <SignIcon sign="ok" :size="16" /> {{ ticket.planned.size ? t("ticket.plannedSize", { size: ticket.planned.size }) : t("ticket.planned") }}
+                </p>
                 <div class="grid grid-cols-2 gap-2 p-2">
                   <button
                     class="btn"
@@ -283,7 +286,7 @@ async function updateKit() {
                     :disabled="busy"
                     @click="open(ticket.number, 'planner')"
                   >
-                    <Icon name="plan" /> {{ t("project.plan") }}
+                    <Icon name="plan" /> {{ t(ticket.planned ? "project.replan" : "project.plan") }}
                   </button>
                   <button
                     class="btn"
@@ -309,7 +312,10 @@ async function updateKit() {
                       </select>
                       <p v-if="s" class="mt-1 text-[0.82rem] text-ink-2">{{ t("suggest.quota", { pools: quotaLine(s) }) }}</p>
                     </template>
-                    <p v-if="opening.role === 'planner'" class="mt-2">{{ t("suggest.planHint") }}</p>
+                    <p v-if="opening.role === 'planner' && ticket.planned" class="mt-2 flex items-start gap-2 border-2 border-ink bg-plate p-2">
+                      <SignIcon sign="warn" :size="20" class="mt-0.5 shrink-0" /> <span>{{ t("suggest.replanHint") }}</span>
+                    </p>
+                    <p v-else-if="opening.role === 'planner'" class="mt-2">{{ t("suggest.planHint") }}</p>
                     <p v-else-if="!suggestionOf(ticket.number)!.estimate" class="mt-2 flex items-start gap-2 border-2 border-ink bg-plate p-2">
                       <SignIcon sign="warn" :size="20" class="mt-0.5 shrink-0" /> <span>{{ t("suggest.noPlan") }}</span>
                     </p>
