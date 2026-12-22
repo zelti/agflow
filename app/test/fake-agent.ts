@@ -89,6 +89,14 @@ async function handle(m: Msg): Promise<void> {
         await new Promise<void>((resolve) => (cancelTurn = resolve));
         return send({ id: m.id, result: { stopReason: "cancelled" } });
       }
+      // FAKE_VERDICTS="changes,approve": the n-th review prompt (counted in the log) gets the n-th verdict.
+      if (process.env.FAKE_VERDICTS && process.env.FAKE_AGENT_LOG && text.includes("Review the pull request")) {
+        const { readFileSync } = await import("node:fs");
+        const seen = readFileSync(process.env.FAKE_AGENT_LOG, "utf8").split("\n").filter((l) => l.startsWith("session/prompt") && l.includes("Review the pull request")).length;
+        const verdict = process.env.FAKE_VERDICTS.split(",")[seen - 1] ?? "approve";
+        update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `src/a.ts:3 needs a guard.\nVERDICT: ${verdict}` } });
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      }
       update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `echo: ${text}` } });
       return send({ id: m.id, result: { stopReason: "end_turn" } });
     }

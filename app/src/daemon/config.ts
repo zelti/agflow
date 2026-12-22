@@ -1,8 +1,8 @@
 // agflow settings: default agent and model per role, and models the user never wants.
 // Stored in configDir()/config.json; every key is optional and falls back to the defaults below.
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { configDir } from "../shared/paths.ts";
 import { AGENTS } from "../shared/agents.ts";
@@ -24,6 +24,20 @@ const Config = z.object({
   /** Language of the phone notifications: "es" (default) or "en". The panel follows the phone's own setting. */
   language: z.enum(["es", "en"]).optional(),
   /** Safety brake: pause a run that makes this many tool calls, or spends this share (0..1) of its pool. */
+  /**
+   * Review of a worker's PR by another model before merge. auto (default true): when a worker agflow drives opens
+   * its PR. rounds (default 2): reviews with fixes before the user is told. agent/model: who reviews; unset, the
+   * balancer picks one from the other company than the worker.
+   */
+  review: z
+    .object({
+      auto: z.boolean().optional(),
+      rounds: z.number().int().min(1).optional(),
+      agent: z.enum(AGENT_KINDS).optional(),
+      model: z.string().min(1).optional(),
+      effort: z.string().optional(),
+    })
+    .optional(),
   /** How many times a stuck worker gets a planner's help before the user is told (default 2; 0 turns it off). */
   escalations: z.number().int().min(0).optional(),
   brake: z.object({ toolCalls: z.number().int().positive().optional(), quotaShare: z.number().positive().max(1).optional() }).optional(),
@@ -37,7 +51,23 @@ export const DEFAULT_ROLES: Record<Role, ChoiceInput> = {
   coordinator: { agent: "agy", model: "gemini-4-hydrogen-medium" },
   planner: { agent: "agy", model: "claude-opus-5-5-medium" },
   worker: { agent: "agy", model: "gemini-4-hydrogen-medium" },
+  reviewer: { agent: "agy", model: "claude-opus-5-5-medium" },
 };
+
+/** Changes some keys of config.json and keeps the rest; `undefined` removes a key. */
+export function updateConfig(change: Partial<AgflowConfig>, path = configPath()): AgflowConfig {
+  const current: Record<string, unknown> = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  for (const [key, value] of Object.entries(change)) {
+    if (value === undefined) delete current[key];
+    else current[key] = value;
+  }
+  const parsed = Config.parse(current);
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(current, null, 2)}\n`);
+  renameSync(tmp, path);
+  return parsed;
+}
 
 export function configPath(): string {
   return join(configDir(), "config.json");
