@@ -378,8 +378,11 @@ export function createApp(deps: ServerDeps): Hono {
             await board.comment(project, ticket, reply);
             manager.store.savePlan(project.name, ticket, reply);
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
-            if (body.onPlanSaved) body.onPlanSaved(reply);
-            else tellParent(session.info, "plan-saved");
+            if (body.onPlanSaved) {
+              body.onPlanSaved(reply);
+              // An escalation's planner is done once its plan is on the ticket and with the worker.
+              void session.close().catch(() => {});
+            } else tellParent(session.info, "plan-saved");
           } else if (body.onPlanSaved) body.onPlanSaved(undefined);
           else if (rules.savesPlan) tellParent(session.info, "turn-end");
           else if (body.onDone) {
@@ -465,6 +468,15 @@ export function createApp(deps: ServerDeps): Hono {
   /** A read-only chat may make changes from now on; the conversation goes on in the same session. */
   app.post("/sessions/:id/allow-changes", async (c) => {
     return c.json(await manager.allowChanges(c.req.param("id")));
+  });
+
+  /** The open PR of a worker's branch, if any (the panel shows Review PR only then). */
+  app.get("/sessions/:id/pr", async (c) => {
+    const info = manager.require(c.req.param("id")).info;
+    if (info.role !== "worker" || !info.ticket) return c.json({});
+    const project = await requireProject(projects, info.project);
+    const pr = await openPrOf(info.cwd, projectRepo(project.path));
+    return c.json(pr ? { pr } : {});
   });
 
   /** Review the worker's open PR now, by the model picked (or the other company's, as the balancer suggests). */

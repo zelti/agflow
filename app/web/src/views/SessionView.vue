@@ -140,7 +140,14 @@ async function handoff() {
 }
 
 /** A worker whose turn ended may have its PR reviewed by another model, picked here ("" = the other company). */
-const canReview = computed(() => info.value?.role === "worker" && !!info.value.ticket && state.value === "idle" && open.value);
+const workerIdle = computed(() => info.value?.role === "worker" && !!info.value.ticket && state.value === "idle" && open.value);
+/** The worker's open PR, looked up each time its turn ends: Review PR shows only when there is one. */
+const prUrl = ref("");
+watch(workerIdle, async (idle) => {
+  if (!idle) return;
+  prUrl.value = (await api.get<{ pr?: string }>(`/sessions/${encodeURIComponent(props.id)}/pr`).catch(() => ({}) as { pr?: string })).pr ?? "";
+}, { immediate: true });
+const canReview = computed(() => workerIdle.value && !!prUrl.value);
 const reviewOpen = ref(false);
 const reviewPreset = ref("");
 const reviewing = ref(false);
@@ -324,6 +331,7 @@ function toolSign(status?: string) {
       <button v-if="!reviewOpen" class="btn btn-line" @click="reviewOpen = true"><Icon name="plan" /> {{ t("session.review") }}</button>
       <template v-else>
         <p class="text-[0.92rem]">{{ t("session.reviewHint") }}</p>
+        <a :href="prUrl" target="_blank" rel="noopener noreferrer" class="mt-1 block break-all font-mono text-[0.85rem] underline">{{ prUrl }}</a>
         <label for="review-pick" class="mt-2 block font-bold">{{ t("settings.reviewWho") }}</label>
         <select id="review-pick" v-model="reviewPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
           <option value="">{{ t("settings.reviewSuggested") }}</option>
