@@ -10,7 +10,7 @@ import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
-import type { FolderState, KitUpdateResult, SessionInfo, Ticket } from "../types.ts";
+import { policy, type FolderState, type KitUpdateResult, type SessionInfo, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -74,15 +74,15 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
   try {
     // A conversation already open on the main folder takes the new message instead of a second session;
     // asking for changes in an open read-only chat lets it make changes first, keeping its context.
-    const talking = role === "chat" || role === "free" || role === "coordinator";
+    const talking = policy(role).conversation;
     const live = (s: SessionInfo) => s.project === props.name && !s.ticket && (s.state === "idle" || s.state === "running");
     const open = !talking
       ? undefined
-      : role === "coordinator"
-        ? panel.status.sessions.find((s) => live(s) && s.role === "coordinator")
-        : panel.status.sessions.find((s) => live(s) && (s.role === "chat" || s.role === "free"));
+      : policy(role).launchesSessions
+        ? panel.status.sessions.find((s) => live(s) && policy(s.role).launchesSessions)
+        : panel.status.sessions.find((s) => live(s) && policy(s.role).conversation && !policy(s.role).launchesSessions);
     if (open) {
-      if (role === "free" && open.role === "chat") await api.post(`/sessions/${open.id}/allow-changes`);
+      if (policy(open.role).allowChangesAs === role) await api.post(`/sessions/${open.id}/allow-changes`);
       await api.post(`/sessions/${open.id}/prompt`, { text: question.value });
       question.value = "";
       return void router.push(`/sessions/${open.id}`);

@@ -9,7 +9,7 @@ import { t, kindLabel } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
 import { Timeline, blocks, inline, toolTitle } from "../timeline.ts";
-import type { LiveSession, SessionInfo, SessionState } from "../types.ts";
+import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState } from "../types.ts";
 
 const props = defineProps<{ id: string }>();
 const panel = usePanel();
@@ -102,7 +102,7 @@ function enterToSend(event: KeyboardEvent) {
 /** "Allow changes" on a read-only chat: first tap arms, second tap confirms. */
 const allowArmed = ref(false);
 const allowing = ref(false);
-const canAllow = computed(() => info.value?.role === "chat" && state.value === "idle" && open.value);
+const canAllow = computed(() => !!info.value && policy(info.value.role).allowChangesAs !== undefined && state.value === "idle" && open.value);
 async function allowChanges() {
   if (!allowArmed.value) return void (allowArmed.value = true);
   allowArmed.value = false;
@@ -125,8 +125,8 @@ async function cancel() {
 
 async function release() {
   try {
-    const result = await api.post<{ agent: string; acpSessionId?: string; cwd: string }>(`/sessions/${encodeURIComponent(props.id)}/release`);
-    released.value = t("session.released", { agent: result.agent === "agy" ? "Antigravity" : "Claude Code", id: result.acpSessionId ?? "?", cwd: result.cwd });
+    const result = await api.post<{ agent: AgentKind; acpSessionId?: string; cwd: string }>(`/sessions/${encodeURIComponent(props.id)}/release`);
+    released.value = t("session.released", { agent: AGENTS[result.agent]?.label ?? result.agent, id: result.acpSessionId ?? "?", cwd: result.cwd });
     ended.value = true;
     await panel.refresh();
   } catch (e) {
@@ -149,7 +149,7 @@ function toolSign(status?: string) {
 </script>
 
 <template>
-  <TopBar back="/" :title="info ? where(info) : id" :sub="info ? `${t(`role.${info.role}`)} · ${info.choice.agent === 'agy' ? 'Antigravity' : 'Claude'} ${modelLabel(info.choice.model)}` : undefined">
+  <TopBar back="/" :title="info ? where(info) : id" :sub="info ? `${t(`role.${info.role}`)} · ${AGENTS[info.choice.agent].shortLabel} ${modelLabel(info.choice.model)}` : undefined">
     <button v-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" @click="release">
       <Icon name="release" />
     </button>
