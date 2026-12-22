@@ -34,7 +34,7 @@ defineProps<{ session: SessionInfo }>();
           'text-stop': session.state === 'failed',
           'text-ink-2': session.state === 'closed',
         }"
-        ><span :class="{ 'max-sm:hidden': session.state === 'waiting-permission' }">{{ stateLabel(session.state) }}</span
+        ><span :class="{ 'max-sm:hidden': session.state === 'waiting-permission' }">{{ stateLabel(session.state, session.role) }}</span
         ><span v-if="session.state === 'waiting-permission'" class="sm:hidden">{{ t("state.waiting-permission.short") }}</span></span
       >
       <span class="block text-[0.8rem] text-ink-2">{{ ago(session.updatedAt) }}</span>

@@ -154,6 +154,17 @@ async function release() {
   }
 }
 
+/** A planner whose turn ended has saved its plan: the next step is to run the ticket. */
+const planReady = computed(() => info.value?.role === "planner" && !!info.value.ticket && state.value === "idle" && open.value);
+async function runPlanned() {
+  const session = info.value;
+  if (!session?.ticket) return;
+  // The planner is done: close it (its plan is on the ticket) and open the ticket's Run confirmation.
+  await api.post(`/sessions/${encodeURIComponent(props.id)}/release`).catch(() => {});
+  await panel.refresh();
+  await router.push({ path: `/projects/${encodeURIComponent(session.project)}`, query: { run: String(session.ticket) } });
+}
+
 function outcomeLabel(outcome: string): string {
   if (outcome === "cancelled") return t("perm.cancelled");
   return /reject|deny/i.test(outcome) ? t("perm.denied") : t("perm.approved");
@@ -189,7 +200,7 @@ function toolSign(status?: string) {
     <div v-if="state === 'failed'" class="hazard h-1.5" aria-hidden="true" />
     <div class="mx-auto flex h-11 max-w-3xl items-center gap-2.5 px-3" role="status" aria-live="polite">
       <span :class="{ 'bg-white p-0.5': state === 'running' || state === 'waiting-permission' || state === 'failed' }"><SignIcon :sign="SIGN_OF[state]" :size="22" /></span>
-      <span class="sign text-[1.15rem]">{{ stateLabel(state) }}</span>
+      <span class="sign text-[1.15rem]">{{ stateLabel(state, info?.role) }}</span>
       <span v-if="state === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
         <span v-for="n in 3" :key="n" class="pulse size-1.5 bg-white" :style="{ animationDelay: `${n * 160}ms` }" />
       </span>
@@ -288,6 +299,15 @@ function toolSign(status?: string) {
         </div>
       </li>
     </ol>
+
+    <section v-if="planReady && info?.ticket" class="mt-4 flex items-start gap-2.5 border-[3px] border-ink bg-white p-3" aria-live="polite">
+      <SignIcon sign="ok" :size="24" class="mt-0.5 shrink-0" />
+      <div class="min-w-0 flex-1">
+        <p class="font-bold">{{ t("session.planDone", { n: info.ticket }) }}</p>
+        <p class="mt-1 text-[0.92rem] text-ink-2">{{ t("session.planNext") }}</p>
+        <button class="btn btn-ink mt-3" @click="runPlanned"><Icon name="run" /> {{ t("session.planRun", { n: info.ticket }) }}</button>
+      </div>
+    </section>
 
     <p v-if="released" class="mt-4 border-2 border-ink bg-white p-3 text-[0.95rem]">{{ released }}</p>
     <p v-else-if="!open" class="mt-4 flex items-center gap-2.5 text-ink-2"><SignIcon sign="off" :size="22" /> {{ t("session.ended") }}</p>
