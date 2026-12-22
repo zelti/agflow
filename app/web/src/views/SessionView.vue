@@ -5,7 +5,9 @@ import Icon from "../components/Icon.vue";
 import SignIcon from "../components/SignIcon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
 import { api, ApiError, followEvents } from "../api.ts";
-import { t, kindLabel } from "../i18n.ts";
+import { t, kindLabel, ago } from "../i18n.ts";
+import { useRouter } from "vue-router";
+import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
 import { Timeline, blocks, inline, toolTitle } from "../timeline.ts";
@@ -116,6 +118,24 @@ async function allowChanges() {
     error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
   } finally {
     allowing.value = false;
+  }
+}
+
+/** A paused ticket session handed to another agent: it goes on in a new session, in the same worktree. */
+const router = useRouter();
+const handoffPreset = ref(MODEL_PRESETS.find((p) => p.value)?.value ?? "");
+const handingOff = ref(false);
+async function handoff() {
+  handingOff.value = true;
+  error.value = "";
+  try {
+    const next = await api.post<SessionInfo>(`/sessions/${encodeURIComponent(props.id)}/handoff`, presetBody(handoffPreset.value));
+    await panel.refresh();
+    await router.push(`/sessions/${next.id}`);
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    handingOff.value = false;
   }
 }
 
@@ -232,6 +252,26 @@ function toolSign(status?: string) {
           <SignIcon :sign="item.what === 'failed' ? 'stop' : 'safe'" :size="22" />
           <span class="min-w-0 flex-1 font-bold">{{ t(`child.${item.what}`, { ticket: item.ticket ?? "?", role: t(`role.${item.role}`).toLowerCase() }) }}</span>
           <RouterLink :to="`/sessions/${item.sessionId}`" class="font-bold underline underline-offset-2">{{ t("child.open") }}</RouterLink>
+        </div>
+
+        <!-- agflow paused the run: quota ran out or the safety brake tripped -->
+        <div v-else-if="item.kind === 'paused'" class="flex flex-col gap-2 border-[3px] border-ink bg-white p-3 text-[0.95rem]" role="alert">
+          <div class="flex items-start gap-2.5 font-bold">
+            <SignIcon sign="warn" :size="24" />
+            <span>{{ item.reason === "quota" ? t("paused.quota", { pool: item.pool }) : t("paused.brake", { detail: item.detail }) }}</span>
+          </div>
+          <p v-if="item.resetsAt" class="text-ink-2">{{ t("paused.resets", { when: ago(item.resetsAt) }) }}</p>
+          <p>{{ t("paused.wait") }}</p>
+          <template v-if="info?.ticket && open && state === 'idle'">
+            <p>{{ t("paused.handoff") }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <label :for="`handoff-${item.key}`" class="sr-only">{{ t("project.model") }}</label>
+              <select :id="`handoff-${item.key}`" v-model="handoffPreset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
+                <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+              </select>
+              <button class="btn btn-ink" :disabled="handingOff" @click="handoff"><Icon name="run" /> {{ t("paused.handoffGo") }}</button>
+            </div>
+          </template>
         </div>
 
         <!-- End of turn -->

@@ -10,7 +10,7 @@ import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
-import { policy, type FolderState, type KitUpdateResult, type SessionInfo, type Ticket } from "../types.ts";
+import { policy, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -105,8 +105,29 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
   }
 }
 
+/** The balancer's suggestion per ticket: who plans and who builds, from the estimate and the quota left. */
+interface TicketSuggestion {
+  estimate?: Estimate;
+  planner: Suggestion | null;
+  worker: Suggestion | null;
+}
+const suggestions = ref<Record<number, TicketSuggestion | "loading" | { error: string }>>({});
+async function loadSuggestion(ticket: number) {
+  suggestions.value[ticket] = "loading";
+  try {
+    suggestions.value[ticket] = await api.get<TicketSuggestion>(`/projects/${encodeURIComponent(props.name)}/tickets/${ticket}/suggest`);
+  } catch (e) {
+    suggestions.value[ticket] = { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 function run(ticket: number) {
-  if (arming.value !== ticket) return void (arming.value = ticket);
+  // The first tap shows who would build it (the suggestion), the second confirms.
+  if (arming.value !== ticket) {
+    arming.value = ticket;
+    if (!preset.value && suggestions.value[ticket] === undefined) void loadSuggestion(ticket);
+    return;
+  }
   void start("worker", ticket);
 }
 
@@ -216,6 +237,19 @@ async function updateKit() {
                 <div class="flex gap-3 px-3 pt-2.5">
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
                   <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
+                </div>
+                <div class="px-3 pt-1 text-[0.86rem]">
+                  <button v-if="suggestions[ticket.number] === undefined" class="font-bold underline underline-offset-2" @click="loadSuggestion(ticket.number)">{{ t("suggest.show") }}</button>
+                  <p v-else-if="suggestions[ticket.number] === 'loading'" class="text-ink-2">…</p>
+                  <p v-else-if="'error' in (suggestions[ticket.number] as object)" class="text-stop">{{ (suggestions[ticket.number] as { error: string }).error }}</p>
+                  <dl v-else class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+                    <template v-for="row in [{ label: t('suggest.plan'), s: (suggestions[ticket.number] as TicketSuggestion).planner }, { label: t('suggest.work'), s: (suggestions[ticket.number] as TicketSuggestion).worker }]" :key="row.label">
+                      <dt class="font-bold">{{ row.label }}</dt>
+                      <dd class="min-w-0 break-words" :title="row.s?.reasons.join('; ')">{{ row.s ? row.s.line : t("suggest.none") }}</dd>
+                    </template>
+                    <dd v-if="!(suggestions[ticket.number] as TicketSuggestion).estimate" class="col-span-2 text-ink-2">{{ t("suggest.noEstimate") }}</dd>
+                    <dd v-if="preset" class="col-span-2 text-ink-2">{{ t("suggest.manual") }}</dd>
+                  </dl>
                 </div>
                 <div class="grid grid-cols-2 gap-2 p-2">
                   <button class="btn btn-line" :disabled="busy" @click="start('planner', ticket.number)"><Icon name="plan" /> {{ t("project.plan") }}</button>

@@ -28,6 +28,7 @@ export interface SessionSpec {
   choice: ModelChoice;
   ticket?: number;
   parent?: string;
+  kitSession?: { agent: string; id: string };
 }
 
 export interface SessionHooks {
@@ -58,7 +59,7 @@ const AGFLOW = basename(process.execPath) === "agflow" ? process.execPath : "agf
 
 /** agflow commands a coordinator runs without a permission card: start a planner or worker, list things. */
 export function agflowLaunch(command: string): boolean {
-  const match = /^(\S+)\s+(plan|run|tickets|sessions|status)(\s[^;&|<>`$()\\]*)?$/.exec(command.trim());
+  const match = /^(\S+)\s+(plan|run|suggest|tickets|sessions|status)(\s[^;&|<>`$()\\]*)?$/.exec(command.trim());
   return !!match && (match[1] === "agflow" || match[1] === AGFLOW || match[1]?.endsWith("/agflow") === true);
 }
 
@@ -72,8 +73,8 @@ function coordinatorNote(info: SessionInfo): string {
     "Use the coordinate skill. Keep the main folder up to date: when it has no local changes, run git pull --ff-only at the start and after a PR is merged.",
     "For each request the user brings, follow this flow and ask before every step:",
     '1. Create the ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user its number and ask whether to plan it.',
-    `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
-    `3. Offer: you yourself (${me}), or another model: ${others}. Then run: ${AGFLOW} run ${info.project} <n> --agent <${Object.keys(AGENTS).join("|")}> --model <id>. A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure).`,
+    `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session (the model agflow suggests for planning) and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
+    `3. Run ${AGFLOW} suggest ${info.project} <n>: it says which agent and model should build it, from the plan's estimate and the quota left in each pool, and why. Offer that first, in plain words, then the alternatives: you yourself (${me}), or another model: ${others}. Then run: ${AGFLOW} run ${info.project} <n> --agent <${Object.keys(AGENTS).join("|")}> --model <id> (plus --effort <level> when the suggestion has one). A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure, or a pause because the quota ran out).`,
     "Never plan or run without the user's yes, and do not write the code yourself: building always goes through a worker and a PR. The user may also skip steps (e.g. run without a plan).",
     "Write to the user in the project's language.]",
   ].join("\n");
@@ -193,7 +194,11 @@ export class Session {
       command,
       args,
       cwd: this.info.cwd,
-      env: { AF_SESSION_ID: this.info.id, ...(this.readOnly ? { AGFLOW_READ_ONLY: "1" } : {}) },
+      env: {
+        AF_SESSION_ID: this.info.kitSession?.id ?? this.info.id,
+        ...(this.info.kitSession ? { AF_AGENT: this.info.kitSession.agent } : {}),
+        ...(this.readOnly ? { AGFLOW_READ_ONLY: "1" } : {}),
+      },
       onRequest: (method, params) => this.onAgentRequest(method, params),
       onNotification: (method, params) => this.onAgentNotification(method, params),
       onExit: (code, signal, stderr) => {

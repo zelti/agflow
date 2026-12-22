@@ -65,6 +65,14 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
   },
 };
 
+/** A model id as people read it: "gemini-4-neon-medium" → "Neon medium", "claude-opus-5-5-high" → "Opus high". */
+export function modelLabel(model: string): string {
+  const named = /^(?:gemini-\d+-)?([a-z]+)(?:-\d+(?:-\d+)?)?(?:-(low|medium|high|xhigh))?$/i.exec(model.replace(/^claude-/, ""));
+  if (!named?.[1]) return model;
+  const name = named[1].charAt(0).toUpperCase() + named[1].slice(1);
+  return named[2] ? `${name} ${named[2]}` : name;
+}
+
 export function agentInfo(kind: AgentKind): AgentInfo {
   return AGENTS[kind];
 }

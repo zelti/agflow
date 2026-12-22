@@ -70,6 +70,21 @@ It checks no similar ticket exists, then `ticket new`.
 3. It starts a worker with that model (`agflow run … --agent … --model …`), which builds the ticket in its own worktree and opens a PR.
 4. When the worker ends its turn, agflow tells the coordinator, which tells you what happened. The conversation shows a note with a link to each session it started.
 
+### Who plans and who builds: the suggestion
+
+The planner ends its plan with an estimate block (size S/M/L/XL, risk, areas, files, sensitive). agflow reads it and suggests an agent and model for each role, from the ticket's level and the quota left in the three pools (Gemini in Antigravity, Claude in Antigravity, Claude Code):
+
+- the level comes from the size; high risk, sensitive areas (database, auth, payments, security, infrastructure), more than 8 files or a sensitive ticket raise it, never lower it;
+- each pool counts as the lower of its 5-hour and weekly windows: over 30% it's used, 15–30% avoided, under 15% kept in reserve (only by hand);
+- Claude Code (a small Pro pool) is spared on big tickets while Antigravity's Claude has quota;
+- the planner works one level up, capped at "high".
+
+On the project page, **Who does it?** shows the suggestion and why; tapping **Run** once shows who would build it, and the second tap confirms. With no model picked, Plan and Run use the suggestion; a model picked in the list, or a manual choice on the ticket (`plan: agy:claude/claude-opus-5-5-medium` or `work: claude-code/sonnet:high` inside the block), wins. From the terminal: `agflow suggest <project> <n>`; the coordinator runs it too and offers its suggestion first.
+
+### When the quota runs out, and the safety brake
+
+agflow pauses a run (stops the agent's turn and tells you on the panel and the phone) when its pool runs out, or when one run makes more than 300 tool calls or spends more than 25% of its pool (`"brake": {"toolCalls": 300, "quotaShare": 0.25}` in config.json). It never switches agents on its own. You either wait and send a message (for example "go on") when the quota is back, or tap **Hand it over**: the session closes and another agent continues in the same worktree, with a summary (plan, `git status`, `git diff --stat`, the last message) and the same owner name on the board. From the terminal: `agflow handoff <session> --agent <a> --model <id>`.
+
 The coordinator never writes the code itself: building always goes through a worker and a PR. In the panel there are also **Only ask** (read-only questions) and **May make changes** (a normal conversation in the main folder, for quick jobs such as a deploy). Only one session that may change files works in a folder at a time; questions and plans run beside it.
 
 ## Planning (`plan`)

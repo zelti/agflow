@@ -1,4 +1,4 @@
-import type { Role, SessionEvent, SessionState, StoredEvent } from "./types.ts";
+import type { Pool, Role, SessionEvent, SessionState, StoredEvent } from "./types.ts";
 
 export type Item =
   | { kind: "user"; key: string; text: string }
@@ -9,6 +9,7 @@ export type Item =
   | { kind: "turn"; key: string; stopReason: string }
   | { kind: "role"; key: string; role: string }
   | { kind: "child"; key: string; sessionId: string; role: Role; ticket?: number; what: "plan-saved" | "turn-end" | "closed" | "failed" }
+  | { kind: "paused"; key: string; reason: "quota" | "brake"; detail: string; pool: Pool; resetsAt?: string }
   | { kind: "error"; key: string; message: string };
 
 /** Folds the event stream into what the user reads: streamed chunks joined, tool updates merged. */
@@ -72,6 +73,9 @@ export class Timeline {
         break;
       case "error":
         this.items.push({ kind: "error", key, message: event.message });
+        break;
+      case "paused":
+        this.items.push({ kind: "paused", key, reason: event.reason, detail: event.detail, pool: event.pool, ...(event.resetsAt ? { resetsAt: event.resetsAt } : {}) });
         break;
       case "quota":
         break;

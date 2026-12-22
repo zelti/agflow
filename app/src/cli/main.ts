@@ -37,6 +37,10 @@ const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow p
   agflow plan <project> <ticket>        plan a ticket (read-only); the plan is saved as a ticket comment
   agflow run <project> <ticket>         take the ticket and start a worker in its worktree
      options: --agent agy|claude  --model <id>  --effort <level>
+     without --agent/--model, plan and run use the balancer's suggestion (see agflow suggest)
+  agflow suggest <project> <ticket>     who should plan and build it, from its estimate and the quota left
+  agflow handoff <session> --agent <a> --model <id>
+                                        a paused ticket session goes on with another agent, same worktree
 
   agflow sessions                       live and recent sessions
   agflow attach <session>               live chat: type to send a message, Ctrl-C to detach
@@ -141,6 +145,31 @@ async function main(argv: string[]): Promise<void> {
       const info = await call<SessionInfo>("POST", "/sessions", { project: projectName, role: "chat", prompt: text, ...modelFlags });
       announce(info);
       return showTurn(info.id, 0);
+    }
+    case "suggest": {
+      const projectName = need(args[0], "project");
+      const ticket = Number.parseInt(need(args[1], "ticket number"), 10);
+      type Line = { line: string; reasons: string[]; choice: { agent: string; model: string; effort?: string } } | null;
+      const s = await call<{ estimate?: { size: string; risk: string }; planner: Line; worker: Line }>(
+        "GET",
+        `/projects/${projectName}/tickets/${ticket}/suggest`,
+      );
+      console.log(s.estimate ? `Estimate: ${s.estimate.size}, risk ${s.estimate.risk}` : dim("No estimate yet (plan the ticket first)."));
+      for (const [label, line] of [["Plan", s.planner], ["Build", s.worker]] as const) {
+        if (!line) console.log(`${label}: ${yellow("every pool is in reserve or excluded; pick one with --agent/--model")}`);
+        else {
+          const effort = line.choice.effort ? ` --effort ${line.choice.effort}` : "";
+          console.log(`${bold(label)}: ${line.line}\n  ${dim(line.reasons.join("; "))}\n  ${dim(`--agent ${line.choice.agent} --model ${line.choice.model}${effort}`)}`);
+        }
+      }
+      return;
+    }
+    case "handoff": {
+      if (!values.agent || !values.model) throw new DaemonError("handoff needs --agent and --model");
+      const info = await call<SessionInfo>("POST", `/sessions/${need(args[0], "session")}/handoff`, modelFlags);
+      announce(info);
+      console.log(`Ticket #${info.ticket} goes on in session ${info.id}, in the same worktree.`);
+      return;
     }
     case "plan":
     case "run": {

@@ -70,6 +70,11 @@ export interface SessionInfo {
   ticket?: number;
   /** The session that started this one (a coordinator running agflow plan/run); it hears when this one ends a turn. */
   parent?: string;
+  /**
+   * The name the agflow kit knows this session by, when it is not its own: a session that takes over a ticket from
+   * another agent keeps the first one's name, so it still owns the ticket on the board. Passed as AF_AGENT/AF_SESSION_ID.
+   */
+  kitSession?: { agent: string; id: string };
   /** Absolute path the agent runs in: the main checkout or a ticket worktree. */
   cwd: string;
   choice: ModelChoice;
@@ -114,6 +119,11 @@ export type SessionEvent =
   | { type: "role"; role: Role }
   | { type: "state"; state: SessionState }
   | { type: "quota"; snapshot: QuotaSnapshot }
+  /**
+   * agflow stopped the agent's turn: its pool ran out ("quota"), or the safety brake tripped ("brake": too many
+   * tool calls or too much quota in one run). The user decides: wait and send a message, or hand off to another agent.
+   */
+  | { type: "paused"; reason: "quota" | "brake"; detail: string; pool: Pool; resetsAt?: string }
   | { type: "error"; message: string };
 
 export interface StoredEvent {

@@ -70,6 +70,21 @@ Revisa que no exista un ticket parecido y lo crea con `ticket new`.
 3. Lanza una ejecución con ese modelo (`agflow run … --agent … --model …`), que trabaja el ticket en su propio worktree y abre un PR.
 4. Cuando la ejecución termina su turno, agflow le avisa al coordinador y él te cuenta qué pasó. En la conversación queda una nota con el enlace a cada sesión que lanzó.
 
+### Quién planifica y quién ejecuta: la sugerencia
+
+El planificador termina su plan con un bloque de estimación (tamaño S/M/L/XL, riesgo, áreas, archivos, delicado). agflow lo lee y sugiere agente y modelo para cada rol, según el nivel del ticket y la cuota que queda en las tres bolsas (Gemini en Antigravity, Claude en Antigravity y Claude Code):
+
+- el nivel sale del tamaño; el riesgo alto, las áreas delicadas (base de datos, login, pagos, seguridad, infraestructura), más de 8 archivos o un ticket delicado lo suben, nunca lo bajan;
+- cada bolsa vale lo menor entre su ventana de 5 horas y la semanal: sobre 30% se usa, entre 15% y 30% se evita, bajo 15% queda en reserva (solo a mano);
+- Claude Code (una bolsa Pro chica) se cuida en los tickets grandes mientras Claude en Antigravity tenga cuota;
+- el planificador trabaja un nivel más arriba, con techo en "alto".
+
+En la página del proyecto, **¿Quién lo hace?** muestra la sugerencia y por qué; al tocar **Ejecutar** una vez ves quién lo construiría, y el segundo toque confirma. Si no eliges modelo, Planificar y Ejecutar usan la sugerencia; un modelo elegido en la lista, o una elección a mano en el ticket (`plan: agy:claude/claude-opus-5-5-medium` o `work: claude-code/sonnet:high` dentro del bloque), manda. Desde la terminal: `agflow suggest <proyecto> <n>`; el coordinador también lo usa y te ofrece primero su sugerencia.
+
+### Si se acaba la cuota, y el freno de seguridad
+
+agflow pausa una ejecución (corta el turno del agente y te avisa en el panel y el celular) cuando se acaba su bolsa, o cuando en una sola corrida hace más de 300 llamadas a herramientas o gasta más del 25% de su bolsa (`"brake": {"toolCalls": 300, "quotaShare": 0.25}` en config.json). Nunca cambia de agente por su cuenta. O esperas y mandas un mensaje (por ejemplo «sigue») cuando vuelva la cuota, o tocas **Pasar el ticket**: la sesión se cierra y otro agente sigue en el mismo worktree, con un resumen (plan, `git status`, `git diff --stat`, el último mensaje) y el mismo nombre de dueño en el tablero. Desde la terminal: `agflow handoff <sesión> --agent <a> --model <id>`.
+
 El coordinador nunca escribe el código él mismo: ejecutar siempre pasa por una sesión de ejecución y un PR. En el panel también están **Solo consultar** (preguntas, solo lectura) y **Puede hacer cambios** (una conversación normal en la carpeta principal, para cosas rápidas como un despliegue). En una carpeta trabaja solo una sesión que puede cambiar archivos a la vez; las consultas y los planes conviven con ella.
 
 ## La planificación (`plan`)

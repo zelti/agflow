@@ -6,9 +6,10 @@ import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
-import { AGENT_KINDS, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
+import { AGENT_KINDS, ROLES, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 import { policy } from "../shared/roles.ts";
 import { driverFor } from "./agents/index.ts";
+import { ESTIMATE_FORMAT, parseEstimate, suggest, type Estimate } from "../shared/balancer.ts";
 import { spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { parseAgentsFlowConf } from "./projects.ts";
@@ -28,7 +29,7 @@ export interface ServerDeps {
 
 const StartBody = z.object({
   project: z.string(),
-  role: z.enum(["chat", "free", "coordinator", "planner", "worker"]),
+  role: z.enum(ROLES),
   ticket: z.number().int().positive().optional(),
   agent: z.enum(AGENT_KINDS).optional(),
   model: z.string().optional(),
@@ -37,6 +38,7 @@ const StartBody = z.object({
   /** The session that asks for this one (agflow plan/run run by a coordinator, from AF_SESSION_ID). */
   parent: z.string().optional(),
 });
+const HandoffBody = z.object({ agent: z.enum(AGENT_KINDS), model: z.string().min(1), effort: z.string().optional() });
 const PromptBody = z.object({ text: z.string().min(1) });
 const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
 
@@ -113,26 +115,39 @@ export function createApp(deps: ServerDeps): Hono {
 
   app.get("/sessions", (c) => c.json(manager.list()));
 
-  app.post("/sessions", async (c) => {
-    const body = StartBody.parse(await c.req.json());
+  type StartRequest = z.infer<typeof StartBody> & { cwd?: string; kitSession?: { agent: string; id: string } };
+
+  /**
+   * Starts a session. A planner or worker with no agent or model given gets the balancer's suggestion (estimate +
+   * quota); otherwise config.json and the defaults decide. `cwd` (a handoff) reuses a worktree that is already taken.
+   */
+  const startSession = async (body: StartRequest): Promise<SessionInfo> => {
     const project = await requireProject(projects, body.project);
-    const choice = chooseModel(body.role, loadConfig(), {
-      ...(body.agent ? { agent: body.agent } : {}),
-      ...(body.model ? { model: body.model } : {}),
-      ...(body.effort ? { effort: body.effort } : {}),
-    });
     const rules = policy(body.role);
+    const config = loadConfig();
+    const picked = body.agent || body.model;
+    const suggested =
+      rules.ticket && body.ticket && !picked && (body.role === "planner" || body.role === "worker")
+        ? suggest({ role: body.role, estimate: await ticketEstimate(project, body.ticket), quota: deps.quota(), excluded: config.excluded ?? [] })
+        : undefined;
+    const choice = suggested
+      ? suggested.choice
+      : chooseModel(body.role, config, {
+          ...(body.agent ? { agent: body.agent } : {}),
+          ...(body.model ? { model: body.model } : {}),
+          ...(body.effort ? { effort: body.effort } : {}),
+        });
     const driver = driverFor(choice.agent);
     if (driver.readOnlyNeedsGuard && !rules.writes) requireReadOnlyGuard(project);
 
-    let cwd = project.path;
+    let cwd = body.cwd ?? project.path;
     let prompt = body.prompt;
     if (rules.ticket) {
       if (!body.ticket) throw new Error(`a ${body.role} session needs a ticket number`);
       prompt ??= defaultPrompt(body.role, body.ticket);
     }
     const id = randomUUID().slice(0, 8);
-    if (rules.worktree && body.ticket) {
+    if (rules.worktree && body.ticket && !body.cwd) {
       // The ticket is claimed and its worktree created before the agent starts, so the agent begins inside it.
       // Session name as core/lib.sh builds it: <agent>-<first 4 chars of the session id>-t<ticket>.
       const ticket = await board.show(project, body.ticket);
@@ -142,23 +157,75 @@ export function createApp(deps: ServerDeps): Hono {
 
     const ticket = body.ticket;
     const parent = body.parent && manager.get(body.parent) ? body.parent : undefined;
-    const info = await manager.start({ id, project: project.name, role: body.role, cwd, choice, ...(ticket ? { ticket } : {}), ...(parent ? { parent } : {}) });
+    const info = await manager.start({
+      id, project: project.name, role: body.role, cwd, choice,
+      ...(ticket ? { ticket } : {}),
+      ...(parent ? { parent } : {}),
+      ...(body.kitSession ? { kitSession: body.kitSession } : {}),
+    });
     const session = manager.require(info.id);
+    if (suggested) session.emit({ type: "agent-text", text: `[agflow: ${suggested.line}. ${suggested.reasons.join("; ")}.]\n\n` });
     if (prompt) {
       void session
         .prompt(prompt)
         .then(async () => {
-          // The planner is read-only, so agflow saves its plan to the ticket.
+          // The planner is read-only, so agflow saves its plan to the ticket (and keeps it: boards may not show comments).
           const reply = session.lastReply();
           if (rules.savesPlan && ticket && reply) {
             await board.comment(project, ticket, reply);
+            manager.store.savePlan(project.name, ticket, reply);
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
             tellParent(session.info, "plan-saved");
           } else if (rules.savesPlan) tellParent(session.info, "turn-end");
         })
         .catch((error: unknown) => session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) }));
     }
-    return c.json(info);
+    return info;
+  };
+
+  /** The ticket's estimate: from the ticket itself (it wins: the user may edit it), else from the plan agflow saved. */
+  const ticketEstimate = async (project: Project, number: number): Promise<Estimate | undefined> => {
+    const body = await board.show(project, number).then((t) => t.body ?? "", () => "");
+    return parseEstimate(body) ?? parseEstimate(manager.store.getPlan(project.name, number) ?? "");
+  };
+
+  app.post("/sessions", async (c) => c.json(await startSession(StartBody.parse(await c.req.json()))));
+
+  /** Who should plan and build a ticket: the balancer's suggestion from its estimate and the quota left. */
+  app.get("/projects/:name/tickets/:n/suggest", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const number = z.coerce.number().int().positive().parse(c.req.param("n"));
+    const estimate = await ticketEstimate(project, number);
+    const excluded = loadConfig().excluded ?? [];
+    const quota = deps.quota();
+    return c.json({
+      ticket: number,
+      ...(estimate ? { estimate } : {}),
+      planner: suggest({ role: "planner", estimate, quota, excluded }) ?? null,
+      worker: suggest({ role: "worker", estimate, quota, excluded }) ?? null,
+    });
+  });
+
+  /**
+   * Hands a paused (or idle) ticket session to another agent: closes it and opens a new one in the same folder with
+   * a summary (plan, git status and diff, its last reply), keeping the ticket's owner name on the board.
+   */
+  app.post("/sessions/:id/handoff", async (c) => {
+    const old = manager.require(c.req.param("id"));
+    const body = HandoffBody.parse(await c.req.json());
+    const info = old.info;
+    if (old.busy) throw new Error(`session ${info.id} is still working; pause or cancel it first`);
+    if (!info.ticket) throw new Error("only a ticket session can be handed off");
+    const summary = handoffSummary(info, old.lastReply(), manager.store.getPlan(info.project, info.ticket));
+    await old.close();
+    const kitSession = info.kitSession ?? { agent: driverFor(info.choice.agent).sessionPrefix, id: info.id };
+    const next = await startSession({
+      project: info.project, role: info.role, ticket: info.ticket, agent: body.agent, model: body.model,
+      ...(body.effort ? { effort: body.effort } : {}),
+      ...(info.parent ? { parent: info.parent } : {}),
+      cwd: info.cwd, kitSession, prompt: summary,
+    });
+    return c.json(next);
   });
 
   app.get("/sessions/:id", (c) => {
@@ -326,7 +393,8 @@ function requireReadOnlyGuard(project: Project): void {
 function defaultPrompt(role: Role, ticket: number): string {
   if (role === "planner") {
     return `Plan ticket #${ticket} with the plan skill. This session is read-only: do not edit files or the board. ` +
-      "Reply with the plan and the estimate block; agflow saves them to the ticket.";
+      "Reply with the plan, then end your reply with this estimate block filled in (keep the heading and the YAML keys; " +
+      "agflow saves your reply to the ticket and uses the estimate to pick who builds it):\n\n" + ESTIMATE_FORMAT;
   }
   return `Work on ticket #${ticket}. agflow already took it and created this worktree; you are inside it. ` +
     "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.";
@@ -343,4 +411,25 @@ function slug(title: string): string {
       .slice(0, 40)
       .replace(/-$/, "") || "ticket"
   );
+}
+
+/** What a new agent needs to go on with a ticket another agent started. */
+function handoffSummary(info: SessionInfo, lastReply: string, plan: string | undefined): string {
+  const git = (args: string[]) => {
+    const run = spawnSync("git", ["-C", info.cwd, ...args], { encoding: "utf8" });
+    return (run.stdout || run.stderr || "").trim() || "(nothing)";
+  };
+  return [
+    `You take over ticket #${info.ticket} from another agent (${info.choice.agent} ${info.choice.model}), which stopped: its quota ran out or the user moved the work to you.`,
+    "agflow already took the ticket; you are in its worktree, and the board still lists the first agent's session name as owner: that is you now.",
+    "Read the ticket (.agflow/crew ticket show " + info.ticket + "), check the work so far, and finish it as AGENTS.md says.",
+    "",
+    "## Plan", plan?.trim() || "(see the ticket)",
+    "",
+    "## git status", "```", git(["status", "--short"]), "```",
+    "",
+    "## git diff --stat", "```", git(["diff", "--stat", "HEAD"]), "```",
+    "",
+    "## The other agent's last message", lastReply.slice(-4000) || "(none)",
+  ].join("\n");
 }

@@ -6,6 +6,7 @@ import { realpathSync } from "node:fs";
 import type { JsonObject } from "./acp.ts";
 import { Session, type SessionSpec } from "./session.ts";
 import type { Store } from "./store.ts";
+import { Bus } from "./bus.ts";
 import { policy } from "../shared/roles.ts";
 import { type PermissionRequest, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 
@@ -16,11 +17,11 @@ export class SessionManager {
   private readonly live = new Map<string, Session>();
   /** folder → session id. */
   private readonly locks = new Map<string, string>();
-  private readonly listeners = new Set<EventListener>();
 
   constructor(
-    private readonly store: Store,
+    readonly store: Store,
     private readonly onAgentNotification: AgentNotificationListener = () => {},
+    readonly bus: Bus = new Bus(),
   ) {
     // Sessions that were live when the daemon stopped cannot be resumed by this process: mark them closed.
     for (const info of store.listSessions(1000)) {
@@ -92,6 +93,11 @@ export class SessionManager {
   }
 
   /** Live sessions first, then recent finished ones. */
+  /** The sessions running now. */
+  liveSessions(): Session[] {
+    return [...this.live.values()];
+  }
+
   list(): SessionInfo[] {
     const live = [...this.live.values()].map((s) => s.info);
     const ids = new Set(live.map((s) => s.id));
@@ -117,9 +123,9 @@ export class SessionManager {
     return this.store.events(sessionId, afterSeq);
   }
 
+  /** Every stored event of every session (the bus's "session.event"). */
   subscribe(listener: EventListener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.bus.on("session.event", listener);
   }
 
   async closeAll(): Promise<void> {
@@ -132,12 +138,6 @@ export class SessionManager {
   }
 
   private broadcast(event: StoredEvent): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(event);
-      } catch {
-        // A broken follower must not affect the session.
-      }
-    }
+    this.bus.emit("session.event", event);
   }
 }

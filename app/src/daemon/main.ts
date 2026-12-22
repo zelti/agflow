@@ -8,6 +8,9 @@ import { dataDir } from "../shared/paths.ts";
 import { policy } from "../shared/roles.ts";
 import { POOLS, type Pool, type QuotaSnapshot } from "../shared/types.ts";
 import { allDrivers, driverFor } from "./agents/index.ts";
+import { Bus } from "./bus.ts";
+import { loadConfig } from "./config.ts";
+import { DEFAULT_BRAKE, watchRuns } from "./watch.ts";
 import { FileAuth } from "./auth.ts";
 import { FlowBoard } from "./board.ts";
 import { SessionManager } from "./manager.ts";
@@ -55,12 +58,18 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   const pushedQuotaFile = join(dataDir(), "pushed-quota.json");
   for (const snapshot of loadPushedQuota(pushedQuotaFile, join(dataDir(), "claude-quota.json"))) quota.set(snapshot.pool, snapshot);
   const store = new Store(join(dataDir(), "agflow.db"));
-  const manager = new SessionManager(store, (session, method, params) => {
-    const snapshot = driverFor(session.choice.agent).quotaFromNotification?.(method, params);
-    if (!snapshot) return;
-    quota.set(snapshot.pool, snapshot);
-    savePushedQuota(pushedQuotaFile, [...quota.values()].filter((s) => isPushed(s.pool)));
-  });
+  const bus = new Bus();
+  const manager = new SessionManager(
+    store,
+    (session, method, params) => {
+      const snapshot = driverFor(session.choice.agent).quotaFromNotification?.(method, params);
+      if (!snapshot) return;
+      quota.set(snapshot.pool, snapshot);
+      savePushedQuota(pushedQuotaFile, [...quota.values()].filter((s) => isPushed(s.pool)));
+      bus.emit("quota.updated", snapshot);
+    },
+    bus,
+  );
   // Pools whose agent pushes its quota (no readQuota to poll).
   const isPushed = (pool: Pool) => allDrivers().some((d) => !d.readQuota && d.pools.includes(pool));
 
@@ -68,12 +77,24 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     Promise.all(
       allDrivers().map((driver) =>
         driver.readQuota?.().then(
-          (snapshots) => snapshots.forEach((s) => quota.set(s.pool, s)),
+          (snapshots) =>
+            snapshots.forEach((s) => {
+              quota.set(s.pool, s);
+              bus.emit("quota.updated", s);
+            }),
           (error: unknown) => console.error(`agflow: could not read ${driver.label} quota: ${error instanceof Error ? error.message : error}`),
         ),
       ),
     );
   void readQuota();
+  // Pause a run when its pool runs out or the safety brake trips (config.json "brake" overrides the defaults).
+  let brake = DEFAULT_BRAKE;
+  try {
+    brake = { ...DEFAULT_BRAKE, ...loadConfig().brake };
+  } catch (error) {
+    console.error(`agflow: ${error instanceof Error ? error.message : error}; using the default safety brake`);
+  }
+  watchRuns(manager, bus, () => [...quota.values()], brake);
   const timer = setInterval(() => void readQuota(), QUOTA_EVERY_MS);
 
   const auth = new FileAuth();
@@ -110,6 +131,8 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     if (event.type === "permission") message = { title: `${where}: permiso pendiente`, body: event.title.slice(0, 120) };
     else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd) {
       message = { title: `${where}: ${policy(session.role).savesPlan ? "plan listo" : "turno terminado"}`, body: event.stopReason };
+    } else if (event.type === "paused") {
+      message = { title: `${where}: ${event.reason === "quota" ? "sin cuota, en pausa" : "freno de seguridad, en pausa"}`, body: event.detail };
     } else if (event.type === "state" && event.state === "failed") message = { title: `${where}: la sesión falló`, body: session.choice.model };
     if (!message) return;
     void push.notify({ ...message, url, tag: session.id }).catch((error: unknown) => {

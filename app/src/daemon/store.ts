@@ -33,6 +33,22 @@ export class Store {
       PRIMARY KEY (session_id, seq))`);
     this.db.run(`CREATE TABLE IF NOT EXISTS permissions (
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, resolved INTEGER NOT NULL, data TEXT NOT NULL)`);
+    this.db.run(`CREATE TABLE IF NOT EXISTS plans (
+      project TEXT NOT NULL, ticket INTEGER NOT NULL, at TEXT NOT NULL, text TEXT NOT NULL,
+      PRIMARY KEY (project, ticket))`);
+  }
+
+  /** The last plan agflow saved on a ticket (the board may not show comments), with its estimate block. */
+  savePlan(project: string, ticket: number, text: string): void {
+    this.db
+      .query("INSERT OR REPLACE INTO plans (project, ticket, at, text) VALUES ($project, $ticket, $at, $text)")
+      .run({ project, ticket, at: new Date().toISOString(), text });
+  }
+
+  getPlan(project: string, ticket: number): string | undefined {
+    return this.db
+      .query<{ text: string }, { project: string; ticket: number }>("SELECT text FROM plans WHERE project = $project AND ticket = $ticket")
+      .get({ project, ticket })?.text;
   }
 
   saveSession(info: SessionInfo): void {
