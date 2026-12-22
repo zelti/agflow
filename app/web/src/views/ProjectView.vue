@@ -10,7 +10,7 @@ import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
-import { policy, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
+import { AGENTS, modelLabel, policy, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -36,8 +36,10 @@ const folderOff = computed(() => !!folder.value && folder.value.branch !== folde
 const preset = ref("");
 const busy = ref(false);
 const error = ref("");
-/** The ticket whose Run button was tapped once and now asks for confirmation. */
-const arming = ref<number>();
+/** The ticket whose Plan or Run was tapped: it shows who would do it, and asks to confirm. */
+const opening = ref<{ ticket: number; role: "planner" | "worker" }>();
+/** The model picked in that confirmation; "" keeps the balancer's suggestion. */
+const ticketPreset = ref("");
 /** Double-tap confirmation for "Actualizar kit". */
 const armingKit = ref(false);
 const updatingKit = ref(false);
@@ -92,7 +94,7 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
       role,
       ...(ticket ? { ticket } : {}),
       ...(talking ? { prompt: question.value } : {}),
-      ...presetBody(preset.value),
+      ...presetBody(ticket ? ticketPreset.value : preset.value),
     });
     question.value = "";
     await panel.refresh();
@@ -101,7 +103,7 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
     error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
   } finally {
     busy.value = false;
-    arming.value = undefined;
+    opening.value = undefined;
   }
 }
 
@@ -121,15 +123,23 @@ async function loadSuggestion(ticket: number) {
   }
 }
 
-function run(ticket: number) {
-  // The first tap shows who would build it (the suggestion), the second confirms.
-  if (arming.value !== ticket) {
-    arming.value = ticket;
-    if (!preset.value && suggestions.value[ticket] === undefined) void loadSuggestion(ticket);
-    return;
-  }
-  void start("worker", ticket);
+/** Plan or Run, first tap: show who would do it, with a model picker, before anything starts. */
+function open(ticket: number, role: "planner" | "worker") {
+  if (opening.value?.ticket === ticket && opening.value.role === role) return void (opening.value = undefined);
+  opening.value = { ticket, role };
+  ticketPreset.value = "";
+  // Reloaded each time: the quota may have moved since the last look.
+  void loadSuggestion(ticket);
 }
+const suggestionOf = (ticket: number): TicketSuggestion | undefined => {
+  const s = suggestions.value[ticket];
+  return s && s !== "loading" && !("error" in s) ? s : undefined;
+};
+/** "Antigravity · Hydrogen", "Claude Code · Sonnet (high)". */
+const who = (s: Suggestion) => `${AGENTS[s.choice.agent].label} · ${modelLabel(s.choice.model)}${s.choice.effort ? ` (${s.choice.effort})` : ""}`;
+/** "Gemini 52 % · Agy·Claude 100 % · Claude Code 43 %". */
+const quotaLine = (s: Suggestion) =>
+  s.pools.map((p) => `${t(`poolShort.${p.pool}` as Key)} ${p.available === undefined ? "?" : `${Math.round(p.available * 100)} %`}`).join(" · ");
 
 /** "https://github.com/o/r/pull/63" → "63". */
 const prNumber = (url: string) => /\/pull\/(\d+)/.exec(url)?.[1] ?? "";
@@ -165,6 +175,7 @@ async function updateKit() {
               :layout="projectKitInfo?.layout"
               :min="projectKitInfo?.min"
               :needs-update="projectKitInfo?.needsUpdate"
+              :installed="panel.status.kitInstalled"
               long
             />
             <details v-if="projectKitInfo?.needsUpdate && projectKitInfo.changes?.length" class="mt-1 text-[0.85rem]">
@@ -254,28 +265,61 @@ async function updateKit() {
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
                   <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
                 </div>
-                <div class="px-3 pt-1 text-[0.86rem]">
-                  <button v-if="suggestions[ticket.number] === undefined" class="font-bold underline underline-offset-2" @click="loadSuggestion(ticket.number)">{{ t("suggest.show") }}</button>
-                  <p v-else-if="suggestions[ticket.number] === 'loading'" class="text-ink-2">…</p>
-                  <p v-else-if="'error' in (suggestions[ticket.number] as object)" class="text-stop">{{ (suggestions[ticket.number] as { error: string }).error }}</p>
-                  <dl v-else class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-                    <template v-for="row in [{ label: t('suggest.plan'), s: (suggestions[ticket.number] as TicketSuggestion).planner }, { label: t('suggest.work'), s: (suggestions[ticket.number] as TicketSuggestion).worker }]" :key="row.label">
-                      <dt class="font-bold">{{ row.label }}</dt>
-                      <dd class="min-w-0 break-words" :title="row.s?.reasons.join('; ')">{{ row.s ? row.s.line : t("suggest.none") }}</dd>
-                    </template>
-                    <dd v-if="!(suggestions[ticket.number] as TicketSuggestion).estimate" class="col-span-2 text-ink-2">{{ t("suggest.noEstimate") }}</dd>
-                    <dd v-if="preset" class="col-span-2 text-ink-2">{{ t("suggest.manual") }}</dd>
-                  </dl>
-                </div>
                 <div class="grid grid-cols-2 gap-2 p-2">
-                  <button class="btn btn-line" :disabled="busy" @click="start('planner', ticket.number)"><Icon name="plan" /> {{ t("project.plan") }}</button>
-                  <button class="btn" :class="arming === ticket.number ? 'bg-safe-ink text-white border-safe-ink' : 'btn-ink'" :disabled="busy" @click="run(ticket.number)" @blur="arming = undefined">
-                    <Icon name="run" /> {{ arming === ticket.number ? t("project.runConfirm") : t("project.run") }}
+                  <button
+                    class="btn"
+                    :class="opening?.ticket === ticket.number && opening.role === 'planner' ? 'btn-ink' : 'btn-line'"
+                    :aria-expanded="opening?.ticket === ticket.number && opening.role === 'planner'"
+                    :disabled="busy"
+                    @click="open(ticket.number, 'planner')"
+                  >
+                    <Icon name="plan" /> {{ t("project.plan") }}
                   </button>
+                  <button
+                    class="btn"
+                    :class="opening?.ticket === ticket.number && opening.role === 'worker' ? 'btn-ink' : 'btn-line'"
+                    :aria-expanded="opening?.ticket === ticket.number && opening.role === 'worker'"
+                    :disabled="busy"
+                    @click="open(ticket.number, 'worker')"
+                  >
+                    <Icon name="run" /> {{ t("project.run") }}
+                  </button>
+                </div>
+                <div v-if="opening?.ticket === ticket.number" class="border-t-2 border-ink bg-white p-3 text-[0.9rem]">
+                  <p v-if="suggestions[ticket.number] === 'loading'" role="status" class="text-ink-2">{{ t("suggest.loading") }}</p>
+                  <p v-else-if="suggestions[ticket.number] && 'error' in (suggestions[ticket.number] as object)" class="text-stop">
+                    {{ (suggestions[ticket.number] as { error: string }).error }}
+                  </p>
+                  <template v-else-if="suggestionOf(ticket.number)">
+                    <template v-for="s in [opening.role === 'planner' ? suggestionOf(ticket.number)!.planner : suggestionOf(ticket.number)!.worker]" :key="opening.role">
+                      <label :for="`pick-${ticket.number}`" class="block font-bold">{{ t(opening.role === "planner" ? "suggest.plan" : "suggest.work") }}</label>
+                      <select :id="`pick-${ticket.number}`" v-model="ticketPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
+                        <option value="" :disabled="!s">{{ s ? t("suggest.suggested", { who: who(s) }) : t("suggest.none") }}</option>
+                        <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+                      </select>
+                      <p v-if="s" class="mt-1 text-[0.82rem] text-ink-2">{{ t("suggest.quota", { pools: quotaLine(s) }) }}</p>
+                    </template>
+                    <p v-if="opening.role === 'planner'" class="mt-2">{{ t("suggest.planHint") }}</p>
+                    <p v-else-if="!suggestionOf(ticket.number)!.estimate" class="mt-2 flex items-start gap-2 border-2 border-ink bg-plate p-2">
+                      <SignIcon sign="warn" :size="20" class="mt-0.5 shrink-0" /> <span>{{ t("suggest.noPlan") }}</span>
+                    </p>
+                  </template>
+                  <div class="mt-3 grid grid-cols-2 gap-2">
+                    <button class="btn btn-line" type="button" :disabled="busy" @click="opening = undefined">{{ t("suggest.cancel") }}</button>
+                    <button
+                      class="btn bg-safe-ink text-white border-safe-ink"
+                      type="button"
+                      :disabled="busy || suggestions[ticket.number] === 'loading' || (!ticketPreset && !(opening.role === 'planner' ? suggestionOf(ticket.number)?.planner : suggestionOf(ticket.number)?.worker))"
+                      @click="start(opening.role, ticket.number)"
+                    >
+                      {{ t(opening.role === "planner" ? "suggest.confirmPlan" : "suggest.confirmRun", { n: ticket.number }) }}
+                    </button>
+                  </div>
                 </div>
               </li>
             </ul>
             <p v-else-if="ticketsLoaded" class="text-ink-2">{{ t("project.ticketsNone") }}</p>
+            <p v-else role="status" class="text-ink-2">{{ t("project.ticketsLoading") }}</p>
           </section>
         </div>
 
