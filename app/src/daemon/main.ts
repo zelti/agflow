@@ -31,6 +31,7 @@ const PUSH_TEXT = {
   es: {
     permission: "permiso pendiente",
     planReady: "plan listo",
+    yourReview: "listo para que lo revises",
     turnEnded: "turno terminado",
     pausedQuota: "sin cuota, en pausa",
     pausedBrake: "freno de seguridad, en pausa",
@@ -41,6 +42,7 @@ const PUSH_TEXT = {
   en: {
     permission: "permission waiting",
     planReady: "plan ready",
+    yourReview: "ready for your review",
     turnEnded: "turn ended",
     pausedQuota: "out of quota, paused",
     pausedBrake: "safety brake, paused",
@@ -178,6 +180,8 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     if (event.type === "permission") message = { title: `${where}: ${say.permission}`, body: event.title.slice(0, 120) };
     else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd) {
       message = { title: `${where}: ${policy(session.role).savesPlan ? say.planReady : say.turnEnded}`, body: event.stopReason };
+    } else if (event.type === "your-review") {
+      message = { title: `${where}: ${say.yourReview}`, body: event.site ?? event.pr };
     } else if (event.type === "paused") {
       message = { title: `${where}: ${event.reason === "quota" ? say.pausedQuota : say.pausedBrake}`, body: event.detail };
     } else if (event.type === "state" && event.state === "failed") message = { title: `${where}: ${say.failed}`, body: session.choice.model };

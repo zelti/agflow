@@ -33,6 +33,8 @@ const Config = z.object({
     .object({
       auto: z.boolean().optional(),
       rounds: z.number().int().min(1).optional(),
+      /** When the user looks at the PR before the merge: always, only for tickets that touch screens (default), never. */
+      user: z.enum(["always", "ui", "never"]).optional(),
       agent: z.enum(AGENT_KINDS).optional(),
       model: z.string().min(1).optional(),
       effort: z.string().optional(),

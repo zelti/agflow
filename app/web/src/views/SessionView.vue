@@ -166,6 +166,29 @@ async function askReview() {
   }
 }
 
+/** The PR that waits for the user's own look: only the latest one, while nothing was said after it. */
+const yourReviewKey = computed(() => {
+  const items = timeline.items;
+  let at = items.length - 1;
+  while (at >= 0 && items[at]!.kind !== "your-review") at--;
+  if (at < 0 || items.slice(at + 1).some((item) => item.kind === "user")) return "";
+  return workerIdle.value ? items[at]!.key : "";
+});
+const changesText = ref("");
+const deciding = ref(false);
+async function decide(kind: "accept" | "changes") {
+  deciding.value = true;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/${kind}`, kind === "changes" ? { text: changesText.value.trim() } : {});
+    changesText.value = "";
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    deciding.value = false;
+  }
+}
+
 async function cancel() {
   await api.post(`/sessions/${encodeURIComponent(props.id)}/cancel`).catch(() => {});
 }
@@ -309,6 +332,25 @@ function toolSign(status?: string) {
               </select>
               <button class="btn btn-ink" :disabled="handingOff" @click="handoff"><Icon name="run" /> {{ t("paused.handoffGo") }}</button>
             </div>
+          </template>
+        </div>
+
+        <!-- The PR waits for the user's own look before the merge -->
+        <div v-else-if="item.kind === 'your-review'" class="flex flex-col gap-3 border-[3px] border-ink bg-white p-3 text-[0.95rem]" :role="yourReviewKey === item.key ? 'alert' : undefined">
+          <div class="flex items-start gap-2.5 font-bold">
+            <SignIcon :sign="item.review === 'changes-left' ? 'warn' : 'safe'" :size="24" />
+            <span>{{ t("yourReview.title") }}</span>
+          </div>
+          <p class="text-ink-2">{{ t(`yourReview.${item.review}`) }}</p>
+          <div class="flex flex-wrap gap-2">
+            <a v-if="item.site" :href="item.site" target="_blank" rel="noopener" class="btn btn-ink"><Icon name="run" /> {{ t("yourReview.site") }}</a>
+            <a :href="item.pr" target="_blank" rel="noopener" class="btn btn-line">{{ t("yourReview.pr") }}</a>
+          </div>
+          <template v-if="yourReviewKey === item.key">
+            <button class="btn bg-safe-ink text-white border-safe-ink" type="button" :disabled="deciding" @click="decide('accept')">{{ t("yourReview.accept") }}</button>
+            <label :for="`changes-${item.key}`" class="font-bold">{{ t("yourReview.changes") }}</label>
+            <textarea :id="`changes-${item.key}`" v-model="changesText" rows="3" class="field w-full" :placeholder="t('yourReview.changesHint')" />
+            <button class="btn btn-line" type="button" :disabled="deciding || !changesText.trim()" @click="decide('changes')">{{ t("yourReview.changesGo") }}</button>
           </template>
         </div>
 

@@ -82,3 +82,18 @@ export function fixPrompt(review: string, by: string): string {
 export function mergePrompt(pr: string, by: string): string {
   return `${by} reviewed your PR (${pr}) and approved it. Now merge it as AGENTS.md says (green CI), mark the ticket with \`.agflow/crew ticket done\` and finish it with \`.agflow/crew ticket finish\`.`;
 }
+
+/** The estimate areas that mean the ticket changes what people see: the user then looks at it before the merge. */
+const UI_AREAS = /front|ui\b|ux|design|diseñ|view|vista|css|style|estilo|vue|react|blade|livewire|inertia|page|p[aá]gina|screen|pantalla|form|layout/i;
+
+/** Whether the user reviews this ticket's PR before the merge, by the setting and the ticket's estimate. */
+export function userReviewsByDefault(setting: "always" | "ui" | "never" | undefined, areas: string[] | undefined): boolean {
+  if (setting === "always") return true;
+  if (setting === "never") return false;
+  return (areas ?? []).some((area) => UI_AREAS.test(area));
+}
+
+/** What the worker hears when the user asks for changes after looking at the PR. */
+export function userFixPrompt(text: string): string {
+  return `The user looked at your PR and asks for changes:\n\n${text}\n\nMake them on the same branch, run the checks, push and wait for CI. Do not merge: the user looks at it again.`;
+}

@@ -41,6 +41,8 @@ const error = ref("");
 const opening = ref<{ ticket: number; role: "planner" | "worker" }>();
 /** The model picked in that confirmation; "" keeps the balancer's suggestion. */
 const ticketPreset = ref("");
+/** Run: the user looks at the PR before the merge; starts from the setting and the ticket's areas. */
+const userReview = ref(false);
 /** Double-tap confirmation for "Actualizar kit". */
 const armingKit = ref(false);
 const updatingKit = ref(false);
@@ -105,6 +107,7 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
       ...(ticket ? { ticket } : {}),
       ...(talking ? { prompt: question.value } : {}),
       ...presetBody(ticket ? ticketPreset.value : preset.value),
+      ...(role === "worker" && ticket ? { userReview: userReview.value } : {}),
     });
     question.value = "";
     await panel.refresh();
@@ -120,6 +123,7 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
 /** The balancer's suggestion per ticket: who plans and who builds, from the estimate and the quota left. */
 interface TicketSuggestion {
   estimate?: Estimate;
+  userReview?: boolean;
   planner: Suggestion | null;
   worker: Suggestion | null;
 }
@@ -127,7 +131,9 @@ const suggestions = ref<Record<number, TicketSuggestion | "loading" | { error: s
 async function loadSuggestion(ticket: number) {
   suggestions.value[ticket] = "loading";
   try {
-    suggestions.value[ticket] = await api.get<TicketSuggestion>(`/projects/${encodeURIComponent(props.name)}/tickets/${ticket}/suggest`);
+    const got = await api.get<TicketSuggestion>(`/projects/${encodeURIComponent(props.name)}/tickets/${ticket}/suggest`);
+    suggestions.value[ticket] = got;
+    if (opening.value?.ticket === ticket) userReview.value = !!got.userReview;
   } catch (e) {
     suggestions.value[ticket] = { error: e instanceof Error ? e.message : String(e) };
   }
@@ -319,6 +325,13 @@ async function updateKit() {
                     <p v-else-if="!suggestionOf(ticket.number)!.estimate" class="mt-2 flex items-start gap-2 border-2 border-ink bg-plate p-2">
                       <SignIcon sign="warn" :size="20" class="mt-0.5 shrink-0" /> <span>{{ t("suggest.noPlan") }}</span>
                     </p>
+                    <label v-if="opening.role === 'worker'" class="mt-3 flex min-h-11 cursor-pointer items-start gap-3">
+                      <input v-model="userReview" type="checkbox" class="mt-1 size-5 shrink-0 accent-ink" />
+                      <span>
+                        <span class="block font-bold">{{ t("suggest.userReview") }}</span>
+                        <span class="block text-[0.82rem] text-ink-2">{{ t("suggest.userReviewHint") }}</span>
+                      </span>
+                    </label>
                   </template>
                   <div class="mt-3 grid grid-cols-2 gap-2">
                     <button class="btn btn-line" type="button" :disabled="busy" @click="opening = undefined">{{ t("suggest.cancel") }}</button>

@@ -14,6 +14,7 @@ import { MODEL_PRESETS, presetBody } from "../models.ts";
 interface ReviewConfig {
   auto?: boolean;
   rounds?: number;
+  user?: "always" | "ui" | "never";
   agent?: string;
   model?: string;
 }
@@ -144,6 +145,21 @@ const languages: { value: Locale; label: string }[] = [
         <select id="review-rounds" class="field min-h-11 w-24 py-1.5" :value="review.rounds ?? 2" @change="saveReview({ rounds: Number(($event.target as HTMLSelectElement).value) })">
           <option v-for="n in [1, 2, 3]" :key="n" :value="n">{{ n }}</option>
         </select>
+        <fieldset class="mt-5">
+          <legend class="mb-1 font-bold">{{ t("settings.reviewUser") }}</legend>
+          <p class="mb-2 max-w-prose text-[0.92rem] text-ink-2">{{ t("settings.reviewUserHint") }}</p>
+          <div class="grid grid-cols-3 border-2 border-ink">
+            <label
+              v-for="opt in (['always', 'ui', 'never'] as const)"
+              :key="opt"
+              class="flex min-h-12 cursor-pointer items-center justify-center border-ink px-2 text-center font-bold leading-tight not-last:border-r-2 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ink"
+              :class="(review.user ?? 'ui') === opt ? 'bg-ink text-plate' : 'bg-plate hover:bg-plate-2'"
+            >
+              <input type="radio" name="review-user" class="sr-only" :checked="(review.user ?? 'ui') === opt" @change="saveReview({ user: opt })" />
+              {{ t(`settings.reviewUser.${opt}`) }}
+            </label>
+          </div>
+        </fieldset>
       </template>
       <p v-if="reviewSaved" role="status" class="mt-3 flex items-center gap-2 font-bold"><SignIcon sign="ok" :size="20" /> {{ t("settings.saved") }}</p>
       <p v-if="reviewError" role="alert" class="mt-3 font-bold text-stop">{{ reviewError }}</p>
