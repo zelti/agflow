@@ -77,3 +77,8 @@ export function fixPrompt(review: string, by: string): string {
     review,
   ].join("\n");
 }
+
+/** What the worker hears once the review approved its PR: now it merges and finishes, as the kit's rules say. */
+export function mergePrompt(pr: string, by: string): string {
+  return `${by} reviewed your PR (${pr}) and approved it. Now merge it as AGENTS.md says (green CI), mark the ticket with \`.agflow/crew ticket done\` and finish it with \`.agflow/crew ticket finish\`.`;
+}
