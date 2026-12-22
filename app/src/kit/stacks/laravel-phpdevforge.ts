@@ -1,0 +1,177 @@
+// Laravel served by PHP DevForge (forge), Postgres, Vite. Each worktree .worktrees/t<n> gets:
+//   - its own site https://<SITE_NAME>-t<n>.<FORGE_DOMAIN> (forge link to its public/ folder);
+//   - its own database <db>_t<n>, a copy of the main local one (pg_dump | psql in the container);
+//   - its own empty test database <db>_t<n>_test (tests migrate it themselves);
+//   - a .env copied from the main one with DB_DATABASE and APP_URL replaced.
+//
+// Details that cost time to find out:
+//   - PHP, Composer, pnpm and Artisan are not on the host PATH: they run in the container with
+//     `forge run -C <path>`, and -C takes the path RELATIVE to forge's projects_dir
+//     (`forge status --json` → projects_dir).
+//   - `forge link` needs an ABSOLUTE path pointing to public/.
+//   - phpunit.xml only sets the test DB_DATABASE when it isn't already in the environment, so the
+//     worktree's test database is passed with `env DB_DATABASE=…`.
+//
+// Conf keys: PG_CONTAINER=postgres18dev, FORGE_DOMAIN=phpforge.dev, and the step commands (base.ts;
+// LARAVEL_TEST_CMD from before 2.7 still sets the test command).
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { CheckKind } from "../stack.ts";
+import { BaseStack, exec, type Io, type Step } from "./base.ts";
+
+export class LaravelDevForgeStack extends BaseStack {
+  readonly name = "laravel-phpdevforge";
+  private projectsDirCache?: string;
+
+  private get pgContainer(): string {
+    return this.conf.values.PG_CONTAINER || "postgres18dev";
+  }
+
+  private get domain(): string {
+    return this.conf.values.FORGE_DOMAIN || "phpforge.dev";
+  }
+
+  private site(n: string): string {
+    return `${this.conf.values.SITE_NAME || basename(this.conf.root)}-t${n}`;
+  }
+
+  /** A key of the main .env (quotes removed), or "". */
+  private mainEnv(key: string): string {
+    try {
+      const lines = readFileSync(join(this.conf.root, ".env"), "utf8").split("\n").filter((l) => l.startsWith(`${key}=`));
+      return (lines.at(-1)?.slice(key.length + 1) ?? "").replace(/^"(.*)"$/, "$1");
+    } catch {
+      return "";
+    }
+  }
+
+  private usesPg(): boolean {
+    return this.mainEnv("DB_CONNECTION") === "pgsql";
+  }
+
+  private db(n: string): string {
+    return `${this.mainEnv("DB_DATABASE")}_t${n}`;
+  }
+
+  private testDb(n: string): string {
+    return `${this.mainEnv("DB_DATABASE")}_t${n}_test`;
+  }
+
+  private projectsDir(): string | undefined {
+    if (this.projectsDirCache) return this.projectsDirCache;
+    const res = spawnSync("forge", ["status", "--json"], { encoding: "utf8", env: this.env });
+    try {
+      this.projectsDirCache = (JSON.parse(res.stdout) as { projects_dir: string }).projects_dir;
+    } catch {
+      process.stderr.write(`agflow: could not read forge's projects_dir (forge status --json)${res.stderr ? `: ${res.stderr.trim()}` : ""}\n`);
+    }
+    return this.projectsDirCache;
+  }
+
+  private pg(args: string[], io: Io = "inherit"): number {
+    return exec(["docker", "exec", this.pgContainer, ...args], { cwd: this.conf.root, env: this.env, io });
+  }
+
+  private pm(dir: string): string {
+    if (existsSync(join(dir, "pnpm-lock.yaml"))) return "pnpm";
+    if (existsSync(join(dir, "yarn.lock"))) return "yarn";
+    return "npm";
+  }
+
+  protected defaultCommand(step: Step, dir: string): string | undefined {
+    const hasPackage = existsSync(join(dir, "package.json"));
+    const pm = this.pm(dir);
+    switch (step) {
+      case "install": {
+        const js = pm === "npm" ? "npm ci --silent" : `${pm} install --frozen-lockfile --silent`;
+        return `composer install -q --no-interaction${hasPackage ? ` && ${js}` : ""}`;
+      }
+      case "build":
+        return hasPackage ? `${pm} run build` : undefined;
+      case "test":
+        return this.conf.values.LARAVEL_TEST_CMD || "php artisan test --compact";
+      case "formatCheck":
+        return "vendor/bin/pint --test";
+      case "formatFix":
+        return this.conf.values.AF_FORMAT_FIX || "vendor/bin/pint --dirty --format agent";
+    }
+  }
+
+  protected execIn(_n: string, dir: string, argv: string[], io: Io): number {
+    const projects = this.projectsDir();
+    if (!projects) return 1;
+    if (!dir.startsWith(`${projects}/`)) {
+      process.stderr.write(`agflow: ${dir} is outside forge's projects dir (${projects})\n`);
+      return 1;
+    }
+    return exec(["forge", "run", "-C", dir.slice(projects.length + 1), ...argv], { cwd: this.conf.root, env: this.env, io });
+  }
+
+  override test(n: string, dir: string, args: string[], out: Io = "inherit"): number {
+    return this.step("test", n, dir, args, out, this.usesPg() ? { DB_DATABASE: this.testDb(n) } : {});
+  }
+
+  setup(n: string, dir: string): boolean {
+    if (this.usesPg()) {
+      const user = this.mainEnv("DB_USERNAME");
+      const main = this.mainEnv("DB_DATABASE");
+      this.pg(["dropdb", "-U", user, "--if-exists", this.db(n)]);
+      this.pg(["dropdb", "-U", user, "--if-exists", this.testDb(n)]);
+      this.pg(["createdb", "-U", user, this.db(n)]);
+      this.pg(["sh", "-c", `pg_dump -U '${user}' '${main}' | psql -q -U '${user}' '${this.db(n)}'`], "quiet");
+      this.pg(["createdb", "-U", user, this.testDb(n)]);
+    } else {
+      process.stderr.write("agflow: DB_CONNECTION is not pgsql; the worktree shares the main database.\n");
+    }
+    const mainEnv = join(this.conf.root, ".env");
+    if (existsSync(mainEnv)) {
+      const dbName = this.usesPg() ? this.db(n) : this.mainEnv("DB_DATABASE");
+      const env = readFileSync(mainEnv, "utf8")
+        .replace(/^DB_DATABASE=.*$/m, `DB_DATABASE=${dbName}`)
+        .replace(/^APP_URL=.*$/m, `APP_URL=${this.siteUrl(n)}`);
+      writeFileSync(join(dir, ".env"), env);
+    }
+    if (this.step("install", n, dir, [], "inherit") !== 0) return false;
+    if (this.step("build", n, dir, [], "quiet") !== 0) return false;
+    return exec(["forge", "link", join(dir, "public"), this.site(n)], { cwd: this.conf.root, env: this.env, io: "quiet" }) === 0;
+  }
+
+  teardown(n: string): boolean {
+    const projects = this.projectsDir();
+    if (!projects) return false;
+    rmSync(join(projects, "sites", this.site(n)), { force: true });
+    if (this.usesPg()) {
+      const user = this.mainEnv("DB_USERNAME");
+      if (this.pg(["dropdb", "-U", user, "--if-exists", this.db(n)]) !== 0) return false;
+      if (this.pg(["dropdb", "-U", user, "--if-exists", this.testDb(n)]) !== 0) return false;
+    }
+    return true;
+  }
+
+  siteUrl(n: string): string {
+    return `https://${this.site(n)}.${this.domain}`;
+  }
+
+  describe(n: string): void {
+    if (this.usesPg()) console.log(`DBs:     ${this.db(n)} and ${this.testDb(n)} (tests)`);
+  }
+
+  checkPlanOf(file: string): CheckKind[] {
+    const checks: CheckKind[] = [];
+    if (file.endsWith(".php")) checks.push("test", "format");
+    if (file.startsWith("resources/views/")) checks.push("test", "build");
+    else if (/^(app|bootstrap|config|database|routes|tests)\//.test(file) || /^composer\./.test(file) || file === "phpunit.xml") {
+      checks.push("test");
+    } else if (
+      file.startsWith("resources/") ||
+      /^(vite|tailwind|postcss)\.config\./.test(file) ||
+      ["package.json", "pnpm-lock.yaml", "package-lock.json"].includes(file)
+    ) {
+      checks.push("build");
+    }
+    if (file.endsWith(".sh")) checks.push("bash");
+    return checks;
+  }
+}

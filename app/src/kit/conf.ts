@@ -3,13 +3,13 @@
 // The conf is bash: KEY=value lines, sometimes quoted, sometimes with functions that override the
 // stack adapter (af_test() { make test; }). To read it exactly as the bash kit does, it is sourced
 // by bash in a clean environment and every variable it sets is listed, with the functions it
-// defines. That costs one bash start (a few ms) and never disagrees with core/lib.sh.
+// defines. That costs one bash start (a few ms) and reads the conf exactly as bash does.
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** Same defaults as core/lib.sh. SITE_NAME defaults to the main folder's name. */
+/** The kit's defaults. SITE_NAME defaults to the main folder's name. */
 export const CONF_DEFAULTS: Readonly<Record<string, string>> = {
   REPO: "",
   BOARD: "local",
@@ -40,7 +40,7 @@ export interface KitConf {
   get(key: string): string;
 }
 
-/** The main folder of the repository holding `from` (AF_ROOT wins, as in core/lib.sh). */
+/** The main folder of the repository holding `from` (AF_ROOT wins). */
 export function projectRoot(from: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): string {
   if (env.AF_ROOT) return env.AF_ROOT;
   const res = spawnSync("git", ["-C", from, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });

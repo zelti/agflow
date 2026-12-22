@@ -54,7 +54,7 @@ export interface AgentInfo {
   label: string;
   /** Short name for tight places, e.g. "Claude". */
   shortLabel: string;
-  /** First part of a ticket session's name, as core/lib.sh builds it: <prefix>-<4 chars of the id>-t<ticket>. */
+  /** First part of a ticket session's name, as app/src/kit/session.ts builds it: <prefix>-<4 chars of the id>-t<ticket>. */
   sessionPrefix: string;
   /** Kit installation metadata (project and user-level paths, hook style). */
   kit: AgentKitInfo;

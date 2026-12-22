@@ -41,7 +41,7 @@ export function check(conf: KitConf, n: string, force = false, env: NodeJS.Proce
   const base = (git(dir, ["merge-base", "HEAD", baseRef(conf)], true) ?? head).trim();
   const untracked = lines(git(dir, ["ls-files", "--others", "--exclude-standard"]));
   const changed = [...new Set([...lines(git(dir, ["diff", "--name-only", base])), ...untracked])].sort();
-  if (!changed.length) return pass;
+  if (!changed.length) return { ok: true, report: `Check of ticket #${n}: nothing changed against ${baseRef(conf)}.` };
 
   // Fingerprint of the current state: if it passed before, don't check it again.
   const hash = createHash("sha1").update(head).update(git(dir, ["diff", base]) ?? "");
@@ -51,7 +51,9 @@ export function check(conf: KitConf, n: string, force = false, env: NodeJS.Proce
     } catch {}
   }
   const fingerprint = hash.digest("hex");
-  if (!force && existsSync(stateFile) && readFileSync(stateFile, "utf8").trim() === fingerprint) return pass;
+  if (!force && existsSync(stateFile) && readFileSync(stateFile, "utf8").trim() === fingerprint) {
+    return { ok: true, report: `Check of ticket #${n}: OK (already checked, nothing changed since; --force checks again).` };
+  }
 
   const stack = stackFor(conf, env);
   const plan = stack.checkPlan(changed.filter((f) => existsSync(join(dir, f))));

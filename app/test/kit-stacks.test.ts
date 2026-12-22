@@ -1,0 +1,99 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadConf } from "../src/kit/conf.ts";
+import { stackFor } from "../src/kit/stacks/index.ts";
+import type { LaravelDevForgeStack } from "../src/kit/stacks/laravel-phpdevforge.ts";
+import type { NodeStack } from "../src/kit/stacks/node.ts";
+
+const PATH = process.env.PATH;
+afterEach(() => {
+  process.env.PATH = PATH;
+});
+
+function project(conf: string): string {
+  const root = mkdtempSync(join(tmpdir(), "agflow-stack-"));
+  writeFileSync(join(root, ".agflow.conf"), conf);
+  return root;
+}
+
+describe("node", () => {
+  test("defaults from package.json, and every step's command can be replaced from the conf", () => {
+    const root = project("ADAPTER=node\nNODE_PM=pnpm\n");
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "x", build: "y" }, devDependencies: { prettier: "1" } }));
+    const stack = stackFor(loadConf(root)) as NodeStack;
+    expect(stack.command("install", root)).toBe("pnpm install --frozen-lockfile --silent");
+    expect(stack.command("test", root)).toBe("pnpm run test");
+    expect(stack.command("formatCheck", root)).toBe("npx --no-install prettier --check --ignore-unknown");
+    expect(stack.siteUrl("4")).toBe("http://localhost:3004");
+
+    const custom = stackFor(loadConf(project('ADAPTER=node\nTEST_CMD="make test"\nBUILD_CMD=\n'))) as NodeStack;
+    expect(custom.command("test", root)).toBe("make test");
+    expect(custom.command("build", root)).toBeUndefined();
+  });
+
+  test("tests run in the worktree with its PORT and the extra args", () => {
+    const root = project("ADAPTER=node\nTEST_CMD='echo \"$PORT\" >out.txt; echo'\n");
+    const stack = stackFor(loadConf(root));
+    expect(stack.test("5", root, ["a b"], { log: join(root, "log") })).toBe(0);
+    expect(readFileSync(join(root, "out.txt"), "utf8")).toBe("3005\n");
+    expect(readFileSync(join(root, "log"), "utf8")).toBe("a b\n");
+  });
+
+  test("check plan, as the bash adapter had it", () => {
+    const stack = stackFor(loadConf(project("ADAPTER=node\n")));
+    expect([...stack.checkPlan(["a.sh", "package.json", "src/x.test.ts", "src/x.ts", "a.css", "README.md", "LICENSE"])]).toEqual([
+      ["a.sh", ["bash"]],
+      ["package.json", ["test", "build"]],
+      ["src/x.test.ts", ["test", "format"]],
+      ["src/x.ts", ["test", "build", "format"]],
+      ["a.css", ["build", "format"]],
+      ["README.md", ["format"]],
+      ["LICENSE", []],
+    ]);
+  });
+});
+
+describe("laravel-phpdevforge", () => {
+  /** Fake forge and docker that log their arguments. */
+  function fakes(projects: string): string {
+    const bin = mkdtempSync(join(tmpdir(), "agflow-forge-"));
+    const log = join(bin, "log");
+    writeFileSync(join(bin, "forge"), `#!/bin/sh\necho "forge $*" >> ${log}\n[ "$1" = status ] && echo '{"projects_dir":"${projects}"}'\nexit 0\n`);
+    writeFileSync(join(bin, "docker"), `#!/bin/sh\necho "docker $*" >> ${log}\n`);
+    chmodSync(join(bin, "forge"), 0o755);
+    chmodSync(join(bin, "docker"), 0o755);
+    process.env.PATH = `${bin}:${PATH}`;
+    return log;
+  }
+
+  test("tests run in the container against the worktree's test database", () => {
+    const projects = mkdtempSync(join(tmpdir(), "agflow-projects-"));
+    const root = join(projects, "shop");
+    mkdirSync(join(root, ".worktrees", "t3"), { recursive: true });
+    writeFileSync(join(root, ".agflow.conf"), "ADAPTER=laravel-phpdevforge\nSITE_NAME=shop\n");
+    writeFileSync(join(root, ".env"), "DB_CONNECTION=pgsql\nDB_DATABASE=shop\nDB_USERNAME=u\n");
+    const log = fakes(projects);
+    const stack = stackFor(loadConf(root)) as LaravelDevForgeStack;
+    expect(stack.test("3", join(root, ".worktrees", "t3"), ["--filter", "Foo"])).toBe(0);
+    expect(readFileSync(log, "utf8")).toContain(
+      'forge run -C shop/.worktrees/t3 env DB_DATABASE=shop_t3_test sh -c php artisan test --compact "$@" agflow --filter Foo',
+    );
+    expect(stack.siteUrl("3")).toBe("https://shop-t3.phpforge.dev");
+    expect(stack.command("install", root)).toBe("composer install -q --no-interaction");
+    expect(stack.teardown("3")).toBe(true);
+    expect(readFileSync(log, "utf8")).toContain("docker exec postgres18dev dropdb -U u --if-exists shop_t3_test");
+  });
+
+  test("check plan, as the bash adapter had it", () => {
+    const stack = stackFor(loadConf(project("ADAPTER=laravel-phpdevforge\n")));
+    expect([...stack.checkPlan(["app/User.php", "resources/views/a.blade.php", "resources/js/app.js", "deploy.sh", "README.md"])]).toEqual([
+      ["app/User.php", ["test", "format", "test"]],
+      ["resources/views/a.blade.php", ["test", "format", "test", "build"]],
+      ["resources/js/app.js", ["build"]],
+      ["deploy.sh", ["bash"]],
+      ["README.md", []],
+    ]);
+  });
+});

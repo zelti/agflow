@@ -24,20 +24,11 @@
 |---|---|
 | Linux | ✅ built and tested there |
 | Windows | ✅ through **WSL** |
-| macOS | ❌ not yet: it ships bash 3.2 and lacks `flock`, `sha1sum` and GNU `stat`. Small fixes, not done yet |
+| macOS | ❌ not tried yet: the kit's logic is in the agflow binary (TypeScript on Bun, which runs on macOS); what's left in bash is a few short forwarders |
 
-## Why bash and python instead of only python?
+## Why TypeScript, and why is there still some bash?
 
-- **Bash** is the glue: almost every step **calls another program** (`git worktree`, `gh issue`, `forge run`, `docker exec`, `pnpm`), and agents and hooks already run shell commands.
-- **Python** covers what bash is bad at: JSON (hook input, the local board, merging settings), splitting command lines correctly (the guard must understand `git -C x push origin main`, or a `"git reset --hard"` quoted inside a commit message), and filling templates.
-
-**Would rewriting everything in Python make it portable?** Only partly. It would fix macOS, but Windows would still trip over other things:
-
-- the hooks run `bash "…"` (Claude Code on Windows uses Git Bash);
-- the stack tools (DevForge, Docker) don't depend on the language;
-- the command is often `python` or `py` instead of `python3`.
-
-The plan: stay in bash, make the small macOS fixes when needed, and use WSL on Windows.
+Since kit 2.7 the kit's logic (tickets, boards, worktrees, the check, the hooks, the stack adapters and the installer) is TypeScript in the same `agflow` binary as the panel: one typed program, tested with `bun test`, with no python3 and no jq. What stays in bash is on purpose: the few lines in each project (`.agflow/crew`) and in the kit's hooks that find the binary and forward to it, because agents and hooks run shell commands anyway.
 
 ## Does it work with other agents (Codex, Cursor…)?
 

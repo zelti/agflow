@@ -31,7 +31,7 @@ describe("crew check", () => {
   test("nothing changed passes; a bash syntax error fails, then passes once fixed", () => {
     const { root, wt } = project();
     const conf = loadConf(root, env);
-    expect(check(conf, "4", false, env).ok).toBe(true);
+    expect(check(conf, "4", false, env)).toEqual({ ok: true, report: "Check of ticket #4: nothing changed against develop." });
     writeFileSync(join(wt, "run.sh"), "if then\n");
     const failed = check(conf, "4", false, env);
     expect(failed.ok).toBe(false);

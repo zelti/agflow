@@ -113,8 +113,7 @@ Para actualizar solo el kit, sin tocar ningún proyecto: `./install-kit.sh`. Par
 |---|---|---|
 | **bash 4+** | todos los scripts | está en cualquier Linux y los agentes lo ejecutan sin instalar nada |
 | **git** | ramas y, sobre todo, **worktrees** | los worktrees dan varias copias de trabajo, cada una en su rama, con un mismo historial: la base de "un cuarto por ticket" |
-| **python3** | el instalador: leer y escribir JSON, rellenar plantillas (hasta que pase al binario) | bash es malo con JSON y separando bien una línea de comandos; python viene en casi todo Linux y no necesita librerías extra |
-| **agflow** (el programa del panel, `~/.local/bin/agflow`) | el guardia de comandos (desde 2.2) y, desde 2.4, los tickets, tableros, worktrees, el chequeo y el gancho de parada | un solo programa tipado en vez de bash con python3; `.agflow/crew` le reenvía. Sin él, el guardia rechaza todos los comandos y `crew` dice que lo instales |
+| **agflow** (el programa del panel, `~/.local/bin/agflow`) | todo el kit: guardia de comandos, tickets, tableros, worktrees, el chequeo, el gancho de parada, los adaptadores de stack y el instalador (desde 2.7) | un solo programa tipado en vez de bash con python3; `.agflow/crew` le reenvía. Sin él, el guardia rechaza todos los comandos y `crew` dice que lo instales |
 
 ### Según el tablero
 

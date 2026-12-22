@@ -1,5 +1,6 @@
 // Syncs agflow's managed files into a project. Replaces installer/sync.sh (zero python3).
 
+import { STACKS, stackFor } from "../stacks/index.ts";
 import { boardFor, BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -29,7 +30,7 @@ import {
 } from "./files.ts";
 
 export interface SyncOptions {
-  /** Override the agflow checkout directory (templates/, adapters/, boards/, VERSION, installer/KIT_MIN). */
+  /** Override the agflow checkout directory (templates/, VERSION, installer/KIT_MIN). */
   kitSrc?: string;
   /** Explicit conf file path (used by `kit init --dry-run` with a temporary conf). */
   confPath?: string;
@@ -52,59 +53,6 @@ export interface SyncResult {
   version: string;
 }
 
-interface BashKitMeta {
-  hasSite: boolean;
-  siteUrlPattern: string;
-}
-
-// Queries af_site_url (until #21 moves adapters to TS); the board's description comes from boards/.
-const META_SCRIPT = String.raw`
-set -e
-AF_SRC="$1"
-AF_ROOT="$2"
-CONF="$3"
-ADAPTER="$4"
-BOARD="$5"
-SITE_NAME="$6"
-AF_HOME="$AF_SRC/core"
-source "$CONF" >/dev/null 2>&1
-source "$AF_SRC/adapters/$ADAPTER.sh" >/dev/null 2>&1
-source "$CONF" >/dev/null 2>&1
-has_site=false
-pattern=""
-if declare -F af_site_url >/dev/null; then
-  has_site=true
-  pattern="$(af_site_url '<n>')"
-fi
-printf '%s\0%s' "$has_site" "$pattern"
-`;
-
-function loadBashKitMeta(
-  kitSrc: string,
-  projectPath: string,
-  confPath: string,
-  adapter: string,
-  board: string,
-  siteName: string,
-  env: NodeJS.ProcessEnv,
-): BashKitMeta {
-  const res = spawnSync(
-    "bash",
-    ["--noprofile", "--norc", "-c", META_SCRIPT, "agflow-sync-meta", kitSrc, projectPath, confPath, adapter, board, siteName],
-    {
-      encoding: "utf8",
-      env: { PATH: env.PATH ?? "/usr/bin:/bin", HOME: env.HOME ?? "" },
-    },
-  );
-  if (res.status !== 0) {
-    throw new Error(res.stderr.trim() || `agflow: failed to load board/adapter metadata (bash exited ${res.status})`);
-  }
-  const [hasSiteRaw = "false", siteUrlPattern = ""] = res.stdout.split("\0");
-  return {
-    hasSite: hasSiteRaw === "true",
-    siteUrlPattern,
-  };
-}
 
 function cleanupEmptyParents(filePath: string, stopAt: string): void {
   const root = resolve(stopAt);
@@ -272,8 +220,8 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     .map((s) => s.trim())
     .filter(Boolean);
 
-  if (!existsSync(join(kitSrc, "adapters", `${adapter}.sh`))) {
-    throw new Error(`Unknown adapter '${adapter}' (see ${kitSrc}/adapters).`);
+  if (!(adapter in STACKS)) {
+    throw new Error(`Unknown adapter '${adapter}' (adapters: ${Object.keys(STACKS).join(", ")}).`);
   }
   if (!(board in BOARDS)) {
     throw new Error(`Unknown board '${board}' (boards: ${Object.keys(BOARDS).join(", ")}).`);
@@ -287,7 +235,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     throw new Error(`AGENT_SETUP must be global or project (it is '${agentSetup}').`);
   }
 
-  const meta = loadBashKitMeta(kitSrc, projectPath, confPath, adapter, board, conf.get("SITE_NAME"), env);
+  const siteUrlPattern = stackFor(conf, env).siteUrl?.("<n>");
   const templateVars: Record<string, string> = {
     AF_VERSION: version,
     KIT_MIN: kitMin,
@@ -297,7 +245,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     LABEL_BLOCKED: conf.get("LABEL_BLOCKED"),
     LABEL_READY: conf.get("LABEL_READY"),
     BOARD_DESCRIPTION: boardFor(conf).describe(),
-    SITE_URL_PATTERN: meta.hasSite ? meta.siteUrlPattern : "",
+    SITE_URL_PATTERN: siteUrlPattern ?? "",
   };
 
   // 1. Entry point (.agflow/crew) and 2.1.x hook forwarders.
@@ -387,7 +335,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
       .filter((d) => d.startsWith("agflow-") && existsSync(join(skillsRoot, d, "SKILL.md")))
       .sort();
     for (const skill of skillDirs) {
-      if (skill === "agflow-verify" && !meta.hasSite) continue;
+      if (skill === "agflow-verify" && !siteUrlPattern) continue;
       const skillContent = readFileSync(join(skillsRoot, skill, "SKILL.md"), "utf8");
       for (const name of agentNames) {
         const info = agentByKitName(name)!;

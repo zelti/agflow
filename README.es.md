@@ -84,10 +84,13 @@ gitGraph
 
 ## Empezar rápido
 
-Requisitos: Linux (o WSL), bash 4+, git, python3, `flock`; `gh` para los tableros de GitHub; las herramientas de tu stack (por ejemplo PHP DevForge para Laravel, node para JavaScript).
+Requisitos: Linux (o WSL), bash 4+, git, bun y pnpm (el kit corre en el binario `agflow`); `gh` para los tableros de GitHub; las herramientas de tu stack (por ejemplo PHP DevForge para Laravel, node para JavaScript).
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/zelti/agflow/main/bootstrap.sh | bash   # clona, compila, enlaza agflow e instala el kit
+# o a mano:
 git clone https://github.com/zelti/agflow.git ~/agflow
+(cd ~/agflow/app && pnpm install && pnpm build) && ln -sf ~/agflow/app/dist/agflow ~/.local/bin/agflow
 ~/agflow/install.sh --dry-run ~/ruta/al/proyecto   # muestra qué escribiría
 ~/agflow/install.sh ~/ruta/al/proyecto             # hace 5 o 6 preguntas e instala
 ```
