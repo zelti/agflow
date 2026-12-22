@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
 import KitBadge from "../components/KitBadge.vue";
@@ -15,6 +15,7 @@ import { AGENTS, modelLabel, policy, type Estimate, type FolderState, type KitUp
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
 const router = useRouter();
+const route = useRoute();
 
 const project = computed(() => panel.status.projects.find((p) => p.name === props.name));
 const sessions = computed(() => panel.status.sessions.filter((s) => s.project === props.name).slice(0, 12));
@@ -63,7 +64,16 @@ async function loadFolder() {
     folder.value = undefined;
   }
 }
-onMounted(() => void Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]));
+onMounted(async () => {
+  await Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]);
+  // ?run=<n> (from a planner whose plan is ready): open that ticket's Run confirmation.
+  const run = Number(route.query.run);
+  if (run && tickets.value.some((tk) => tk.number === run)) {
+    open(run, "worker");
+    await nextTick();
+    document.getElementById(`ticket-${run}`)?.scrollIntoView({ block: "start" });
+  }
+});
 watch(() => props.name, () => {
   armingKit.value = false;
   kitResult.value = undefined;
@@ -260,7 +270,7 @@ async function updateKit() {
             <h2 id="tickets-h" class="sign mb-2 text-[1.5rem]">{{ t("project.tickets") }}</h2>
             <p v-if="ticketsError" class="border-2 border-stop bg-white p-3">{{ ticketsError }}</p>
             <ul v-else-if="tickets.length" class="flex flex-col gap-2">
-              <li v-for="ticket in tickets" :key="ticket.number" class="border-[3px] border-ink bg-plate">
+              <li v-for="ticket in tickets" :id="`ticket-${ticket.number}`" :key="ticket.number" class="scroll-mt-20 border-[3px] border-ink bg-plate">
                 <div class="flex gap-3 px-3 pt-2.5">
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
                   <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>

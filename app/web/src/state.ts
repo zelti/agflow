@@ -1,5 +1,5 @@
 import type { Sign } from "./components/SignIcon.vue";
-import type { SessionInfo, SessionState } from "./types.ts";
+import type { Role, SessionInfo, SessionState } from "./types.ts";
 import { t } from "./i18n.ts";
 
 /** The sign each session state wears. Colour always means a state, never decoration. */
@@ -12,7 +12,13 @@ export const SIGN_OF: Record<SessionState, Sign> = {
   closed: "off",
 };
 
-export function stateLabel(state: SessionState): string {
+/**
+ * The state in words. "idle" means a different thing per role: a conversation waits for your message, a planner
+ * is done (its plan is on the ticket), a worker ended its turn.
+ */
+export function stateLabel(state: SessionState, role?: Role): string {
+  if (state === "idle" && role === "planner") return t("state.idle.planner");
+  if (state === "idle" && role === "worker") return t("state.idle.worker");
   return t(`state.${state}`);
 }
 
