@@ -40,13 +40,14 @@ export interface HerdrWorkspace {
 
 const PANE_ID = /^[A-Za-z0-9]+:p[0-9]+$/;
 const WORKSPACE_ID = /^[A-Za-z0-9]+$/;
-/** Keys the panel's key bar sends; nothing else reaches send-keys. */
 /** One step of typing: some text, or one key. */
 export interface TypeOp {
   text?: string;
   key?: string;
 }
-export const KEYS = new Set(["enter", "tab", "esc", "up", "down", "left", "right", "backspace", "ctrl+c", "ctrl+d", "ctrl+l", "ctrl+z", "ctrl+r", "ctrl+a", "ctrl+e", "ctrl+u", "ctrl+w"]);
+const NAMED_KEYS = new Set(["enter", "tab", "esc", "up", "down", "left", "right", "backspace", "delete", "home", "end", "pageup", "pagedown"]);
+/** Keys the panel's key bar and keyboard send; nothing else reaches send-keys. */
+export const allowedKey = (key: string) => NAMED_KEYS.has(key) || /^ctrl\+[a-z]$/.test(key) || /^alt\+[a-z0-9.,;/-]$/.test(key);
 
 /** Runs herdr; resolves its stdout. Without SSH_*, so an agy started in a new pane uses the desktop's login. */
 export type HerdrRun = (args: string[]) => Promise<string>;
@@ -110,7 +111,7 @@ export class Herdr {
 
   async keys(pane: string, keys: string[]): Promise<void> {
     if (!PANE_ID.test(pane)) throw new Error(`bad pane id ${pane}`);
-    const bad = keys.find((k) => !KEYS.has(k));
+    const bad = keys.find((k) => !allowedKey(k));
     if (bad) throw new Error(`key not allowed: ${bad}`);
     await this.run(["pane", "send-keys", pane, ...keys]);
   }
@@ -121,7 +122,7 @@ export class Herdr {
    */
   async type(pane: string, ops: TypeOp[]): Promise<void> {
     if (!PANE_ID.test(pane)) throw new Error(`bad pane id ${pane}`);
-    const bad = ops.find((op) => op.key !== undefined && !KEYS.has(op.key));
+    const bad = ops.find((op) => op.key !== undefined && !allowedKey(op.key));
     if (bad) throw new Error(`key not allowed: ${bad.key}`);
     let i = 0;
     while (i < ops.length) {

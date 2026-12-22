@@ -140,6 +140,8 @@ describe("herdr", () => {
       ["pane", "send-keys", "w5:p1", "enter"],
     ]);
     await expect(herdr.type("w5:p1", [{ key: "f13" }])).rejects.toThrow(/not allowed/);
+    await herdr.type("w5:p1", [{ key: "ctrl+r" }, { key: "alt+b" }, { key: "home" }, { key: "end" }]);
+    expect(calls.at(-1)).toEqual(["pane", "send-keys", "w5:p1", "ctrl+r", "alt+b", "home", "end"]);
     await herdr.keys("w5:p1", ["ctrl+c"]);
     await expect(herdr.keys("w5:p1", ["ctrl+alt+del"])).rejects.toThrow(/not allowed/);
     expect(() => herdr.read("w5:p1; rm -rf /", false)).toThrow(/bad pane/);

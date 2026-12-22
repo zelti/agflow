@@ -121,9 +121,27 @@ let inFlight: Promise<void> = Promise.resolve();
 /** Panes where the user said yes to typing while their agent works. */
 const allowBusy = new Set<string>();
 
+/** Ctrl or Alt tapped on the key bar: the next letter goes with it (then it lets go), as in Termux. */
+const modifier = ref<"ctrl" | "alt" | undefined>();
+function toggle(mod: "ctrl" | "alt") {
+  modifier.value = modifier.value === mod ? undefined : mod;
+  kb.value?.focus();
+}
+
 function push(op: Op) {
   const p = pane.value;
   if (!p) return;
+  if (modifier.value && "text" in op && op.text.length) {
+    const first = op.text[0]!.toLowerCase();
+    const rest = op.text.slice(1);
+    const combined = `${modifier.value}+${first}`;
+    modifier.value = undefined;
+    if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) {
+      push({ key: combined });
+      if (rest) push({ text: rest });
+      return;
+    }
+  }
   // A working agent would get the keys in the middle of its turn: ask once per pane.
   if (p.agent && p.status === "working" && !allowBusy.has(p.id)) {
     confirmBusy.value = true;
@@ -197,7 +215,7 @@ function onCompositionEnd(e: CompositionEvent) {
   setTimeout(resetKb, 0);
 }
 
-const HARD_KEYS: Record<string, string> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Tab: "tab", Escape: "esc" };
+const HARD_KEYS: Record<string, string> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Tab: "tab", Escape: "esc", Home: "home", End: "end", Delete: "delete", PageUp: "pageup", PageDown: "pagedown" };
 function onKeyDown(e: KeyboardEvent) {
   if (e.isComposing) return;
   const named = HARD_KEYS[e.key];
@@ -324,17 +342,15 @@ onBeforeUnmount(() => {
 });
 
 const KEYS: { key: string; label: string }[] = [
-  { key: "tab", label: "Tab" },
   { key: "esc", label: "Esc" },
+  { key: "tab", label: "Tab" },
+  { key: "home", label: "Inicio" },
+  { key: "end", label: "Fin" },
   { key: "up", label: "↑" },
   { key: "down", label: "↓" },
   { key: "left", label: "←" },
   { key: "right", label: "→" },
-  { key: "enter", label: "⏎" },
   { key: "ctrl+c", label: "⌃C" },
-  { key: "ctrl+d", label: "⌃D" },
-  { key: "ctrl+l", label: "⌃L" },
-  { key: "ctrl+r", label: "⌃R" },
 ];
 
 const STATUS: Record<string, string> = { working: "terminal.working", blocked: "terminal.waiting", idle: "terminal.ready", done: "terminal.ready" };
@@ -434,6 +450,18 @@ const statusText = (p: Pane) => {
         </div>
         <p v-else-if="pane?.status === 'blocked'" class="px-3 pt-1.5 text-[0.85rem] font-bold">{{ t("terminal.blocked") }}</p>
         <div class="flex gap-1 overflow-x-auto p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
+          <button
+            v-for="m in (['ctrl', 'alt'] as const)"
+            :key="m"
+            type="button"
+            class="min-h-10 shrink-0 border-2 border-ink px-2.5 font-mono text-[0.85rem] font-bold"
+            :class="modifier === m ? 'bg-ink text-plate' : 'bg-white'"
+            :aria-pressed="modifier === m"
+            @pointerdown.prevent
+            @click="toggle(m)"
+          >
+            {{ m === "ctrl" ? "Ctrl" : "Alt" }}
+          </button>
           <button
             v-for="k in KEYS"
             :key="k.key"
