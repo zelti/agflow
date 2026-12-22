@@ -190,6 +190,9 @@ export class Session {
   private async launch(load?: string): Promise<void> {
     const driver = this.driver;
     const { command, args } = driver.command();
+    if (driver.signedIn && !(await driver.signedIn())) {
+      throw new Error(`${driver.label} is not signed in: on the PC, run ${command} once and sign in, then try again.`);
+    }
     const connection: AgentConnection = new AgentConnection({
       command,
       args,

@@ -26,4 +26,9 @@ export interface AgentDriver extends AgentInfo {
   quotaFromNotification?(method: string, params: JsonObject): QuotaSnapshot | undefined;
   /** Quota read on demand, polled by the daemon. */
   readQuota?(): Promise<QuotaSnapshot[]>;
+  /**
+   * Whether the agent's own login works, checked quickly and without opening a sign-in flow. Without it
+   * a signed-out agent would wait for a browser login nobody sees. Absent: no check.
+   */
+  signedIn?(): Promise<boolean>;
 }

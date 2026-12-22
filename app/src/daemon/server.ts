@@ -25,6 +25,8 @@ export interface ServerDeps {
   board: Board;
   /** Latest quota per pool, kept by the daemon. */
   quota(): QuotaSnapshot[];
+  /** Labels of the agents whose login stopped working (see AgentDriver.signedIn). */
+  signedOut?(): string[];
 }
 
 const StartBody = z.object({
@@ -85,6 +87,7 @@ export function createApp(deps: ServerDeps): Hono {
       sessions: manager.list().filter((s) => s.state !== "closed" && s.state !== "failed"),
       permissions: manager.pendingPermissions(),
       quota: deps.quota(),
+      signedOut: deps.signedOut?.() ?? [],
     }),
   );
 
