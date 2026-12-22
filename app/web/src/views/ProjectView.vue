@@ -9,7 +9,7 @@ import SessionPlate from "../components/SessionPlate.vue";
 import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
-import { MODEL_PRESETS, presetBody } from "../models.ts";
+import { BUILD_PRESETS, MODEL_PRESETS, presetBody } from "../models.ts";
 import { AGENTS, modelLabel, policy, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
@@ -308,7 +308,7 @@ async function updateKit() {
                       <label :for="`pick-${ticket.number}`" class="block font-bold">{{ t(opening.role === "planner" ? "suggest.plan" : "suggest.work") }}</label>
                       <select :id="`pick-${ticket.number}`" v-model="ticketPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
                         <option value="" :disabled="!s">{{ s ? t("suggest.suggested", { who: who(s) }) : t("suggest.none") }}</option>
-                        <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
+                        <option v-for="p in opening.role === 'worker' ? BUILD_PRESETS : MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
                       </select>
                       <p v-if="s" class="mt-1 text-[0.82rem] text-ink-2">{{ t("suggest.quota", { pools: quotaLine(s) }) }}</p>
                     </template>

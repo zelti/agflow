@@ -189,7 +189,7 @@ export class Session {
   /** Spawns the agent and opens a new ACP session, or reopens `load` with session/load. */
   private async launch(load?: string): Promise<void> {
     const driver = this.driver;
-    const { command, args } = driver.command();
+    const { command, args } = driver.command(this.info.cwd);
     if (driver.signedIn && !(await driver.signedIn())) {
       throw new Error(`${driver.label} is not signed in: on the PC, run ${command} once and sign in, then try again.`);
     }

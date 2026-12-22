@@ -72,10 +72,16 @@ export function escalationPrompt(worker: SessionInfo, round: number, max: number
   return [
     `Ticket #${worker.ticket} needs a revised plan. The worker building it (${worker.choice.agent} ${worker.choice.model}) ended its turn without finishing: no PR, not merged, and no question for the user on the ticket. This is escalation ${round} of at most ${max}.`,
     `Its worktree is .worktrees/t${worker.ticket} (read it; this session is read-only: do not edit files or the board).`,
-    "Find out where it got stuck (run .agflow/crew check " + worker.ticket + " if the checks may be failing), then reply with the revised plan: what went wrong in one or two lines, then the concrete next steps for the worker. If the ticket needs a decision only the user can make, say so plainly at the start of your reply.",
+    "Find out where it got stuck (run .agflow/crew check " + worker.ticket + " if the checks may be failing), then reply with the revised plan: what went wrong in one or two lines, then the concrete next steps for the worker.",
+    "If no plan can unblock the worker (it needs a decision, an access or a setting only the user can give, or its environment is broken), start your reply with the line `NEEDS USER:` followed by what the user must do, and agflow stops and tells them instead of sending the worker on.",
     "",
     context,
   ].join("\n");
+}
+
+/** The planner said only the user can unblock the worker. */
+export function needsUser(plan: string): boolean {
+  return /^\W*NEEDS USER:/im.test(plan.trimStart().split("\n").slice(0, 3).join("\n"));
 }
 
 export function resumePrompt(plan: string): string {

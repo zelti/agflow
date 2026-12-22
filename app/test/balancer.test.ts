@@ -63,16 +63,19 @@ test("keeps pools under 15% in reserve and avoids low ones", () => {
   expect(suggest({ role: "worker", estimate: est(), quota: [q("agy:gemini", 0.1), q("agy:claude", 0.05), q("claude-code", 0.1)], now: NOW })).toBeUndefined();
 });
 
-test("spares Claude Code on big tickets while Antigravity's Claude is fine", () => {
-  const quota = [q("agy:gemini", 0.05), q("agy:claude", 0.4), q("claude-code", 0.95)];
-  expect(suggest({ role: "worker", estimate: est({ size: "L" }), quota, now: NOW })!.choice.pool).toBe("agy:claude");
+test("Antigravity's Claude plans but never builds: its commands run in a sandbox with no network", () => {
+  const quota = [q("agy:gemini", 0.05), q("agy:claude", 0.95), q("claude-code", 0.4)];
+  expect(suggest({ role: "worker", estimate: est({ size: "L" }), quota, now: NOW })!.choice.pool).toBe("claude-code");
   expect(suggest({ role: "worker", estimate: est({ size: "S" }), quota, now: NOW })!.choice.pool).toBe("claude-code");
+  expect(suggest({ role: "planner", estimate: est({ size: "L" }), quota, now: NOW })!.choice.pool).toBe("agy:claude");
 });
 
 test("excluded models and pools are never suggested", () => {
   const quota = [q("agy:gemini", 0.9), q("agy:claude", 0.6), q("claude-code", 0.5)];
   const s = suggest({ role: "worker", estimate: est(), quota, excluded: ["agy:gemini"], now: NOW })!;
-  expect(s.choice.pool).toBe("agy:claude");
+  expect(s.choice.pool).toBe("claude-code");
+  const p = suggest({ role: "planner", estimate: est(), quota, excluded: ["agy:gemini"], now: NOW })!;
+  expect(p.choice.pool).toBe("agy:claude");
 });
 
 test("a pick on the ticket wins; the planner works one level up, capped at high", () => {
@@ -93,4 +96,12 @@ test("Antigravity's big tickets go to its Orchestrator, small ones stay on Hydro
   expect(WORK_TABLE[3]["agy:gemini"].model).toBe("gemini-pro-orchestrator");
   expect(modelLabel("gemini-pro-orchestrator")).toBe("Orchestrator Carbon");
   expect(modelLabel("gemini-pro-orchestrator-neon")).toBe("Orchestrator Neon");
+});
+
+test("an Antigravity session in a worktree also gets the main checkout and the kit", async () => {
+  const { workspaceDirs } = await import("../src/daemon/agents/agy.ts");
+  const dirs = workspaceDirs("/p/proj/.worktrees/t59");
+  expect(dirs[0]).toBe("/p/proj");
+  expect(dirs).toHaveLength(2);
+  expect(workspaceDirs("/p/proj")).toHaveLength(1);
 });

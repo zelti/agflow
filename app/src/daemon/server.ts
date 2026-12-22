@@ -18,7 +18,7 @@ import { commentOnPr, describe as describeChoice, fixPrompt, parseVerdict, prDif
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
-import { escalationPlanner, escalationPrompt, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
+import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
 
 z.config({ jitless: true });
 
@@ -300,6 +300,12 @@ export function createApp(deps: ServerDeps): Hono {
         if (!plan) {
           autoTurns.delete(info.id);
           tellParent(info, "turn-end", " It did not finish, and the planner called in gave no plan. Tell the user.");
+          return;
+        }
+        if (needsUser(plan)) {
+          autoTurns.delete(info.id);
+          session.emit({ type: "agent-text", text: `\n\n[agflow: the planner says only you can unblock this ticket; its answer is on the ticket. The worker waits.]\n\n` });
+          tellParent(info, "turn-end", " It did not finish, and the planner called in says only the user can unblock it (see its answer on the ticket): tell the user what it asks.");
           return;
         }
         tellParent(info, "turn-end", ` It did not finish, so a ${planner.choice.agent} ${planner.choice.model} planner revised the plan (escalation ${round} of ${max}) and the worker goes on with it; no need to tell the user yet.`);

@@ -7,7 +7,8 @@ import type { ModelChoice, QuotaSnapshot } from "../../shared/types.ts";
 
 export interface AgentDriver extends AgentInfo {
   /** The program to spawn and its arguments. Throws with a clear message when it is not installed. */
-  command(): { command: string; args: string[] };
+  /** The agent's command for a session started in `cwd`. */
+  command(cwd?: string): { command: string; args: string[] };
   /** The ACP mode id to set right after session/new or session/load. */
   modeFor(writes: boolean): string;
   /** Selects the choice's model (and effort) in a session that was just opened. `opened` is session/new's result. */

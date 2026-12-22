@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { escalationPlanner, parseBoardSummary, workerOutcome } from "../src/daemon/escalate.ts";
+import { escalationPlanner, needsUser, parseBoardSummary, workerOutcome } from "../src/daemon/escalate.ts";
 import type { QuotaSnapshot, SessionInfo } from "../src/shared/types.ts";
 
 const BOARD = [
@@ -49,4 +49,10 @@ describe("the planner called in", () => {
     const planner = escalationPlanner(worker("agy:gemini", "agy", "gemini-4-hydrogen-medium"), undefined, quota, []);
     expect(planner?.choice.pool).toBe("agy:gemini");
   });
+});
+
+test("a planner that says only the user can help stops the escalation", () => {
+  expect(needsUser("NEEDS USER: give the worker access to forge.\n\nWhat went wrong: ...")).toBe(true);
+  expect(needsUser("**NEEDS USER:** pick a provider")).toBe(true);
+  expect(needsUser("What went wrong: the tests fail.\nNext steps: ...")).toBe(false);
 });
