@@ -98,6 +98,9 @@ export const AGENTS: Record<AgentKind, AgentInfo> = {
     models: [
       { id: "gemini-4-hydrogen-medium", label: "Hydrogen" },
       { id: "gemini-4-neon-medium", label: "Neon" },
+      // Plans with a big model (read-only) and builds with Hydrogen in one conversation; it decides the effort.
+      { id: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+      { id: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
       { id: "claude-opus-5-5-medium", label: "Opus" },
     ],
     // Claude models inside Antigravity spend Antigravity's own Claude quota.
@@ -160,6 +163,8 @@ export function agentByKitName(name: string): AgentInfo | undefined {
 
 /** A model id as people read it: "gemini-4-neon-medium" → "Neon medium", "claude-opus-5-5-high" → "Opus high". */
 export function modelLabel(model: string): string {
+  const orchestrator = /^gemini-pro-orchestrator(?:-([a-z]+))?$/.exec(model);
+  if (orchestrator) return `Orchestrator ${orchestrator[1] ? orchestrator[1].charAt(0).toUpperCase() + orchestrator[1].slice(1) : "Carbon"}`;
   const named = /^(?:gemini-\d+-)?([a-z]+)(?:-\d+(?:-\d+)?)?(?:-(low|medium|high|xhigh))?$/i.exec(model.replace(/^claude-/, ""));
   if (!named?.[1]) return model;
   const name = named[1].charAt(0).toUpperCase() + named[1].slice(1);

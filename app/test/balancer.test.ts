@@ -84,3 +84,13 @@ test("a pick on the ticket wins; the planner works one level up, capped at high"
   const before = suggest({ role: "planner", quota, now: NOW })!;
   expect(before.reasons[0]).toBe("no estimate yet: normal level");
 });
+
+test("Antigravity's big tickets go to its Orchestrator, small ones stay on Hydrogen", async () => {
+  const { WORK_TABLE } = await import("../src/shared/balancer.ts");
+  const { modelLabel } = await import("../src/shared/agents.ts");
+  expect(WORK_TABLE[0]["agy:gemini"].model).toBe("gemini-4-hydrogen-medium");
+  expect(WORK_TABLE[2]["agy:gemini"].model).toBe("gemini-pro-orchestrator-neon");
+  expect(WORK_TABLE[3]["agy:gemini"].model).toBe("gemini-pro-orchestrator");
+  expect(modelLabel("gemini-pro-orchestrator")).toBe("Orchestrator Carbon");
+  expect(modelLabel("gemini-pro-orchestrator-neon")).toBe("Orchestrator Neon");
+});
