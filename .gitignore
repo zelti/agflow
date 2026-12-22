@@ -2,3 +2,4 @@
 .agflow/board/
 notes/
 .worktrees/
+.pnpm-store/

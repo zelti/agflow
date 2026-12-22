@@ -101,7 +101,7 @@ default_board=local
 
 ask REPO "GitHub repository (owner/name, empty if none)" "$default_repo"
 # shellcheck disable=SC2046
-ask BOARD "Ticket board" "$default_board" $(list_names "$AF_SRC/boards")
+ask BOARD "Ticket board" "$default_board" local github-issues github-projects
 BOARD_PROJECT=""
 if [[ "$BOARD" == github-projects ]]; then
     ask BOARD_PROJECT "GitHub Project number (gh project list --owner ${REPO%%/*})" ""
@@ -135,8 +135,13 @@ optional_keys() { # file
     printf 'RELEASE_BRANCH=%q\n' "$RELEASE_BRANCH"
     keys="$(optional_keys "$AF_SRC/adapters/$ADAPTER.sh")"
     [[ -n "$keys" ]] && printf '\n# Optional keys of the %s adapter (defaults shown):\n%s\n' "$ADAPTER" "$keys"
-    keys="$(optional_keys "$AF_SRC/boards/$BOARD.sh")"
-    [[ -n "$keys" ]] && printf '\n# Optional keys of the %s board (defaults shown):\n%s\n' "$BOARD" "$keys"
+    if [[ "$BOARD" == github-projects ]]; then
+        printf '\n# Optional keys of the github-projects board (defaults shown):\n%s\n' \
+            '# BOARD_OWNER=owner                   # defaults to the owner part of REPO
+# BOARD_STATUS_FIELD=Status
+# BOARD_STATUS_TODO=Todo
+# BOARD_STATUS_IN_PROGRESS="In Progress"'
+    fi
     cat <<'EOF'
 
 # Labels and session names (defaults shown):

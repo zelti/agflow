@@ -192,11 +192,8 @@ load_conf() { # conf file
     # shellcheck disable=SC1090
     source "$1"
     [[ -f "$AF_SRC/adapters/$ADAPTER.sh" ]] || { echo "Unknown adapter '$ADAPTER' (see $AF_SRC/adapters)." >&2; exit 1; }
-    [[ -f "$AF_SRC/boards/$BOARD.sh" ]] || { echo "Unknown board '$BOARD' (see $AF_SRC/boards)." >&2; exit 1; }
     # shellcheck disable=SC1090
     source "$AF_SRC/adapters/$ADAPTER.sh"
-    # shellcheck disable=SC1090
-    source "$AF_SRC/boards/$BOARD.sh"
     local agent
     for agent in $AGENTS; do
         [[ -f "$AF_SRC/agents/$agent.sh" ]] || { echo "Unknown agent '$agent' in AGENTS (see $AF_SRC/agents)." >&2; exit 1; }
@@ -231,7 +228,13 @@ sync_project() { # conf file
 
     export AF_VERSION KIT_MIN INTEGRATION_BRANCH RELEASE_BRANCH LABEL_AGENT_PREFIX LABEL_BLOCKED LABEL_READY
     export BOARD_DESCRIPTION SITE_URL_PATTERN
-    BOARD_DESCRIPTION="$(bd_describe)"
+    # The boards are in the agflow binary (kit 2.4).
+    # shellcheck source=../core/agflow-bin.sh
+    source "$AF_SRC/core/agflow-bin.sh"
+    local bin
+    bin="$(agflow_bin)"
+    [[ -n "$bin" ]] || { echo "agflow: the agflow binary is not installed (since kit 2.4 the boards are in it). Build it (app/: pnpm build) or set AGFLOW_BIN." >&2; exit 1; }
+    BOARD_DESCRIPTION="$(cd "$PROJECT" && AF_ROOT="$PROJECT" AF_CONF="$conf" "$bin" crew board-describe)" || exit 1
     SITE_URL_PATTERN=""
     [[ "$HAS_SITE" == true ]] && SITE_URL_PATTERN="$(af_site_url '<n>')"
 

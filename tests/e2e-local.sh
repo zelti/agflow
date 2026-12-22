@@ -15,6 +15,9 @@ fi
 # The kit is installed per machine (2.1): keep the test's copy out of the user's.
 export AGFLOW_KIT_HOME="$WORK/kit"
 export AGFLOW_KIT="$WORK/kit/current"
+# Since kit 2.4 the ticket commands and boards are in the agflow binary: use this checkout's build.
+export AGFLOW_BIN="$AF_SRC/app/dist/agflow"
+[[ -x "$AGFLOW_BIN" ]] || { echo "e2e-local: build the binary first (cd app && pnpm build)." >&2; exit 1; }
 # …and the agents' user config too (2.3 installs skills and hooks there), with a hook of the user's own.
 export CLAUDE_CONFIG_DIR="$WORK/home/claude"
 export AGFLOW_GEMINI_CONFIG="$WORK/home/gemini/config"
@@ -81,7 +84,7 @@ expect "another session cannot take it" 1 $?
 $F ticket new "Auto name" "" >/dev/null
 expect "automatic session name" "claude-abcd-t2" "$(AF_AGENT=claude AF_SESSION_ID=ABCD-1234 $F ticket whoami 2)"
 AF_AGENT=claude AF_SESSION_ID=abcd1234 $F ticket take 2 feat/2-auto >/dev/null
-expect "take without a session uses the automatic name" "claude-abcd-t2" "$(bash -c 'source "$AGFLOW_KIT/lib.sh"; bd_owner 2')"
+expect "take without a session uses the automatic name" "claude-abcd-t2" "$($F ticket show 2 | sed -nE 's/.*owner: ([^ ]+).*/\1/p')"
 expect "a free name is normalized" "#2	Auto name" "$($F ticket mine 'Claude-ABCD-t2')"
 AF_AGENT=claude AF_SESSION_ID=abcd1234 $F ticket release 2 >/dev/null
 $F ticket finish 2 >/dev/null
@@ -245,11 +248,13 @@ expect "kit older than the project's minimum" yes "$(grep -q 'needs kit .* this 
 
 # Adapter and board contract validation: missing required functions fail clearly on load.
 BADKIT="$WORK/bad-kit" && mkdir -p "$BADKIT" && cp -r "$AGFLOW_KIT/." "$BADKIT/"
-printf 'bd_describe() { echo broken; }\n' > "$BADKIT/boards/broken.sh"
 printf 'ADAPTER=node\nBOARD=broken\n' > "$WORK/bad-board.conf"
-msg="$(cd "$V" && AF_CONF="$WORK/bad-board.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
-expect "incomplete board fails on load" 1 $?
-expect "incomplete board names missing functions" yes "$(grep -q "agflow: board 'broken' lacks .*bd_take.*bd_done" <<< "$msg" && echo yes)"
+msg="$(cd "$V" && AF_CONF="$WORK/bad-board.conf" .agflow/crew ticket available 2>&1)"
+expect "unknown board fails" 1 $?
+expect "unknown board: clear message" yes "$(grep -q "agflow: board 'broken' not found (boards: local, github-issues, github-projects)" <<< "$msg" && echo yes)"
+printf 'ADAPTER=node\nBOARD=local\nbd_available() { echo mine; }\n' > "$WORK/bd-override.conf"
+msg="$(cd "$V" && AF_CONF="$WORK/bd-override.conf" .agflow/crew ticket available 2>&1)"
+expect "a conf redefining board functions is refused" yes "$(grep -q "redefines board functions (bd_available)" <<< "$msg" && echo yes)"
 printf 'af_setup() { :; }\n' > "$BADKIT/adapters/broken.sh"
 printf 'ADAPTER=broken\nBOARD=local\n' > "$WORK/bad-adapter.conf"
 msg="$(cd "$V" && AF_CONF="$WORK/bad-adapter.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
