@@ -16,6 +16,8 @@ import { readConfText } from "./projects.ts";
 import { chooseModel, loadConfig } from "./config.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
+import type { Session } from "./session.ts";
+import { escalationPlanner, escalationPrompt, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
 
 z.config({ jitless: true });
 
@@ -54,7 +56,7 @@ export function createApp(deps: ServerDeps): Hono {
   app.onError((error, c) => c.json({ error: error.message }, 400));
 
   /** Tells the session that started `child` what happened to it, as a message to its agent. */
-  const tellParent = (child: SessionInfo, what: "plan-saved" | "turn-end" | "closed" | "failed") => {
+  const tellParent = (child: SessionInfo, what: "plan-saved" | "turn-end" | "closed" | "failed", extra = "") => {
     const parent = child.parent ? manager.get(child.parent) : undefined;
     if (!parent) return;
     const name = `${child.role} session ${child.id}${child.ticket ? ` for ticket #${child.ticket}` : ""}`;
@@ -64,14 +66,18 @@ export function createApp(deps: ServerDeps): Hono {
       closed: `[agflow: the ${name} was closed. Tell the user briefly.]`,
       failed: `[agflow: the ${name} failed. Tell the user briefly; its session in the panel shows the error.]`,
     }[what];
-    parent.notify(text, { type: "child", sessionId: child.id, role: child.role, ...(child.ticket ? { ticket: child.ticket } : {}), what });
+    const said = extra ? `${text.slice(0, -1)}${extra}]` : text;
+    parent.notify(said, { type: "child", sessionId: child.id, role: child.role, ...(child.ticket ? { ticket: child.ticket } : {}), what });
   };
   manager.subscribe(({ sessionId, event }) => {
     // The closed/failed state is emitted before the manager forgets the session, so it is still found here.
     const child = manager.get(sessionId)?.info;
     if (!child?.parent) return;
     // A planner's end is told once its plan is saved on the ticket.
-    if (event.type === "turn-end" && policy(child.role).reportsTurnEnd && !policy(child.role).savesPlan) tellParent(child, "turn-end");
+    // A turn agflow drove is judged once it ends (afterWorkerTurn), which tells the parent itself.
+    if (event.type === "turn-end" && policy(child.role).reportsTurnEnd && !policy(child.role).savesPlan && !autoTurns.has(child.id)) {
+      tellParent(child, "turn-end");
+    }
     if (event.type === "state" && (event.state === "closed" || event.state === "failed")) tellParent(child, event.state);
   });
 
@@ -118,7 +124,86 @@ export function createApp(deps: ServerDeps): Hono {
 
   app.get("/sessions", (c) => c.json(manager.list()));
 
-  type StartRequest = z.infer<typeof StartBody> & { cwd?: string; kitSession?: { agent: string; id: string } };
+  type StartRequest = z.infer<typeof StartBody> & {
+    cwd?: string;
+    kitSession?: { agent: string; id: string };
+    /** Called with a planner's saved plan (undefined: it gave none) instead of telling its parent (an escalation's planner). */
+    onPlanSaved?: (plan: string | undefined) => void;
+  };
+
+  /** Workers whose current turn agflow started (not the user): their turn end is judged, and maybe escalated. */
+  const autoTurns = new Set<string>();
+  /** Escalations so far, per worker session. */
+  const escalations = new Map<string, number>();
+
+  /** Runs one agflow-driven turn of a worker, then judges where it left the ticket. */
+  const driveWorker = (session: Session, project: Project, ticket: number, prompt: string) => {
+    autoTurns.add(session.info.id);
+    void session
+      .prompt(prompt)
+      .then(() => afterWorkerTurn(session, project, ticket))
+      .catch((error: unknown) => {
+        autoTurns.delete(session.info.id);
+        session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
+      });
+  };
+
+  const afterWorkerTurn = async (session: Session, project: Project, ticket: number) => {
+    const info = session.info;
+    const outcome = await workerOutcome(ticket, {
+      board: () => board.summary(project),
+      openPr: () => openPrOf(info.cwd, projectRepo(project.path)),
+    }).catch(() => "unknown" as const);
+    const max = loadConfig().escalations ?? 2;
+    const round = (escalations.get(info.id) ?? 0) + 1;
+    if (outcome !== "stuck" || round > max || manager.get(info.id) !== session) {
+      autoTurns.delete(info.id);
+      const why =
+        outcome === "stuck"
+          ? ` It still has not finished after ${max} escalation(s) to a planner: tell the user it needs them.`
+          : outcome === "blocked"
+            ? " It is blocked on a question for the user (see the ticket)."
+            : "";
+      tellParent(info, "turn-end", why);
+      return;
+    }
+    escalations.set(info.id, round);
+    const config = loadConfig();
+    const planner = escalationPlanner(info, await ticketEstimate(project, ticket), deps.quota(), config.excluded ?? []);
+    if (!planner) {
+      autoTurns.delete(info.id);
+      tellParent(info, "turn-end", " It did not finish, and no planner can help: every pool is in reserve. Tell the user.");
+      return;
+    }
+    session.emit({
+      type: "agent-text",
+      text: `\n\n[agflow: the ticket is not finished; calling in a planner (${planner.line}; ${planner.reasons.join("; ")}). Escalation ${round} of ${max}.]\n\n`,
+    });
+    const context = handoffSummary(info, session.lastReply(), manager.store.getPlan(project.name, ticket)).split("\n").slice(3).join("\n");
+    await startSession({
+      project: project.name,
+      role: "planner",
+      ticket,
+      agent: planner.choice.agent,
+      model: planner.choice.model,
+      ...(planner.choice.effort ? { effort: planner.choice.effort } : {}),
+      ...(info.parent ? { parent: info.parent } : {}),
+      prompt: escalationPrompt(info, round, max, context),
+      onPlanSaved: (plan) => {
+        if (manager.get(info.id) !== session) return;
+        if (!plan) {
+          autoTurns.delete(info.id);
+          tellParent(info, "turn-end", " It did not finish, and the planner called in gave no plan. Tell the user.");
+          return;
+        }
+        tellParent(info, "turn-end", ` It did not finish, so a ${planner.choice.agent} ${planner.choice.model} planner revised the plan (escalation ${round} of ${max}) and the worker goes on with it; no need to tell the user yet.`);
+        driveWorker(session, project, ticket, resumePrompt(plan));
+      },
+    }).catch((error: unknown) => {
+      autoTurns.delete(info.id);
+      tellParent(info, "turn-end", ` It did not finish, and the planner could not start (${error instanceof Error ? error.message : String(error)}). Tell the user.`);
+    });
+  };
 
   /**
    * Starts a session. A planner or worker with no agent or model given gets the balancer's suggestion (estimate +
@@ -168,7 +253,9 @@ export function createApp(deps: ServerDeps): Hono {
     });
     const session = manager.require(info.id);
     if (suggested) session.emit({ type: "agent-text", text: `[agflow: ${suggested.line}. ${suggested.reasons.join("; ")}.]\n\n` });
-    if (prompt) {
+    if (prompt && body.role === "worker" && ticket) {
+      driveWorker(session, project, ticket, prompt);
+    } else if (prompt) {
       void session
         .prompt(prompt)
         .then(async () => {
@@ -178,10 +265,15 @@ export function createApp(deps: ServerDeps): Hono {
             await board.comment(project, ticket, reply);
             manager.store.savePlan(project.name, ticket, reply);
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
-            tellParent(session.info, "plan-saved");
-          } else if (rules.savesPlan) tellParent(session.info, "turn-end");
+            if (body.onPlanSaved) body.onPlanSaved(reply);
+            else tellParent(session.info, "plan-saved");
+          } else if (body.onPlanSaved) body.onPlanSaved(undefined);
+          else if (rules.savesPlan) tellParent(session.info, "turn-end");
         })
-        .catch((error: unknown) => session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) }));
+        .catch((error: unknown) => {
+          session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
+          body.onPlanSaved?.(undefined);
+        });
     }
     return info;
   };
@@ -415,6 +507,16 @@ function slug(title: string): string {
       .slice(0, 40)
       .replace(/-$/, "") || "ticket"
   );
+}
+
+/** The project's GitHub repo (REPO in its conf), or "". */
+function projectRepo(path: string): string {
+  try {
+    const conf = kitConf(path);
+    return readConfText(conf, readFileSync(conf, "utf8"))["REPO"]?.trim() ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /** What a new agent needs to go on with a ticket another agent started. */

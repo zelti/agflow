@@ -47,6 +47,8 @@ export interface Board {
   take(project: Project, ticket: number, session: string, branch: string): Promise<string>;
   release(project: Project, ticket: number): Promise<void>;
   comment(project: Project, ticket: number, text: string): Promise<void>;
+  /** Blocked tickets and those merged into the integration branch, not yet published. */
+  summary(project: Project): Promise<{ blocked: number[]; ready: number[] }>;
 }
 
 // ── Stage 2: built by Antigravity ────────────────────────────────────────────

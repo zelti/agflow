@@ -67,6 +67,8 @@ export interface BalanceInput {
   quota: QuotaSnapshot[];
   /** Model ids or pools never to use (config.json "excluded"). */
   excluded?: readonly string[];
+  /** At least this level, whatever the estimate (e.g. a planner called in because a worker got stuck). */
+  minLevel?: Level;
   now?: Date;
 }
 
@@ -183,6 +185,18 @@ export const PLAN_TABLE: Record<0 | 1 | 2, Record<Pool, Candidate>> = {
 
 // --- quota -------------------------------------------------------------------------------------
 
+/** Whose models each pool runs: a second opinion should come from the other company. */
+export const POOL_VENDOR: Record<Pool, "google" | "anthropic"> = {
+  "agy:gemini": "google",
+  "agy:claude": "anthropic",
+  "claude-code": "anthropic",
+};
+
+/** The pools whose models come from the same company as `pool`'s. */
+export function sameVendorPools(pool: Pool): Pool[] {
+  return POOLS.filter((p) => POOL_VENDOR[p] === POOL_VENDOR[pool]);
+}
+
 /** A 5-hour window that resets this soon counts as full: waiting is cheap. */
 const SOON_MS = 45 * 60 * 1000;
 
@@ -208,9 +222,10 @@ export function suggest(input: BalanceInput): Suggestion | undefined {
 
   const manual = role === "planner" ? estimate?.plan : estimate?.work;
   const sized = estimate ? levelOf(estimate) : undefined;
-  const workLevel = sized?.level ?? 1;
+  const workLevel = Math.max(sized?.level ?? 1, input.minLevel ?? 0) as Level;
   const level: Level = role === "worker" ? workLevel : (Math.min(workLevel, 2) as Level);
   const reasons = sized ? [...sized.reasons] : ["no estimate yet: normal level"];
+  if (input.minLevel !== undefined && input.minLevel > (sized?.level ?? 1)) reasons.push(`at least ${LEVEL_NAMES[input.minLevel]}`);
 
   if (manual) {
     const choice: ModelChoice = { ...manual, pool: AGENTS[manual.agent].poolOf(manual.model) };

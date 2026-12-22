@@ -24,6 +24,8 @@ const Config = z.object({
   /** Language of the phone notifications: "es" (default) or "en". The panel follows the phone's own setting. */
   language: z.enum(["es", "en"]).optional(),
   /** Safety brake: pause a run that makes this many tool calls, or spends this share (0..1) of its pool. */
+  /** How many times a stuck worker gets a planner's help before the user is told (default 2; 0 turns it off). */
+  escalations: z.number().int().min(0).optional(),
   brake: z.object({ toolCalls: z.number().int().positive().optional(), quotaShare: z.number().positive().max(1).optional() }).optional(),
 });
 export type AgflowConfig = z.infer<typeof Config>;

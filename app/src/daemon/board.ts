@@ -1,3 +1,4 @@
+import { parseBoardSummary } from "./escalate.ts";
 import { execFile } from "node:child_process";
 import { kitCrew } from "../shared/kit";
 import { join } from "node:path";
@@ -199,6 +200,11 @@ export class FlowBoard implements Board {
       }
       await this.runner(project, ["release", String(ticket), owner]);
     });
+  }
+
+  /** Blocked tickets and those merged into the integration branch, from `crew ticket board`. */
+  summary(project: Project): Promise<{ blocked: number[]; ready: number[] }> {
+    return this.enqueue(project, async () => parseBoardSummary(await this.runner(project, ["board"])));
   }
 
   comment(project: Project, ticket: number, text: string): Promise<void> {
