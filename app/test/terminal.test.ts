@@ -121,11 +121,16 @@ describe("herdr", () => {
       if (args.join(" ") === "workspace list") return JSON.stringify({ result: { workspaces: [{ workspace_id: "w5", label: "Dr Hidraulica", agent_status: "done" }] } });
       if (args.join(" ") === "pane list")
         return JSON.stringify({ result: { panes: [{ pane_id: "w5:p1", tab_id: "w5:t1", workspace_id: "w5", agent: "claude", agent_status: "done", cwd: "/x", terminal_title_stripped: "drhidraulica" }] } });
+      if (args.join(" ") === "tab list") return JSON.stringify({ result: { tabs: [{ tab_id: "w5:t1", workspace_id: "w5", label: "drhidraulica · claude", number: 1, agent_status: "done" }] } });
       if (args[0] === "agent") throw new Error("agent_blocked");
       return "";
     });
     expect(await herdr.workspaces()).toEqual([
-      { id: "w5", label: "Dr Hidraulica", status: "done", panes: [{ id: "w5:p1", tab: "w5:t1", title: "drhidraulica", cwd: "/x", agent: "claude", status: "done", focused: false }] },
+      {
+        id: "w5", label: "Dr Hidraulica", status: "done", activeTab: "",
+        tabs: [{ id: "w5:t1", label: "drhidraulica · claude", number: 1, status: "done" }],
+        panes: [{ id: "w5:p1", tab: "w5:t1", title: "drhidraulica", cwd: "/x", agent: "claude", status: "done", focused: false }],
+      },
     ]);
     await herdr.read("w5:p1", true);
     expect(calls.at(-1)).toEqual(["pane", "read", "w5:p1", "--source", "visible", "--lines", "200", "--format", "ansi"]);

@@ -23,10 +23,18 @@ interface Pane {
   status: string;
   focused: boolean;
 }
+interface Tab {
+  id: string;
+  label: string;
+  number: number;
+  status: string;
+}
 interface Workspace {
   id: string;
   label: string;
   status: string;
+  activeTab: string;
+  tabs: Tab[];
   panes: Pane[];
 }
 interface State {
@@ -55,6 +63,28 @@ let stuckToBottom = true;
 const pane = computed(() => workspaces.value.flatMap((w) => w.panes).find((p) => p.id === paneId.value));
 const workspace = computed(() => workspaces.value.find((w) => w.panes.some((p) => p.id === paneId.value)));
 const html = computed(() => ansiToHtml(screen.value));
+/** The workspace's tabs, along the top; the panes of the open tab when it is split. */
+const tabs = computed(() => workspace.value?.tabs ?? []);
+const tabPanes = computed(() => (pane.value && workspace.value ? workspace.value.panes.filter((p) => p.tab === pane.value!.tab) : []));
+/** Every agent in every workspace, as herdr's sidebar lists them. */
+const agents = computed(() => workspaces.value.flatMap((w) => w.panes.filter((p) => p.agent).map((p) => ({ pane: p, workspace: w }))));
+
+function firstPane(w: Workspace, tab?: string): Pane | undefined {
+  const inTab = w.panes.filter((p) => p.tab === (tab ?? w.activeTab));
+  return inTab.find((p) => p.focused) ?? inTab[0] ?? w.panes[0];
+}
+function chooseTab(tab: Tab) {
+  const w = workspace.value;
+  const p = w && firstPane(w, tab.id);
+  if (p) paneId.value = p.id;
+}
+function chooseWorkspace(w: Workspace) {
+  const p = firstPane(w);
+  if (p) choose(p.id);
+}
+/** herdr's status dots: working, waiting for you, done; idle is a ring, the rest nothing. */
+const DOT: Record<string, string> = { working: "dot-working", blocked: "dot-blocked", done: "dot-done", idle: "dot-idle" };
+const tabLabel = (tab: Tab) => tab.label;
 const locked = computed(() => !!state.value && !state.value.unlocked);
 
 function fail(e: unknown) {
@@ -270,6 +300,7 @@ async function unlock() {
     await unlockWithPasskey();
     await loadState();
     await loadWorkspaces();
+    await read();
   } catch (e) {
     error.value = e instanceof Error && e.name === "NotAllowedError" ? t("terminal.cancelled") : t("error.generic", { message: e instanceof Error ? e.message : String(e) });
   } finally {
@@ -324,7 +355,10 @@ onMounted(async () => {
   fitViewport();
   try {
     await loadState();
-    if (state.value?.unlocked) await loadWorkspaces();
+    if (state.value?.unlocked) {
+      await loadWorkspaces();
+      await read();
+    }
   } catch (e) {
     fail(e);
   }
@@ -362,24 +396,44 @@ const statusText = (p: Pane) => {
 </script>
 
 <template>
-  <div class="flex flex-col overflow-hidden bg-plate" :style="{ height }" @touchstart.passive="touchStart" @touchend.passive="touchEnd">
-    <TopBar back="/" :title="t('terminal.title')" />
+  <div class="flex flex-col overflow-hidden" :class="state?.unlocked ? 'bg-[#11111b]' : 'bg-plate'" :style="{ height }" @touchstart.passive="touchStart" @touchend.passive="touchEnd">
+    <TopBar back="/" :title="workspace?.label ?? t('terminal.title')" :sub="workspace ? t('terminal.title') : undefined" />
 
-    <!-- Where you are; tap it (or swipe from the left edge) for the workspaces and their terminals -->
-    <button
-      v-if="state?.unlocked"
-      type="button"
-      class="flex min-h-12 w-full items-center gap-2.5 border-b-2 border-ink bg-plate-2 px-3 text-left"
-      :aria-expanded="drawer"
-      @click="drawer = true"
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true" class="shrink-0"><path d="M3 4h7v16H3ZM14 7h7M14 12h7M14 17h5" /></svg>
-      <span class="min-w-0 flex-1 leading-tight">
-        <span class="block truncate font-bold">{{ workspace?.label ?? t("terminal.choose") }}</span>
-        <span v-if="pane" class="block truncate font-mono text-[0.78rem] text-ink-2">{{ pane.title }}<template v-if="pane.agent"> · {{ statusText(pane) }}</template></span>
-      </span>
-      <span class="shrink-0 text-[0.85rem] font-bold underline underline-offset-2">{{ t("terminal.change") }}</span>
-    </button>
+    <!-- ☰ and the workspace's tabs; the tabs slide sideways when they do not fit -->
+    <div v-if="state?.unlocked" class="hx flex min-h-11 items-stretch border-b border-[#313244]">
+      <button type="button" class="grid w-11 shrink-0 place-items-center border-r border-[#313244] text-[#c4a7e7]" :aria-label="t('terminal.menu')" :aria-expanded="drawer" @click="drawer = true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 4h7v16H3ZM14 7h7M14 12h7M14 17h5" /></svg>
+      </button>
+      <div class="no-bar flex min-w-0 flex-1 snap-x overflow-x-auto" role="tablist" :aria-label="t('terminal.tabs')">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          role="tab"
+          class="flex max-w-[11rem] shrink-0 snap-start items-center gap-1.5 border-r border-[#313244] px-3 font-mono text-[0.82rem]"
+          :class="pane?.tab === tab.id ? 'bg-[#c4a7e7] font-bold text-[#11111b]' : 'text-[#a6adc8]'"
+          :aria-selected="pane?.tab === tab.id"
+          @click="chooseTab(tab)"
+        >
+          <span v-if="DOT[tab.status]" class="dot" :class="DOT[tab.status]" aria-hidden="true" />
+          <span class="truncate">{{ tabLabel(tab) }}</span>
+        </button>
+        <button v-if="workspace" type="button" class="shrink-0 px-3.5 font-mono text-[1rem] text-[#a6adc8]" :aria-label="t('terminal.new')" @click="newTerminal(workspace)">+</button>
+      </div>
+    </div>
+    <!-- A split tab: its panes -->
+    <div v-if="state?.unlocked && tabPanes.length > 1" class="hx no-bar flex gap-1 overflow-x-auto border-b border-[#313244] px-2 py-1.5">
+      <button
+        v-for="p in tabPanes"
+        :key="p.id"
+        type="button"
+        class="shrink-0 border px-2 py-0.5 font-mono text-[0.78rem]"
+        :class="p.id === paneId ? 'border-[#c4a7e7] text-[#c4a7e7]' : 'border-[#45475a] text-[#a6adc8]'"
+        @click="paneId = p.id"
+      >
+        {{ p.agent ?? p.title }}
+      </button>
+    </div>
 
     <!-- Not available, or locked: say why and what to do -->
     <main v-if="!state || !state.enabled || locked" class="mx-auto w-full max-w-xl flex-1 overflow-auto px-4 pt-6">
@@ -406,56 +460,60 @@ const statusText = (p: Pane) => {
     </main>
 
     <template v-else>
-      <!-- The pane's screen: tap it and type, the keys go straight to the terminal -->
-      <div class="relative min-h-0 flex-1">
-        <pre
-          ref="output"
-          class="h-full overflow-auto whitespace-pre-wrap break-words bg-[#16181a] px-2 py-2 font-mono text-[0.78rem] leading-[1.35] text-[#e6e6e3]"
-          :class="focused ? 'outline outline-2 -outline-offset-2 outline-[#4e9a06]' : ''"
-          aria-live="off"
-          @scroll="onScroll"
-          @click="startTyping"
-          v-html="html || (pane ? '' : t('terminal.noPane'))"
-        />
-        <textarea
-          ref="kb"
-          class="absolute bottom-0 left-0 h-8 w-8 resize-none border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0"
-          :aria-label="t('terminal.input')"
-          autocomplete="off"
-          autocorrect="off"
-          autocapitalize="off"
-          spellcheck="false"
-          enterkeyhint="enter"
-          @beforeinput="onBeforeInput"
-          @input="onInput"
-          @compositionstart="composed = ''"
-          @compositionend="onCompositionEnd"
-          @keydown="onKeyDown"
-          @focus="focused = true"
-          @blur="focused = false"
-        />
-        <button v-if="pane && !focused" type="button" class="absolute inset-x-0 bottom-0 bg-black/70 py-2.5 text-center text-[0.9rem] font-bold text-white" @click="startTyping">
-          {{ t("terminal.tapToType") }}
-        </button>
+      <!-- The pane's screen in a box named like herdr's: tap it and type, the keys go straight to the terminal -->
+      <div class="hx relative min-h-0 flex-1 p-1.5">
+        <div class="relative h-full border-[1.5px]" :class="focused ? 'border-[#c4a7e7]' : 'border-[#45475a]'">
+          <span v-if="pane" class="absolute -top-[0.7rem] left-2.5 z-10 max-w-[70%] truncate bg-[#11111b] px-1.5 font-mono text-[0.8rem] font-bold" :class="focused ? 'text-[#c4a7e7]' : 'text-[#a6adc8]'">
+            {{ pane.agent ?? pane.title }}<template v-if="pane.agent"> · {{ statusText(pane).split(" · ")[1] }}</template>
+          </span>
+          <pre
+            ref="output"
+            class="h-full overflow-auto whitespace-pre-wrap break-words px-2 pb-2 pt-3 font-mono text-[0.78rem] leading-[1.35] text-[#cdd6f4]"
+            aria-live="off"
+            @scroll="onScroll"
+            @click="startTyping"
+            v-html="html || (pane ? '' : t('terminal.noPane'))"
+          />
+          <textarea
+            ref="kb"
+            class="absolute bottom-0 left-0 h-8 w-8 resize-none border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0"
+            :aria-label="t('terminal.input')"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="enter"
+            @beforeinput="onBeforeInput"
+            @input="onInput"
+            @compositionstart="composed = ''"
+            @compositionend="onCompositionEnd"
+            @keydown="onKeyDown"
+            @focus="focused = true"
+            @blur="focused = false"
+          />
+          <button v-if="pane && !focused" type="button" class="absolute inset-x-0 bottom-0 bg-[#c4a7e7]/90 py-2 text-center text-[0.88rem] font-bold text-[#11111b]" @click="startTyping">
+            {{ t("terminal.tapToType") }}
+          </button>
+        </div>
       </div>
 
       <!-- Extra keys, above the phone's keyboard -->
-      <div class="border-t-2 border-ink bg-plate" style="padding-bottom: env(safe-area-inset-bottom)">
-        <p v-if="error" role="alert" class="px-3 pt-1.5 text-[0.85rem] font-bold text-stop">{{ error }}</p>
-        <div v-if="confirmBusy" class="flex flex-wrap items-center gap-2 px-2 pt-2 text-[0.9rem]" role="alert">
+      <div class="hx border-t border-[#313244]" style="padding-bottom: env(safe-area-inset-bottom)">
+        <p v-if="error" role="alert" class="px-3 pt-1.5 text-[0.85rem] font-bold text-[#f38ba8]">{{ error }}</p>
+        <div v-if="confirmBusy" class="flex flex-wrap items-center gap-2 bg-[#f9e2af] px-2 py-2 text-[0.9rem] text-[#11111b]" role="alert">
           <SignIcon sign="warn" :size="20" />
           <span class="min-w-0 flex-1 font-bold">{{ t("terminal.busy", { agent: pane?.agent ?? "" }) }}</span>
           <button class="btn btn-ink min-h-9 px-3 py-1" @click="allowTyping">{{ t("terminal.sendAnyway") }}</button>
           <button class="btn min-h-9 px-3 py-1" @click="confirmBusy = false">{{ t("terminal.cancel") }}</button>
         </div>
-        <p v-else-if="pane?.status === 'blocked'" class="px-3 pt-1.5 text-[0.85rem] font-bold">{{ t("terminal.blocked") }}</p>
-        <div class="flex gap-1 overflow-x-auto p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
+        <p v-else-if="pane?.status === 'blocked'" class="px-3 pt-1.5 text-[0.85rem] font-bold text-[#f38ba8]">{{ t("terminal.blocked") }}</p>
+        <div class="no-bar flex gap-1 overflow-x-auto p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
           <button
             v-for="m in (['ctrl', 'alt'] as const)"
             :key="m"
             type="button"
-            class="min-h-10 shrink-0 border-2 border-ink px-2.5 font-mono text-[0.85rem] font-bold"
-            :class="modifier === m ? 'bg-ink text-plate' : 'bg-white'"
+            class="min-h-10 shrink-0 border px-2.5 font-mono text-[0.85rem] font-bold"
+            :class="modifier === m ? 'border-[#c4a7e7] bg-[#c4a7e7] text-[#11111b]' : 'border-[#45475a] bg-[#1e1e2e] text-[#cdd6f4]'"
             :aria-pressed="modifier === m"
             @pointerdown.prevent
             @click="toggle(m)"
@@ -466,50 +524,115 @@ const statusText = (p: Pane) => {
             v-for="k in KEYS"
             :key="k.key"
             type="button"
-            class="min-h-10 min-w-10 shrink-0 border-2 border-ink bg-white px-2 font-mono text-[0.85rem] font-bold active:bg-ink active:text-plate"
+            class="min-h-10 min-w-10 shrink-0 border border-[#45475a] bg-[#1e1e2e] px-2 font-mono text-[0.85rem] font-bold text-[#cdd6f4] active:bg-[#c4a7e7] active:text-[#11111b]"
             @pointerdown.prevent
             @click="key(k.key)"
           >
             {{ k.label }}
           </button>
-          <button type="button" class="min-h-10 shrink-0 border-2 border-ink bg-white px-2 text-[0.85rem] font-bold" @pointerdown.prevent @click="paste">{{ t("terminal.paste") }}</button>
+          <button type="button" class="min-h-10 shrink-0 border border-[#45475a] bg-[#1e1e2e] px-2 text-[0.85rem] font-bold text-[#cdd6f4]" @pointerdown.prevent @click="paste">{{ t("terminal.paste") }}</button>
         </div>
       </div>
     </template>
 
-    <!-- ☰ Workspaces and their terminals -->
+    <!-- ☰ herdr's sidebar: spaces, then every agent -->
     <Transition name="drawer">
       <div v-if="drawer" class="fixed inset-0 z-30 flex" @keydown.esc="drawer = false">
-        <nav class="flex h-full w-[85%] max-w-sm flex-col overflow-y-auto border-r-[3px] border-ink bg-plate" :aria-label="t('terminal.menu')" style="padding-top: env(safe-area-inset-top)">
-          <div class="flex items-center justify-between border-b-2 border-ink px-3 py-2">
-            <span class="sign text-[1.2rem]">{{ t("terminal.workspaces") }}</span>
-            <button class="btn min-h-9 px-3 py-1 text-[0.85rem]" @click="lockNow">{{ t("terminal.lock") }}</button>
+        <nav class="hx flex h-full w-[82%] max-w-xs flex-col overflow-y-auto border-r border-[#45475a] font-mono" :aria-label="t('terminal.menu')" style="padding-top: env(safe-area-inset-top)">
+          <h2 class="px-4 pb-1 pt-4 text-[0.85rem] text-[#a6adc8]">{{ t("terminal.spaces") }}</h2>
+          <ul>
+            <li v-for="w in workspaces" :key="w.id">
+              <button
+                type="button"
+                class="flex w-full items-start gap-2.5 px-4 py-2 text-left"
+                :class="w.id === workspace?.id ? 'bg-[#1e1e2e]' : ''"
+                :aria-current="w.id === workspace?.id ? 'true' : undefined"
+                @click="chooseWorkspace(w)"
+              >
+                <span class="dot mt-[0.45rem]" :class="DOT[w.status] ?? 'dot-none'" aria-hidden="true" />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-bold text-[#cdd6f4]">{{ w.label }}</span>
+                  <span class="block truncate text-[0.78rem] text-[#a6adc8]">{{ t("terminal.tabCount", { n: w.tabs.length }) }}</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+          <h2 class="mt-2 border-t border-[#313244] px-4 pb-1 pt-3 text-[0.85rem] text-[#a6adc8]">{{ t("terminal.agents") }}</h2>
+          <p v-if="!agents.length" class="px-4 py-2 text-[0.8rem] text-[#6c7086]">{{ t("terminal.noAgents") }}</p>
+          <ul>
+            <li v-for="a in agents" :key="a.pane.id">
+              <button
+                type="button"
+                class="flex w-full items-start gap-2.5 px-4 py-2 text-left"
+                :class="a.pane.id === paneId ? 'bg-[#1e1e2e]' : ''"
+                @click="choose(a.pane.id)"
+              >
+                <span class="dot mt-[0.45rem]" :class="DOT[a.pane.status] ?? 'dot-none'" aria-hidden="true" />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-bold text-[#cdd6f4]">{{ a.workspace.label }}</span>
+                  <span class="block truncate text-[0.78rem]" :class="`st-${a.pane.status}`">{{ statusText(a.pane) }}</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+          <div class="mt-auto border-t border-[#313244] p-3">
+            <button type="button" class="w-full border border-[#45475a] py-2 text-[0.85rem] font-bold text-[#cdd6f4]" @click="lockNow">{{ t("terminal.lock") }}</button>
           </div>
-          <section v-for="w in workspaces" :key="w.id" class="border-b-2 border-ink/20 px-2 py-2">
-            <h3 class="px-1 pb-1 font-bold">{{ w.label }}</h3>
-            <ul class="flex flex-col gap-1">
-              <li v-for="p in w.panes" :key="p.id">
-                <button
-                  class="flex w-full flex-col items-start border-2 px-2 py-1.5 text-left"
-                  :class="p.id === paneId ? 'border-ink bg-ink text-plate' : 'border-transparent hover:border-ink'"
-                  :aria-current="p.id === paneId ? 'true' : undefined"
-                  @click="choose(p.id)"
-                >
-                  <span class="w-full truncate font-mono text-[0.85rem]">{{ p.title }}</span>
-                  <span class="w-full truncate text-[0.78rem] opacity-75">{{ statusText(p) }}</span>
-                </button>
-              </li>
-            </ul>
-            <button class="mt-1 px-1 text-[0.85rem] font-bold underline underline-offset-2" @click="newTerminal(w)">+ {{ t("terminal.new") }}</button>
-          </section>
         </nav>
-        <button class="flex-1 bg-black/40" :aria-label="t('terminal.closeMenu')" @click="drawer = false" />
+        <button class="flex-1 bg-black/50" :aria-label="t('terminal.closeMenu')" @click="drawer = false" />
       </div>
     </Transition>
   </div>
 </template>
 
 <style scoped>
+/* herdr's look: a dark base, lavender for what is chosen, a coloured dot per agent state. */
+.hx {
+  background: #11111b;
+  color: #cdd6f4;
+}
+.no-bar {
+  scrollbar-width: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+.dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.dot-working {
+  background: #f9e2af;
+}
+.dot-blocked {
+  background: #f38ba8;
+  box-shadow: 0 0 0 2px #11111b, 0 0 0 3px #f38ba8;
+}
+.dot-done {
+  background: #94e2d5;
+}
+.dot-idle {
+  border: 1.5px solid #a6adc8;
+}
+.dot-none {
+  background: #45475a;
+}
+.st-working {
+  color: #f9e2af;
+}
+.st-blocked {
+  color: #f38ba8;
+}
+.st-done {
+  color: #94e2d5;
+}
+.st-idle,
+.st-unknown {
+  color: #a6adc8;
+}
 .drawer-enter-active,
 .drawer-leave-active {
   transition: opacity 0.18s ease;
