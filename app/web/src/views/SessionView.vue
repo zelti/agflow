@@ -7,7 +7,7 @@ import PermissionCard from "../components/PermissionCard.vue";
 import { api, ApiError, followEvents } from "../api.ts";
 import { t, kindLabel, ago } from "../i18n.ts";
 import { useRouter } from "vue-router";
-import { BUILD_PRESETS, MODEL_PRESETS, presetBody } from "../models.ts";
+import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
 import { Timeline, blocks, inline, toolTitle } from "../timeline.ts";
@@ -123,7 +123,7 @@ async function allowChanges() {
 
 /** A paused ticket session handed to another agent: it goes on in a new session, in the same worktree. */
 const router = useRouter();
-const handoffPreset = ref(BUILD_PRESETS[0]?.value ?? "");
+const handoffPreset = ref(MODEL_PRESETS.find((p) => p.value)?.value ?? "");
 const handingOff = ref(false);
 async function handoff() {
   handingOff.value = true;
@@ -305,7 +305,7 @@ function toolSign(status?: string) {
             <div class="flex flex-wrap items-center gap-2">
               <label :for="`handoff-${item.key}`" class="sr-only">{{ t("project.model") }}</label>
               <select :id="`handoff-${item.key}`" v-model="handoffPreset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
-                <option v-for="p in BUILD_PRESETS" :key="p.value" :value="p.value">{{ p.label }}</option>
+                <option v-for="p in MODEL_PRESETS.filter((p) => p.value)" :key="p.value" :value="p.value">{{ p.label }}</option>
               </select>
               <button class="btn btn-ink" :disabled="handingOff" @click="handoff"><Icon name="run" /> {{ t("paused.handoffGo") }}</button>
             </div>

@@ -1,5 +1,4 @@
 import { AGENTS, AGENT_KINDS, type AgentKind } from "./types.ts";
-import { UNFIT_TO_BUILD } from "../../src/shared/balancer.ts";
 
 /** Model presets offered when starting a session. An empty value keeps the daemon's configured default. */
 export const MODEL_PRESETS: { value: string; agent?: AgentKind; model?: string; label: string }[] = [
@@ -14,11 +13,6 @@ export const MODEL_PRESETS: { value: string; agent?: AgentKind; model?: string; 
     }));
   }),
 ];
-
-/** Presets that can build a ticket: Antigravity's Claude runs its commands in a sandbox (no network), so not those. */
-export const BUILD_PRESETS = MODEL_PRESETS.filter(
-  (p) => p.value && p.agent && p.model && !UNFIT_TO_BUILD.includes(AGENTS[p.agent].poolOf(p.model)),
-);
 
 export function presetBody(value: string): { agent?: AgentKind; model?: string } {
   const preset = MODEL_PRESETS.find((p) => p.value === value);
