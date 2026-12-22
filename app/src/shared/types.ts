@@ -1,8 +1,9 @@
 // Types shared by the daemon, the CLI and (later) the web app.
 // These are the contract between modules: change them on purpose, never by accident.
 
-/** The agent program that runs a session. */
-export type AgentKind = "agy" | "claude";
+/** The agent programs that can run a session. What each one does differently lives in shared/agents.ts (and daemon/agents/). */
+export const AGENT_KINDS = ["agy", "claude"] as const;
+export type AgentKind = (typeof AGENT_KINDS)[number];
 
 /**
  * A quota pool. Each one is spent independently:
@@ -14,11 +15,9 @@ export type Pool = "agy:gemini" | "agy:claude" | "claude-code";
 
 export const POOLS: readonly Pool[] = ["agy:gemini", "agy:claude", "claude-code"];
 
-/** What a session is for. Free chat and planner are read-only (enforced by the daemon). */
-/** chat: read-only conversation; free: a normal conversation that may change files, in the main folder. */
-export type Role = "chat" | "free" | "coordinator" | "planner" | "worker";
-
-export const READ_ONLY_ROLES: readonly Role[] = ["chat", "planner"];
+/** What a session is for. What each role may do lives in shared/roles.ts. */
+export const ROLES = ["chat", "free", "coordinator", "planner", "worker"] as const;
+export type Role = (typeof ROLES)[number];
 
 /** A folder where agflow is installed (it has a .agflow.conf). */
 export interface Project {

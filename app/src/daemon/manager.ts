@@ -6,7 +6,8 @@ import { realpathSync } from "node:fs";
 import type { JsonObject } from "./acp.ts";
 import { Session, type SessionSpec } from "./session.ts";
 import type { Store } from "./store.ts";
-import { READ_ONLY_ROLES, type PermissionRequest, type SessionInfo, type StoredEvent } from "../shared/types.ts";
+import { policy } from "../shared/roles.ts";
+import { type PermissionRequest, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 
 export type EventListener = (event: StoredEvent) => void;
 export type AgentNotificationListener = (session: SessionInfo, method: string, params: JsonObject) => void;
@@ -39,7 +40,7 @@ export class SessionManager {
   /** Starts a session. Fails if it may change files and another such session already works in the same folder. */
   async start(spec: SessionSpec): Promise<SessionInfo> {
     const folder = realpathSync(spec.cwd);
-    const writes = !READ_ONLY_ROLES.includes(spec.role);
+    const writes = policy(spec.role).writes;
     if (writes) this.checkFree(folder);
     const session = new Session({ ...spec, cwd: folder }, this.store, {
       onEvent: (event) => this.broadcast(event),
@@ -66,7 +67,7 @@ export class SessionManager {
     try {
       await session.allowChanges();
     } catch (error) {
-      if (this.locks.get(folder) === id && session.info.role === "chat") this.locks.delete(folder);
+      if (this.locks.get(folder) === id && !policy(session.info.role).writes) this.locks.delete(folder);
       throw error;
     }
     return session.info;

@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
-import type { Project, QuotaSnapshot, Role, SessionInfo, StoredEvent } from "../shared/types.ts";
+import { AGENT_KINDS, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
+import { policy } from "../shared/roles.ts";
+import { driverFor } from "./agents/index.ts";
 import { spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { parseAgentsFlowConf } from "./projects.ts";
@@ -28,7 +30,7 @@ const StartBody = z.object({
   project: z.string(),
   role: z.enum(["chat", "free", "coordinator", "planner", "worker"]),
   ticket: z.number().int().positive().optional(),
-  agent: z.enum(["agy", "claude"]).optional(),
+  agent: z.enum(AGENT_KINDS).optional(),
   model: z.string().optional(),
   effort: z.string().optional(),
   prompt: z.string().optional(),
@@ -65,7 +67,7 @@ export function createApp(deps: ServerDeps): Hono {
     const child = manager.get(sessionId)?.info;
     if (!child?.parent) return;
     // A planner's end is told once its plan is saved on the ticket.
-    if (event.type === "turn-end" && child.role === "worker") tellParent(child, "turn-end");
+    if (event.type === "turn-end" && policy(child.role).reportsTurnEnd && !policy(child.role).savesPlan) tellParent(child, "turn-end");
     if (event.type === "state" && (event.state === "closed" || event.state === "failed")) tellParent(child, event.state);
   });
 
@@ -119,20 +121,22 @@ export function createApp(deps: ServerDeps): Hono {
       ...(body.model ? { model: body.model } : {}),
       ...(body.effort ? { effort: body.effort } : {}),
     });
-    if (choice.agent === "agy" && (body.role === "chat" || body.role === "planner")) requireReadOnlyGuard(project);
+    const rules = policy(body.role);
+    const driver = driverFor(choice.agent);
+    if (driver.readOnlyNeedsGuard && !rules.writes) requireReadOnlyGuard(project);
 
     let cwd = project.path;
     let prompt = body.prompt;
-    if (body.role === "worker" || body.role === "planner") {
+    if (rules.ticket) {
       if (!body.ticket) throw new Error(`a ${body.role} session needs a ticket number`);
       prompt ??= defaultPrompt(body.role, body.ticket);
     }
     const id = randomUUID().slice(0, 8);
-    if (body.role === "worker" && body.ticket) {
+    if (rules.worktree && body.ticket) {
       // The ticket is claimed and its worktree created before the agent starts, so the agent begins inside it.
       // Session name as core/lib.sh builds it: <agent>-<first 4 chars of the session id>-t<ticket>.
       const ticket = await board.show(project, body.ticket);
-      const name = `${choice.agent === "agy" ? "antigravity" : "claude"}-${id.slice(0, 4)}-t${body.ticket}`;
+      const name = `${driver.sessionPrefix}-${id.slice(0, 4)}-t${body.ticket}`;
       cwd = await board.take(project, body.ticket, name, `feat/${body.ticket}-${slug(ticket.title)}`);
     }
 
@@ -146,11 +150,11 @@ export function createApp(deps: ServerDeps): Hono {
         .then(async () => {
           // The planner is read-only, so agflow saves its plan to the ticket.
           const reply = session.lastReply();
-          if (body.role === "planner" && ticket && reply) {
+          if (rules.savesPlan && ticket && reply) {
             await board.comment(project, ticket, reply);
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
             tellParent(session.info, "plan-saved");
-          } else if (body.role === "planner") tellParent(session.info, "turn-end");
+          } else if (rules.savesPlan) tellParent(session.info, "turn-end");
         })
         .catch((error: unknown) => session.emit({ type: "error", message: error instanceof Error ? error.message : String(error) }));
     }

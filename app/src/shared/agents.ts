@@ -1,0 +1,70 @@
+// What each agent is, as data: name, quota pools, models, how to reopen a conversation in its own app.
+// Pure (no Node or Bun imports), so the daemon, the CLI and the web app all use it. How the daemon drives each
+// agent over ACP lives in daemon/agents/. A new agent is one entry here and one driver there.
+
+import type { AgentKind, Pool } from "./types.ts";
+
+export interface ModelOption {
+  /** The id the agent expects. */
+  id: string;
+  /** Short name for the panel, e.g. "Neon". */
+  label: string;
+}
+
+export interface AgentInfo {
+  kind: AgentKind;
+  /** Full name, e.g. "Claude Code". */
+  label: string;
+  /** Short name for tight places, e.g. "Claude". */
+  shortLabel: string;
+  /** First part of a ticket session's name, as core/lib.sh builds it: <prefix>-<4 chars of the id>-t<ticket>. */
+  sessionPrefix: string;
+  /** The quota pools this agent can spend. */
+  pools: readonly Pool[];
+  /** Model used when the agent is picked without one. */
+  defaultModel: string;
+  /** Models offered when the user picks one, cheapest first. */
+  models: readonly ModelOption[];
+  /** The pool a model spends. */
+  poolOf(model: string): Pool;
+  /** The shell command that reopens a conversation in the agent's own app. */
+  resumeCommand(cwd: string, acpSessionId: string): string;
+}
+
+export const AGENTS: Record<AgentKind, AgentInfo> = {
+  agy: {
+    kind: "agy",
+    label: "Antigravity",
+    shortLabel: "Antigravity",
+    sessionPrefix: "antigravity",
+    pools: ["agy:gemini", "agy:claude"],
+    defaultModel: "gemini-4-hydrogen-medium",
+    models: [
+      { id: "gemini-4-hydrogen-medium", label: "Hydrogen" },
+      { id: "gemini-4-neon-medium", label: "Neon" },
+      { id: "claude-opus-5-5-medium", label: "Opus" },
+    ],
+    // Claude models inside Antigravity spend Antigravity's own Claude quota.
+    poolOf: (model) => (model.startsWith("claude-") ? "agy:claude" : "agy:gemini"),
+    resumeCommand: (cwd, id) => `cd ${cwd} && agy --conversation ${id}`,
+  },
+  claude: {
+    kind: "claude",
+    label: "Claude Code",
+    shortLabel: "Claude",
+    sessionPrefix: "claude",
+    pools: ["claude-code"],
+    defaultModel: "sonnet",
+    models: [
+      { id: "haiku", label: "Haiku" },
+      { id: "sonnet", label: "Sonnet" },
+      { id: "opus", label: "Opus" },
+    ],
+    poolOf: () => "claude-code",
+    resumeCommand: (cwd, id) => `cd ${cwd} && claude --resume ${id}`,
+  },
+};
+
+export function agentInfo(kind: AgentKind): AgentInfo {
+  return AGENTS[kind];
+}

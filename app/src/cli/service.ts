@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { claudeAcpPath } from "../daemon/agents.ts";
+import { claudeAcpPath } from "../daemon/agents/index.ts";
 
 const UNIT = "agflow.service";
 

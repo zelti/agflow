@@ -5,13 +5,14 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { socketPath } from "../cli/client.ts";
 import { dataDir } from "../shared/paths.ts";
-import type { Pool, QuotaSnapshot } from "../shared/types.ts";
+import { policy } from "../shared/roles.ts";
+import { POOLS, type Pool, type QuotaSnapshot } from "../shared/types.ts";
+import { allDrivers, driverFor } from "./agents/index.ts";
 import { FileAuth } from "./auth.ts";
 import { FlowBoard } from "./board.ts";
 import { SessionManager } from "./manager.ts";
 import { FileProjectRegistry } from "./projects.ts";
 import { FilePush } from "./push.ts";
-import { AgyQuotaReader, fromClaudeQuotaUpdate } from "./quota.ts";
 import { createApp } from "./server.ts";
 import { Store } from "./store.ts";
 import { createWebApp } from "./web.ts";
@@ -50,24 +51,27 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   }
 
   const quota = new Map<Pool, QuotaSnapshot>();
-  // Claude's quota only arrives during a Claude session: keep the last reading across restarts.
-  const claudeQuotaFile = join(dataDir(), "claude-quota.json");
-  const saved = loadClaudeQuota(claudeQuotaFile);
-  if (saved) quota.set(saved.pool, saved);
+  // Quota an agent pushes only arrives during one of its sessions (Claude's): keep the last readings across restarts.
+  const pushedQuotaFile = join(dataDir(), "pushed-quota.json");
+  for (const snapshot of loadPushedQuota(pushedQuotaFile, join(dataDir(), "claude-quota.json"))) quota.set(snapshot.pool, snapshot);
   const store = new Store(join(dataDir(), "agflow.db"));
   const manager = new SessionManager(store, (session, method, params) => {
-    if (method !== "quota/status_update") return;
-    const snapshot = fromClaudeQuotaUpdate(params);
+    const snapshot = driverFor(session.choice.agent).quotaFromNotification?.(method, params);
     if (!snapshot) return;
     quota.set(snapshot.pool, snapshot);
-    saveClaudeQuota(claudeQuotaFile, snapshot);
+    savePushedQuota(pushedQuotaFile, [...quota.values()].filter((s) => isPushed(s.pool)));
   });
+  // Pools whose agent pushes its quota (no readQuota to poll).
+  const isPushed = (pool: Pool) => allDrivers().some((d) => !d.readQuota && d.pools.includes(pool));
 
-  const reader = new AgyQuotaReader();
   const readQuota = () =>
-    reader.readAgy().then(
-      (snapshots) => snapshots.forEach((s) => quota.set(s.pool, s)),
-      (error: unknown) => console.error(`agflow: could not read Antigravity quota: ${error instanceof Error ? error.message : error}`),
+    Promise.all(
+      allDrivers().map((driver) =>
+        driver.readQuota?.().then(
+          (snapshots) => snapshots.forEach((s) => quota.set(s.pool, s)),
+          (error: unknown) => console.error(`agflow: could not read ${driver.label} quota: ${error instanceof Error ? error.message : error}`),
+        ),
+      ),
     );
   void readQuota();
   const timer = setInterval(() => void readQuota(), QUOTA_EVERY_MS);
@@ -104,8 +108,8 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     const event = stored.event;
     let message: { title: string; body: string } | undefined;
     if (event.type === "permission") message = { title: `${where}: permiso pendiente`, body: event.title.slice(0, 120) };
-    else if (event.type === "turn-end" && (session.role === "worker" || session.role === "planner")) {
-      message = { title: `${where}: ${session.role === "planner" ? "plan listo" : "turno terminado"}`, body: event.stopReason };
+    else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd) {
+      message = { title: `${where}: ${policy(session.role).savesPlan ? "plan listo" : "turno terminado"}`, body: event.stopReason };
     } else if (event.type === "state" && event.state === "failed") message = { title: `${where}: la sesión falló`, body: session.choice.model };
     if (!message) return;
     void push.notify({ ...message, url, tag: session.id }).catch((error: unknown) => {
@@ -131,26 +135,37 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   await new Promise<never>(() => {});
 }
 
-function loadClaudeQuota(file: string): QuotaSnapshot | undefined {
-  try {
-    const value = JSON.parse(readFileSync(file, "utf8")) as Partial<QuotaSnapshot>;
-    const ok =
-      value.pool === "claude-code" &&
-      typeof value.fiveHourRemaining === "number" &&
-      typeof value.weeklyRemaining === "number" &&
-      typeof value.readAt === "string";
-    return ok ? (value as QuotaSnapshot) : undefined;
-  } catch {
-    return undefined;
-  }
+function isSnapshot(value: unknown): value is QuotaSnapshot {
+  const v = value as Partial<QuotaSnapshot> | null;
+  return (
+    typeof v === "object" && v !== null &&
+    POOLS.includes(v.pool as Pool) &&
+    typeof v.fiveHourRemaining === "number" &&
+    typeof v.weeklyRemaining === "number" &&
+    typeof v.readAt === "string"
+  );
 }
 
-function saveClaudeQuota(file: string, snapshot: QuotaSnapshot): void {
+/** The last pushed readings; `legacy` is the single Claude reading older versions kept. */
+function loadPushedQuota(file: string, legacy: string): QuotaSnapshot[] {
+  for (const path of [file, legacy]) {
+    try {
+      const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+      const list = Array.isArray(value) ? value : [value];
+      return list.filter(isSnapshot);
+    } catch {
+      // missing or unreadable: try the next file
+    }
+  }
+  return [];
+}
+
+function savePushedQuota(file: string, snapshots: QuotaSnapshot[]): void {
   try {
-    writeFileSync(`${file}.tmp`, JSON.stringify(snapshot), { mode: 0o600 });
+    writeFileSync(`${file}.tmp`, JSON.stringify(snapshots), { mode: 0o600 });
     renameSync(`${file}.tmp`, file);
   } catch (error) {
-    console.error(`agflow: could not save Claude's quota reading: ${error instanceof Error ? error.message : error}`);
+    console.error(`agflow: could not save the quota readings: ${error instanceof Error ? error.message : error}`);
   }
 }
 

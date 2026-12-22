@@ -2,7 +2,8 @@
 // agflow command line. Talks to the local service; `agflow serve` starts it.
 
 import { parseArgs } from "node:util";
-import type { PermissionRequest, Project, QuotaSnapshot, SessionInfo, StoredEvent } from "../shared/types.ts";
+import { AGENTS } from "../shared/agents.ts";
+import type { AgentKind, PermissionRequest, Project, QuotaSnapshot, SessionInfo, StoredEvent } from "../shared/types.ts";
 import { call, DaemonError, follow } from "./client.ts";
 
 const HELP = `agflow: run Claude Code and Antigravity sessions for your agflow projects
@@ -187,10 +188,10 @@ async function main(argv: string[]): Promise<void> {
       console.log("Asked the agent to stop the current turn.");
       return;
     case "release": {
-      const r = await call<{ agent: string; acpSessionId?: string; cwd: string }>("POST", `/sessions/${need(args[0], "session")}/release`);
+      const r = await call<{ agent: AgentKind; acpSessionId?: string; cwd: string }>("POST", `/sessions/${need(args[0], "session")}/release`);
       console.log("Session closed. To continue it in the agent's own app:");
       if (r.acpSessionId) {
-        console.log(r.agent === "agy" ? `  cd ${r.cwd} && agy --conversation ${r.acpSessionId}` : `  cd ${r.cwd} && claude --resume ${r.acpSessionId}`);
+        console.log(`  ${AGENTS[r.agent].resumeCommand(r.cwd, r.acpSessionId)}`);
       }
       return;
     }

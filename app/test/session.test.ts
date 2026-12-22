@@ -134,7 +134,7 @@ test("a read-only chat can be allowed to make changes and keeps its conversation
 test("only an idle read-only chat can be allowed to make changes", async () => {
   const { manager } = setup();
   const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
-  await expect(manager.require(info.id).allowChanges()).rejects.toThrow("only a read-only chat");
+  await expect(manager.require(info.id).allowChanges()).rejects.toThrow("a worker session cannot be allowed to make changes");
 });
 
 test("the coordinator learns the flow on its first prompt and hears from the sessions it started", async () => {
@@ -178,4 +178,12 @@ test("the coordinator may start planners and workers without a permission card",
   expect(agflowLaunch("agflow password")).toBe(false);
   expect(agflowLaunch("agflow run shop $(whoami)")).toBe(false);
   expect(agflowLaunch("notagflow run shop 1")).toBe(false);
+});
+
+test("a closed session cannot change state again", async () => {
+  const { manager } = setup();
+  const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });
+  const session = manager.require(info.id);
+  await session.close();
+  expect(() => session["setState"]("running")).toThrow("cannot go from closed to running");
 });

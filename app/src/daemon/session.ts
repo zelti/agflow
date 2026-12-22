@@ -3,11 +3,12 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { AgentConnection, isObject, str, type Json, type JsonObject } from "./acp.ts";
-import { agentProfile } from "./agents.ts";
+import { driverFor, type AgentDriver } from "./agents/index.ts";
 import { gateWithGuard } from "./gate.ts";
 import type { Store } from "./store.ts";
+import { AGENTS } from "../shared/agents.ts";
+import { policy } from "../shared/roles.ts";
 import {
-  READ_ONLY_ROLES,
   type ModelChoice,
   type PermissionOption,
   type PermissionRequest,
@@ -63,17 +64,39 @@ export function agflowLaunch(command: string): boolean {
 
 function coordinatorNote(info: SessionInfo): string {
   const me = `${info.choice.agent} ${info.choice.model}`;
+  const others = Object.values(AGENTS)
+    .flatMap((agent) => agent.models.map((m) => `${agent.kind} ${m.id}`))
+    .join(", ");
   return [
     `[agflow: you are the coordinator of project ${info.project}, in its main folder, talking to the user in the agflow panel.`,
     "Use the coordinate skill. Keep the main folder up to date: when it has no local changes, run git pull --ff-only at the start and after a PR is merged.",
     "For each request the user brings, follow this flow and ask before every step:",
     '1. Create the ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user its number and ask whether to plan it.',
     `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
-    `3. Offer: you yourself (${me}), or another model: agy gemini-4-hydrogen-medium, agy gemini-4-neon-medium, agy claude-opus-5-5-medium, claude sonnet, claude opus. Then run: ${AGFLOW} run ${info.project} <n> --agent <agy|claude> --model <id>. A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure).`,
+    `3. Offer: you yourself (${me}), or another model: ${others}. Then run: ${AGFLOW} run ${info.project} <n> --agent <${Object.keys(AGENTS).join("|")}> --model <id>. A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure).`,
     "Never plan or run without the user's yes, and do not write the code yourself: building always goes through a worker and a PR. The user may also skip steps (e.g. run without a plan).",
     "Write to the user in the project's language.]",
   ].join("\n");
 }
+
+/** A note for the agent before the first prompt of a conversation, by role. */
+const FIRST_NOTE: Partial<Record<Role, (info: SessionInfo) => string>> = {
+  chat: () => NOTE_CHAT,
+  coordinator: coordinatorNote,
+};
+
+/**
+ * The state changes a session may make. Anything else is a bug: setState throws instead of leaving the session
+ * in a state the panel cannot explain. "starting" again from "idle" is the restart that allows changes.
+ */
+const TRANSITIONS: Record<SessionState, readonly SessionState[]> = {
+  starting: ["idle", "closed", "failed"],
+  idle: ["running", "waiting-permission", "starting", "closed", "failed"],
+  running: ["idle", "waiting-permission", "closed", "failed"],
+  "waiting-permission": ["running", "idle", "closed", "failed"],
+  closed: [],
+  failed: [],
+};
 
 const OPTION_KINDS = new Set<PermissionOption["kind"]>(["allow_once", "allow_always", "reject_once", "reject_always"]);
 
@@ -104,7 +127,11 @@ export class Session {
   }
 
   get readOnly(): boolean {
-    return READ_ONLY_ROLES.includes(this.info.role);
+    return !policy(this.info.role).writes;
+  }
+
+  private get driver(): AgentDriver {
+    return driverFor(this.info.choice.agent);
   }
 
   get busy(): boolean {
@@ -132,7 +159,8 @@ export class Session {
    * environment (AGFLOW_READ_ONLY), so the agent restarts without it and reopens the same ACP session.
    */
   async allowChanges(): Promise<void> {
-    if (this.info.role !== "chat") throw new Error("only a read-only chat can be allowed to make changes");
+    const next = policy(this.info.role).allowChangesAs;
+    if (!next) throw new Error(`a ${this.info.role} session cannot be allowed to make changes`);
     if (this.turn || this.info.state !== "idle") throw new Error("wait until the agent finishes its turn");
     const sessionId = this.info.acpSessionId;
     if (!sessionId) throw new Error(`session ${this.info.id} is not running`);
@@ -140,11 +168,11 @@ export class Session {
     const old = this.connection;
     this.connection = undefined; // its exit is expected: onExit ignores a connection that is not the current one
     this.setState("starting");
-    if (old?.alive && this.info.choice.agent === "agy") {
+    if (old?.alive && this.driver.closeBeforeReload) {
       await Promise.race([old.request("session/close", { sessionId }).catch(() => null), new Promise((r) => setTimeout(r, 3000))]);
     }
     await old?.close();
-    this.info.role = "free";
+    this.info.role = next;
     this.note = NOTE_NOW_FREE;
     try {
       await this.launch(sessionId);
@@ -153,16 +181,17 @@ export class Session {
       await this.close("failed");
       throw error;
     }
-    this.emit({ type: "role", role: "free" });
+    this.emit({ type: "role", role: next });
     this.setState("idle");
   }
 
   /** Spawns the agent and opens a new ACP session, or reopens `load` with session/load. */
   private async launch(load?: string): Promise<void> {
-    const profile = agentProfile(this.info.choice.agent);
+    const driver = this.driver;
+    const { command, args } = driver.command();
     const connection: AgentConnection = new AgentConnection({
-      command: profile.command,
-      args: profile.args,
+      command,
+      args,
       cwd: this.info.cwd,
       env: { AF_SESSION_ID: this.info.id, ...(this.readOnly ? { AGFLOW_READ_ONLY: "1" } : {}) },
       onRequest: (method, params) => this.onAgentRequest(method, params),
@@ -195,22 +224,8 @@ export class Session {
     }
     if (!sessionId) throw new Error("session/new returned no sessionId");
     this.info.acpSessionId = sessionId;
-    await connection.request("session/set_mode", { sessionId, modeId: profile.modeFor(this.info.role) });
-    await this.applyModel(connection, sessionId, created);
-  }
-
-  private async applyModel(connection: AgentConnection, sessionId: string, created: Json): Promise<void> {
-    const { agent, model, effort } = this.info.choice;
-    if (agent === "agy") {
-      // Antigravity model ids carry the effort (gemini-4-hydrogen-medium); check it exists before setting it.
-      const models = isObject(created) && isObject(created.models) ? created.models.availableModels : undefined;
-      const ids = Array.isArray(models) ? models.map((m) => (isObject(m) ? str(m.modelId) : undefined)) : [];
-      if (ids.length && !ids.includes(model)) throw new Error(`Antigravity has no model ${model}; available: ${ids.join(", ")}`);
-      await connection.request("session/set_model", { sessionId, modelId: model });
-      return;
-    }
-    await connection.request("session/set_config_option", { sessionId, configId: "model", value: model });
-    if (effort) await connection.request("session/set_config_option", { sessionId, configId: "effort", value: effort });
+    await connection.request("session/set_mode", { sessionId, modeId: driver.modeFor(!this.readOnly) });
+    await driver.applyModel(connection, sessionId, created, this.info.choice);
   }
 
   /**
@@ -231,8 +246,8 @@ export class Session {
     const first = !this.store.events(this.info.id).some((e) => e.event.type === "turn-end");
     this.emit(shown);
     this.setState("running");
-    if (first && this.info.role === "chat") this.note ??= NOTE_CHAT;
-    if (first && this.info.role === "coordinator") this.note ??= coordinatorNote(this.info);
+    const firstNote = FIRST_NOTE[this.info.role];
+    if (first && firstNote) this.note ??= firstNote(this.info);
     const sent = this.note ? `${this.note}\n\n${text}` : text;
     this.note = undefined;
     this.turn = connection
@@ -341,7 +356,7 @@ export class Session {
     }
 
     // The coordinator starts planner and worker sessions after asking the user in the conversation.
-    if (this.info.role === "coordinator" && kind === "execute" && command && agflowLaunch(command)) {
+    if (policy(this.info.role).launchesSessions && kind === "execute" && command && agflowLaunch(command)) {
       const allow = pick(["allow_once"]);
       if (allow) return selected(allow);
     }
@@ -410,6 +425,9 @@ export class Session {
 
   private setState(state: SessionState): void {
     if (this.info.state === state) return;
+    if (!TRANSITIONS[this.info.state].includes(state)) {
+      throw new Error(`session ${this.info.id}: cannot go from ${this.info.state} to ${state}`);
+    }
     this.info.state = state;
     this.info.updatedAt = new Date().toISOString();
     this.store.saveSession(this.info);
