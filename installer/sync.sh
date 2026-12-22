@@ -172,6 +172,7 @@ load_conf() { # conf file
     REPO=""
     BOARD="local"
     ADAPTER="node"
+    AGENTS="claude antigravity"
     SITE_NAME="$(basename "$(dirname "$(git -C "$PROJECT" rev-parse --path-format=absolute --git-common-dir)")")"
     INTEGRATION_BRANCH="develop"
     RELEASE_BRANCH="main"
@@ -189,6 +190,12 @@ load_conf() { # conf file
     source "$AF_SRC/adapters/$ADAPTER.sh"
     # shellcheck disable=SC1090
     source "$AF_SRC/boards/$BOARD.sh"
+    local agent
+    for agent in $AGENTS; do
+        [[ -f "$AF_SRC/agents/$agent.sh" ]] || { echo "Unknown agent '$agent' in AGENTS (see $AF_SRC/agents)." >&2; exit 1; }
+        # shellcheck disable=SC1090
+        source "$AF_SRC/agents/$agent.sh"
+    done
     # shellcheck disable=SC1090
     source "$1"
     HAS_SITE=false
@@ -234,38 +241,27 @@ sync_project() { # conf file
         put ".agflow/$f" "$AF_SRC/installer/project/$f" 755; managed ".agflow/$f"
     done
 
-    # 2. Claude Code settings (+ the project's extra settings) and Antigravity hooks. A settings
-    #    file that has no agflow hook yet is the project's own: it becomes the extra file.
-    if [[ -f "$PROJECT/.claude/settings.json" ]] && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.claude/settings.json" \
-        && [[ ! -f "$(project_file .agflow/extra-claude-settings.json .agents-flow/extra-claude-settings.json)" ]]; then
-        put .agflow/extra-claude-settings.json "$PROJECT/.claude/settings.json"
-        note "Your previous .claude/settings.json goes to .agflow/extra-claude-settings.json and is merged into the managed one. Review it: drop anything the old flow put there."
-    fi
-    render "$AF_SRC/templates/claude-settings.json" "$SYNC_TMP/claude.json"
-    extra="$(project_file .agflow/extra-claude-settings.json .agents-flow/extra-claude-settings.json)"
-    [[ "$DRY_RUN" == true && ! -f "$extra" && -f "$PROJECT/.claude/settings.json" ]] \
-        && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.claude/settings.json" && extra="$PROJECT/.claude/settings.json"
-    merge_json "$SYNC_TMP/claude.json" "$extra" "$SYNC_TMP/claude-merged.json"
-    put_generated .claude/settings.json "$SYNC_TMP/claude-merged.json"
+    # 2. Each agent's hook settings (agents/<name>.sh, for the agents in AGENTS). An agent the
+    #    project no longer uses loses agflow's settings file (its extra file, if any, stays in .agflow/).
+    for agent in $AGENTS; do "${agent}_install"; done
+    for f in "$AF_SRC"/agents/*.sh; do
+        agent="$(basename "$f" .sh)"
+        [[ " $AGENTS " == *" $agent "* ]] && continue
+        rel="$(bash -c 'source "$1"; "$2_settings_file"' _ "$f" "$agent")"
+        if [[ -n "$rel" && -f "$PROJECT/$rel" ]] && grep -q 'hooks/on-stop.sh' "$PROJECT/$rel"; then
+            remove "$rel"
+            note "AGENTS leaves out $agent: removed agflow's $rel."
+        fi
+    done
 
-    if [[ -f "$PROJECT/.agents/hooks.json" ]] && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.agents/hooks.json" \
-        && [[ ! -f "$(project_file .agflow/extra-agents-hooks.json .agents-flow/extra-agents-hooks.json)" ]]; then
-        put .agflow/extra-agents-hooks.json "$PROJECT/.agents/hooks.json"
-        note "Your previous .agents/hooks.json goes to .agflow/extra-agents-hooks.json and is merged into the managed one. Review it: drop anything the old flow put there."
-    fi
-    render "$AF_SRC/templates/agents-hooks.json" "$SYNC_TMP/agents.json"
-    extra="$(project_file .agflow/extra-agents-hooks.json .agents-flow/extra-agents-hooks.json)"
-    [[ "$DRY_RUN" == true && ! -f "$extra" && -f "$PROJECT/.agents/hooks.json" ]] \
-        && ! grep -q 'hooks/on-stop.sh' "$PROJECT/.agents/hooks.json" && extra="$PROJECT/.agents/hooks.json"
-    merge_json "$SYNC_TMP/agents.json" "$extra" "$SYNC_TMP/agents-merged.json"
-    put_generated .agents/hooks.json "$SYNC_TMP/agents-merged.json"
-
-    # 3. Skills, identical for Claude Code and Antigravity. verify only when the stack has a site.
+    # 3. Skills, identical for every agent, in each agent's skills folder. verify only when the
+    #    stack has a site.
     for skill in coordinate plan verify; do
         [[ "$skill" == verify && "$HAS_SITE" != true ]] && continue
         render "$AF_SRC/templates/skills/$skill/SKILL.md" "$SYNC_TMP/$skill.md"
-        for f in .claude .agents; do
-            put "$f/skills/$skill/SKILL.md" "$SYNC_TMP/$skill.md" 644; managed "$f/skills/$skill/SKILL.md"
+        for agent in $AGENTS; do
+            f="$("${agent}_skills_dir")"
+            put "$f/$skill/SKILL.md" "$SYNC_TMP/$skill.md" 644; managed "$f/$skill/SKILL.md"
         done
     done
 

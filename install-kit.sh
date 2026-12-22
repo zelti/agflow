@@ -3,7 +3,7 @@
 #
 #   ./install-kit.sh
 #
-# Copies the scripts (crew, lib.sh, ticket.sh, worktree.sh, check.sh, hooks/, adapters/, boards/)
+# Copies the scripts (crew, lib.sh, ticket.sh, worktree.sh, check.sh, hooks/, adapters/, boards/, agents/)
 # to ${AGFLOW_KIT_HOME:-${XDG_DATA_HOME:-~/.local/share}/agflow/kit}/<version>/ and points
 # current at it. Projects (.agflow/crew, .claude/settings.json, .agents/hooks.json) use current,
 # so a fix reaches every project without a pull request in each. To go back, point current at an
@@ -21,15 +21,16 @@ mkdir -p "$home"
 
 tmp="$(mktemp -d "$home/.install-XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/hooks" "$tmp/adapters" "$tmp/boards"
+mkdir -p "$tmp/hooks" "$tmp/adapters" "$tmp/boards" "$tmp/agents"
 cp "$src/VERSION" "$tmp/VERSION"
 for f in crew lib.sh ticket.sh worktree.sh check.sh; do cp "$src/core/$f" "$tmp/$f"; done
 cp "$src"/core/hooks/*.sh "$tmp/hooks/"
 cp "$src"/adapters/*.sh "$tmp/adapters/"
 cp "$src"/boards/*.sh "$tmp/boards/"
+cp "$src"/agents/*.sh "$tmp/agents/"
 chmod 755 "$tmp" "$tmp"/{crew,lib.sh,ticket.sh,worktree.sh,check.sh} "$tmp"/hooks/*.sh
-chmod 755 "$tmp/hooks" "$tmp/adapters" "$tmp/boards"
-chmod 644 "$tmp"/adapters/*.sh "$tmp"/boards/*.sh "$tmp/VERSION"
+chmod 755 "$tmp/hooks" "$tmp/adapters" "$tmp/boards" "$tmp/agents"
+chmod 644 "$tmp"/adapters/*.sh "$tmp"/boards/*.sh "$tmp"/agents/*.sh "$tmp/VERSION"
 
 if [[ -d "$dest" ]] && diff -rq "$tmp" "$dest" >/dev/null 2>&1; then
     : # already installed, same files

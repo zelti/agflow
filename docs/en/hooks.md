@@ -104,7 +104,7 @@ When the agflow service opens a read-only question ("Only ask") or a planner ses
 
 ### If the guard itself fails, it blocks
 
-Antigravity lets a command through when a hook crashes, takes longer than its time limit, exits with an error or answers something that isn't JSON. There's no setting to change that. So the guard handles it itself: if it can't read the command, hits an internal error or python3 is missing, it answers **deny**, with a message telling the agent to warn you. A broken guard stops the agent's commands until you fix it, instead of silently letting everything through. (An empty command is allowed: there's nothing to run.)
+Antigravity lets a command through when a hook crashes, takes longer than its time limit, exits with an error or answers something that isn't JSON. There's no setting to change that. So the guard handles it itself: if it can't read the command, hits an internal error, or the `agflow` program is missing or too old (since 2.2 the guard's rules live in it), it answers **deny**, with a message telling the agent to warn you. A broken guard stops the agent's commands until you fix it, instead of silently letting everything through. (An empty command is allowed: there's nothing to run.)
 
 ## 3. Claude Code's permissions
 

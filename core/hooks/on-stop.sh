@@ -13,12 +13,19 @@
 # the agent to stop fixing and report on the ticket, and the next stop is let through so the agent
 # never loops forever.
 #
-# Output modes:
-#   claude       exit 0 to allow stopping; exit 2 with the reason on stderr to keep working
-#   antigravity  always exit 0; stdout {"decision":"stop"} or {"decision":"continue","reason":…}
+# The answer's format is the agent's: <agent>_stop in agents/<agent>.sh (claude: exit 2 with the
+# reason on stderr to keep working; antigravity: JSON on stdout).
 set -uo pipefail
 
 agent="${1:-claude}"
+[[ "$agent" =~ ^[a-z0-9_]+$ ]] || exit 0
+# agents/ is next to hooks/ in the installed kit, and at the repository's top in a checkout.
+for adapter in "$(dirname "${BASH_SOURCE[0]}")/../agents/$agent.sh" "$(dirname "${BASH_SOURCE[0]}")/../../agents/$agent.sh"; do
+    # shellcheck disable=SC1090
+    [[ -f "$adapter" ]] && { source "$adapter"; break; }
+done
+# Without the agent's adapter there is no way to answer in its format: let it stop.
+declare -F "${agent}_stop" >/dev/null || exit 0
 input="$(cat)"
 MAX_TRIES=3
 
@@ -34,22 +41,9 @@ for key in sys.argv[1:]:
 ' "$@" 2>/dev/null
 }
 
-allow_stop() {
-    if [[ "$agent" == "antigravity" ]]; then
-        printf '{"decision":"stop"}\n'
-    fi
-    exit 0
-}
+allow_stop() { "${agent}_stop" allow; }
 
-keep_working() {
-    local message="$1"
-    if [[ "$agent" == "antigravity" ]]; then
-        python3 -c 'import json, sys; print(json.dumps({"decision": "continue", "reason": sys.argv[1]}))' "$message"
-        exit 0
-    fi
-    printf '%s\n' "$message" >&2
-    exit 2
-}
+keep_working() { "${agent}_stop" continue "$1"; }
 
 cwd="$(field cwd)"
 number=""

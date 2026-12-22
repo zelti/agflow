@@ -22,8 +22,20 @@ Write the plan in the project's language (see the project rules), even though th
 - Approach: <one or two sentences>
 - Files: <files to change or create>
 - Risks: <what could break, data or migrations involved; or none>
-- Verification: <tests to add or run, screens to check with the verify skill, the case that must fail>"
+- Verification: <tests to add or run, screens to check with the verify skill, the case that must fail>
+
+## Estimate
+
+\`\`\`yaml
+size: M            # S | M | L | XL
+risk: medium       # low | medium | high
+areas: [backend, db]
+files: 4
+sensitive: false
+\`\`\`"
 ```
+
+The estimate block lets agflow suggest which agent and model should build the ticket, from its size and the quota left: keep the heading and the keys, fill in the values. Size: S is a few lines in one place, M a normal feature, L several parts or a migration, XL a big change. Raise the risk when it touches data, money, security or other systems. To fix who builds or plans it, add `work: <agent or pool>/<model>` or `plan: …` (e.g. `work: agy:gemini/gemini-4-neon-medium`).
 
 Keep it short: it's a plan, not the code. If something in the ticket is unclear and the answer changes the plan, ask instead (`.agflow/crew ticket block <n> "<question>"` and ask the user).
 

@@ -104,7 +104,7 @@ Cuando el servicio agflow abre una consulta de solo lectura ("Solo consultar") o
 
 ### Si el propio guardia falla, bloquea
 
-Antigravity deja pasar el comando cuando un hook se cae, se demora más que su tiempo límite, termina con error o responde algo que no es JSON, y no hay ninguna opción para cambiarlo. Por eso el guardia lo resuelve él mismo: si no puede leer el comando, tiene un error interno o falta python3, responde **deny**, con un mensaje que le pide al agente que te avise. Un guardia roto frena los comandos del agente hasta que lo arregles, en vez de dejar pasar todo sin avisar. (Un comando vacío se permite: no hay nada que ejecutar.)
+Antigravity deja pasar el comando cuando un hook se cae, se demora más que su tiempo límite, termina con error o responde algo que no es JSON, y no hay ninguna opción para cambiarlo. Por eso el guardia lo resuelve él mismo: si no puede leer el comando, tiene un error interno, o falta el programa `agflow` o es muy antiguo (desde 2.2 las reglas del guardia viven en él), responde **deny**, con un mensaje que le pide al agente que te avise. Un guardia roto frena los comandos del agente hasta que lo arregles, en vez de dejar pasar todo sin avisar. (Un comando vacío se permite: no hay nada que ejecutar.)
 
 ## 3. Los permisos de Claude Code
 

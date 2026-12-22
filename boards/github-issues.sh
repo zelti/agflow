@@ -64,7 +64,12 @@ bd_owner() { # n
 }
 
 bd_show() { # n
-    gh issue view "$1" --repo "$REPO"
+    # The issue, then its comments (the plan and its estimate live in a comment).
+    gh issue view "$1" --repo "$REPO" || return
+    local comments
+    comments="$(gh issue view "$1" --repo "$REPO" --comments 2>/dev/null)"
+    [[ -n "$comments" ]] && printf '\n--- comments\n%s\n' "$comments"
+    return 0
 }
 
 bd_take() { # n session branch

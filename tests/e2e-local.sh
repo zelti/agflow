@@ -248,6 +248,23 @@ printf 'ADAPTER=laravel-phpdevforge\nBOARD=github-projects\nREPO=owner/repo\nBOA
 (cd "$V" && AF_CONF="$WORK/real-combo.conf" AGFLOW_KIT="$AGFLOW_KIT" bash -c 'source "$AGFLOW_KIT/lib.sh"') >/dev/null 2>&1
 expect "laravel-phpdevforge + github-projects pass contract validation" 0 $?
 
+# Agent adapters: an incomplete one fails on load; a project can install only the agents it uses.
+printf 'broken_detect() { false; }\n' > "$BADKIT/agents/broken.sh"
+printf 'ADAPTER=node\nBOARD=local\nAGENTS="claude broken"\n' > "$WORK/bad-agent.conf"
+msg="$(cd "$V" && AF_CONF="$WORK/bad-agent.conf" AGFLOW_KIT="$BADKIT" bash -c 'source "$AGFLOW_KIT/lib.sh"' 2>&1)"
+expect "incomplete agent fails on load" 1 $?
+expect "incomplete agent names missing functions" yes "$(grep -q "agflow: agent 'broken' lacks .*broken_stop.*broken_install" <<< "$msg" && echo yes)"
+expect "session kind comes from the agent adapters" "antigravity claude" "$(cd "$V" && env -u CLAUDECODE -u AI_AGENT -u AF_AGENT bash -c 'source "$AGFLOW_KIT/lib.sh"; echo "$(AI_AGENT=antigravity session_kind) $(CLAUDECODE=1 session_kind)"')"
+git init -q -b main "$WORK/only-claude"
+O="$WORK/only-claude"
+git -C "$O" config user.email t@e.test && git -C "$O" config user.name T
+git -C "$O" commit -q --allow-empty -m init
+ADAPTER=node BOARD=local REPO='' "$AF_SRC/install.sh" --yes "$O" >/dev/null 2>&1
+echo 'AGENTS="claude"' >> "$O/.agflow.conf"
+"$AF_SRC/update.sh" "$O" >/dev/null 2>&1
+expect "AGENTS=claude: no Antigravity files" no "$([[ -e "$O/.agents/hooks.json" || -e "$O/.agents/skills/plan/SKILL.md" ]] && echo yes || echo no)"
+expect "AGENTS=claude: Claude files stay" yes "$([[ -f "$O/.claude/settings.json" && -f "$O/.claude/skills/plan/SKILL.md" ]] && echo yes)"
+
 # install-kit.sh: same files twice is a no-op; current points at this version.
 expect "install-kit twice changes nothing" "$AGFLOW_KIT_HOME/$(cat "$AF_SRC/VERSION")" "$("$AF_SRC/install-kit.sh")"
 expect "kit current points at this version" "$(cat "$AF_SRC/VERSION")" "$(readlink "$AGFLOW_KIT_HOME/current")"
