@@ -118,9 +118,28 @@ function withCursor(raw: string, back: number, agent: boolean): string {
   }
   return raw.slice(0, i) + CURSOR + raw.slice(i);
 }
+/**
+ * The PC's terminal is wider than the phone, so a rule drawn across it (Claude's input box, its separators) wraps into
+ * several lines of dashes. A line of only dashes becomes one rule as wide as the phone; a rule with a name in it
+ * (── agflow ─) keeps the name and loses the long run before it.
+ */
+const RULE = "\ue001";
+function fitRules(raw: string): string {
+  return raw
+    .split("\n")
+    .map((line) => {
+      const plain = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/\r$/, "");
+      if (plain.length < 12) return line;
+      if (/^\s*[─━═]+\s*$/.test(plain)) return RULE;
+      const named = /^[─━═]{6,}\s*(\S.*?)\s*[─━═]*\s*$/.exec(plain);
+      return named ? `\x1b[38;5;8m── \x1b[0m${named[1]}\x1b[38;5;8m ─\x1b[0m` : line;
+    })
+    .join("\n");
+}
 const html = computed(() => {
   const showCursor = !!pane.value;
-  const out = ansiToHtml(showCursor ? withCursor(screen.value, cursorBack.value, !!pane.value?.agent) : screen.value);
+  const raw = fitRules(screen.value);
+  const out = ansiToHtml(showCursor ? withCursor(raw, cursorBack.value, !!pane.value?.agent) : raw).replaceAll(RULE, '<span class="term-rule"></span>');
   return showCursor ? out.replace(/\ue000(&[a-z]+;|[^<\n\r])?/, (_m, ch: string | undefined) => `<span class="term-cursor">${ch ?? " "}</span>`) : out;
 });
 /** The workspace's tabs, along the top; the panes of the open tab when it is split. */
@@ -674,6 +693,12 @@ const statusText = (p: Pane) => {
 }
 .no-bar::-webkit-scrollbar {
   display: none;
+}
+:deep(.term-rule) {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  border-top: 1px solid #45475a;
 }
 :deep(.term-cursor) {
   background: #c4a7e7;
