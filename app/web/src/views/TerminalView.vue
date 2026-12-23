@@ -121,7 +121,7 @@ function withCursor(raw: string, back: number, agent: boolean): string {
 const html = computed(() => {
   const showCursor = !!pane.value;
   const out = ansiToHtml(showCursor ? withCursor(screen.value, cursorBack.value, !!pane.value?.agent) : screen.value);
-  return showCursor ? out.replace(/\ue000(&[a-z]+;|[^<\n])?/, (_m, ch: string | undefined) => `<span class="term-cursor">${ch ?? " "}</span>`) : out;
+  return showCursor ? out.replace(/\ue000(&[a-z]+;|[^<\n\r])?/, (_m, ch: string | undefined) => `<span class="term-cursor">${ch ?? " "}</span>`) : out;
 });
 /** The workspace's tabs, along the top; the panes of the open tab when it is split. */
 const tabs = computed(() => workspace.value?.tabs ?? []);
@@ -320,7 +320,11 @@ function onKeyDown(e: KeyboardEvent) {
 function startTyping() {
   if (window.getSelection()?.toString()) return; // the user is selecting text to copy
   resetKb();
-  kb.value?.focus();
+  kb.value?.focus({ preventScroll: true });
+  stuckToBottom = true;
+  toBottom();
+  // Again once the keyboard has finished opening.
+  setTimeout(toBottom, 350);
 }
 
 function key(name: string) {
@@ -405,16 +409,24 @@ function touchEnd(e: TouchEvent) {
   touchX = -1;
 }
 
-// The page's height follows the visible viewport, so the input stays above the phone's keyboard.
-const height = ref("100dvh");
+// The terminal is pinned to the visible viewport: when the phone's keyboard opens, the page does not slide and
+// leave a gap; the key bar sits right on the keyboard, and the screen goes to its last line.
+const frame = ref<Record<string, string>>({ top: "0px", height: "100dvh" });
 const fitViewport = () => {
-  if (window.visualViewport) height.value = `${window.visualViewport.height}px`;
+  const vv = window.visualViewport;
+  if (vv) frame.value = { top: `${vv.offsetTop}px`, height: `${vv.height}px` };
+  if (focused.value || stuckToBottom) toBottom();
 };
+function toBottom() {
+  void nextTick(() => output.value?.scrollTo({ top: output.value.scrollHeight }));
+}
 
 let readTimer: ReturnType<typeof setInterval> | undefined;
 let listTimer: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
   window.visualViewport?.addEventListener("resize", fitViewport);
+  window.visualViewport?.addEventListener("scroll", fitViewport);
+  document.documentElement.style.background = "#11111b";
   fitViewport();
   try {
     await loadState();
@@ -434,6 +446,8 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener("resize", fitViewport);
+  window.visualViewport?.removeEventListener("scroll", fitViewport);
+  document.documentElement.style.background = "";
   clearInterval(readTimer);
   clearInterval(listTimer);
 });
@@ -460,7 +474,7 @@ const statusText = (p: Pane) => {
 </script>
 
 <template>
-  <div class="flex flex-col overflow-hidden" :class="state?.unlocked ? 'bg-[#11111b]' : 'bg-plate'" :style="{ height }" @touchstart.passive="touchStart" @touchend.passive="touchEnd">
+  <div class="fixed inset-x-0 flex flex-col overflow-hidden" :class="state?.unlocked ? 'bg-[#11111b]' : 'bg-plate'" :style="frame" @touchstart.passive="touchStart" @touchend.passive="touchEnd">
     <TopBar back="/" :title="workspace?.label ?? t('terminal.title')" :sub="workspace ? t('terminal.title') : undefined" />
 
     <!-- ☰ and the workspace's tabs; the tabs slide sideways when they do not fit -->
@@ -532,7 +546,7 @@ const statusText = (p: Pane) => {
           </span>
           <pre
             ref="output"
-            class="h-full overflow-auto whitespace-pre-wrap break-words px-2 pb-2 pt-3 font-mono text-[0.78rem] leading-[1.35] text-[#cdd6f4]"
+            class="absolute inset-x-0 bottom-0 top-3 overflow-auto whitespace-pre-wrap break-words px-2 pb-2 pt-1 font-mono text-[0.78rem] leading-[1.35] text-[#cdd6f4]"
             aria-live="off"
             @scroll="onScroll"
             @click="startTyping"
@@ -668,8 +682,7 @@ const statusText = (p: Pane) => {
 }
 @keyframes blink {
   50% {
-    background: transparent;
-    color: inherit;
+    opacity: 0.45;
   }
 }
 @media (prefers-reduced-motion: reduce) {
