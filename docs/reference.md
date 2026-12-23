@@ -68,7 +68,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `boardProject` | `BOARD_PROJECT` | — | Project number (`github-projects`) |
 | `boardOwner` | `BOARD_OWNER` | owner of `repo` | Project owner (`github-projects`) |
 | `boardStatusField`, `boardStatusTodo`, `boardStatusInProgress` | `BOARD_STATUS_*` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
-| `adapter` | `ADAPTER` | `node` | `laravel-phpdevforge`, `node` |
+| `adapter` | `ADAPTER` | `node` (`laravel-phpdevforge` with `artisan`, `go` with `go.mod`) | `laravel-phpdevforge`, `node`, `go` |
 | `agents` | `AGENTS` | `["claude", "antigravity"]` | the agents the project uses (see [agents.md](agents.md)) |
 | `agentSetup` | `AGENT_SETUP` | `global` | `global`: agflow's skills and hooks come from your user config (`install-kit.sh` puts them in `~/.claude/` and `~/.gemini/config/`), so kit updates need no pull request in the project, and someone who clones the repository without agflow is not affected. `project`: they are written into the project, so they run wherever it is cloned (who works on it then needs agflow installed) |
 | `siteName` | `SITE_NAME` | folder name | worktree sites are `<siteName>-t<n>` |
@@ -82,6 +82,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `pgContainer`, `forgeDomain` | `PG_CONTAINER`, `FORGE_DOMAIN` | `postgres18dev`, `phpforge.dev` | `laravel-phpdevforge` |
 | `tunnelHost` | `TUNNEL_HOST` | — | `laravel-phpdevforge`: public address of a worktree's site, `<n>` is the ticket, e.g. `shop-t<n>.example.com`. Turns on `crew wt publish` and the panel's "Publish for the phone" (PHP DevForge 0.5.3+, behind the password of `forge tunnel auth set --basic`) |
 | `nodeBasePort`, `nodePm`, `nodeTestScript`, `nodeBuildScript` | `NODE_*` | `3000`, from lockfile, `test`, `build` | `node` |
+| `goBasePort` | `GO_BASE_PORT` | `8100` | `go`: worktree `<n>` gets `PORT=8100+n` |
 
 ## Contracts
 

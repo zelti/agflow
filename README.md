@@ -102,7 +102,7 @@ Commit the new files to `develop`, open an agent session in the project and say:
 | Layer | What it decides | Options today |
 |---|---|---|
 | **Flow** | tickets, rooms, plan, checks, guards, publishing | the same for every project |
-| **Stack adapter** | how to install, test, build and serve one room | `laravel-phpdevforge`, `node` |
+| **Stack adapter** | how to install, test, build and serve one room | `laravel-phpdevforge`, `node`, `go` |
 | **Board** | where tickets live | `github-projects`, `github-issues`, `local` (a file on your machine) |
 | **Your project** | what it is, business rules, language | your own text in `AGENTS.md` |
 

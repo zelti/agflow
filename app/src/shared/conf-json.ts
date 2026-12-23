@@ -16,7 +16,7 @@ const keyToCamel = (key: string) => key.toLowerCase().replace(/_([a-z0-9])/g, (_
 const COMMANDS = new Set(["INSTALL_CMD", "BUILD_CMD", "TEST_CMD", "FORMAT_CHECK_CMD", "FORMAT_FIX_CMD"]);
 /** Keys from before 2.7 that are a step's command. */
 const LEGACY_COMMANDS: Record<string, string> = { LARAVEL_TEST_CMD: "TEST_CMD", AF_FORMAT_FIX: "FORMAT_FIX_CMD" };
-const NUMBERS = new Set(["BOARD_PROJECT", "NODE_BASE_PORT", "TAKE_RECHECK_SECONDS"]);
+const NUMBERS = new Set(["BOARD_PROJECT", "NODE_BASE_PORT", "GO_BASE_PORT", "TAKE_RECHECK_SECONDS"]);
 
 /** How a written conf is ordered: these first, then the rest as they come. */
 const ORDER = [
