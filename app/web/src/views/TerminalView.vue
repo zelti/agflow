@@ -62,7 +62,49 @@ let stuckToBottom = true;
 
 const pane = computed(() => workspaces.value.flatMap((w) => w.panes).find((p) => p.id === paneId.value));
 const workspace = computed(() => workspaces.value.find((w) => w.panes.some((p) => p.id === paneId.value)));
-const html = computed(() => ansiToHtml(screen.value));
+/**
+ * herdr does not say where a pane's cursor is, so a shell's cursor is drawn from what was typed here: at the end of
+ * the last line, moved back by ←, Inicio and Backspace-free edits, reset by Enter. An agent draws its own.
+ */
+const cursorBack = ref(0);
+let typedLen = 0;
+function trackCursor(op: { text?: string; key?: string }) {
+  if (op.text !== undefined) typedLen += op.text.length;
+  else if (op.key === "backspace") typedLen = Math.max(0, typedLen - 1);
+  else if (op.key === "left") cursorBack.value = Math.min(typedLen, cursorBack.value + 1);
+  else if (op.key === "right") cursorBack.value = Math.max(0, cursorBack.value - 1);
+  else if (op.key === "ctrl+a") cursorBack.value = typedLen;
+  else if (op.key === "ctrl+e") cursorBack.value = 0;
+  else if (op.key === "enter" || op.key === "ctrl+c" || op.key === "ctrl+u" || op.key === "up" || op.key === "down" || op.key === "ctrl+l") {
+    typedLen = 0;
+    cursorBack.value = 0;
+  }
+}
+const CURSOR = "\ue000";
+/** The raw screen with a marker where the cursor is: `back` visible characters before the end. */
+function withCursor(raw: string, back: number): string {
+  let i = raw.length;
+  let seen = 0;
+  while (i > 0 && seen < back) {
+    i--;
+    // Skip escape sequences walking backwards: …\x1b[…m
+    if (raw[i] === "m" || raw[i] === "K") {
+      const start = raw.lastIndexOf("\x1b[", i);
+      if (start >= 0 && /^\x1b\[[0-9;]*[mK]$/.test(raw.slice(start, i + 1))) {
+        i = start;
+        continue;
+      }
+    }
+    if (raw[i] === "\n") break;
+    seen++;
+  }
+  return raw.slice(0, i) + CURSOR + raw.slice(i);
+}
+const html = computed(() => {
+  const showCursor = pane.value && !pane.value.agent;
+  const out = ansiToHtml(showCursor ? withCursor(screen.value, cursorBack.value) : screen.value);
+  return showCursor ? out.replace(/\ue000(&[a-z]+;|[^<\n])?/, (_m, ch: string | undefined) => `<span class="term-cursor">${ch ?? " "}</span>`) : out;
+});
 /** The workspace's tabs, along the top; the panes of the open tab when it is split. */
 const tabs = computed(() => workspace.value?.tabs ?? []);
 const tabPanes = computed(() => (pane.value && workspace.value ? workspace.value.panes.filter((p) => p.tab === pane.value!.tab) : []));
@@ -118,7 +160,7 @@ async function read() {
     );
     if (got.unchanged || got.screen === undefined) return;
     hash.value = got.hash;
-    screen.value = got.screen.replace(/\s+$/, "");
+    screen.value = got.screen.replace(/(\r?\n[ \t]*)+$/, "");
     if (stuckToBottom) {
       await nextTick();
       output.value?.scrollTo({ top: output.value.scrollHeight });
@@ -178,6 +220,7 @@ function push(op: Op) {
     return;
   }
   queue.push(op);
+  trackCursor(op);
   clearTimeout(flushTimer);
   flushTimer = setTimeout(flush, 25);
 }
@@ -245,7 +288,7 @@ function onCompositionEnd(e: CompositionEvent) {
   setTimeout(resetKb, 0);
 }
 
-const HARD_KEYS: Record<string, string> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Tab: "tab", Escape: "esc", Home: "home", End: "end", Delete: "delete", PageUp: "pageup", PageDown: "pagedown" };
+const HARD_KEYS: Record<string, string> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Tab: "tab", Escape: "esc", Home: "ctrl+a", End: "ctrl+e", Delete: "delete", PageUp: "pageup", PageDown: "pagedown" };
 function onKeyDown(e: KeyboardEvent) {
   if (e.isComposing) return;
   const named = HARD_KEYS[e.key];
@@ -320,6 +363,8 @@ watch(paneId, (id) => {
   screen.value = "";
   hash.value = "";
   stuckToBottom = true;
+  typedLen = 0;
+  cursorBack.value = 0;
   void read();
 });
 
@@ -378,8 +423,9 @@ onBeforeUnmount(() => {
 const KEYS: { key: string; label: string }[] = [
   { key: "esc", label: "Esc" },
   { key: "tab", label: "Tab" },
-  { key: "home", label: "Inicio" },
-  { key: "end", label: "Fin" },
+  // Ctrl+A and Ctrl+E: start and end of the line in fish, bash, zsh and the agents' input boxes.
+  { key: "ctrl+a", label: "Inicio" },
+  { key: "ctrl+e", label: "Fin" },
   { key: "up", label: "↑" },
   { key: "down", label: "↓" },
   { key: "left", label: "←" },
@@ -596,6 +642,22 @@ const statusText = (p: Pane) => {
 }
 .no-bar::-webkit-scrollbar {
   display: none;
+}
+:deep(.term-cursor) {
+  background: #c4a7e7;
+  color: #11111b;
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    background: transparent;
+    color: inherit;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.term-cursor) {
+    animation: none;
+  }
 }
 .dot {
   display: inline-block;
