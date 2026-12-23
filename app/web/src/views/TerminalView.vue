@@ -63,8 +63,8 @@ let stuckToBottom = true;
 const pane = computed(() => workspaces.value.flatMap((w) => w.panes).find((p) => p.id === paneId.value));
 const workspace = computed(() => workspaces.value.find((w) => w.panes.some((p) => p.id === paneId.value)));
 /**
- * herdr does not say where a pane's cursor is, so a shell's cursor is drawn from what was typed here: at the end of
- * the last line, moved back by ←, Inicio and Backspace-free edits, reset by Enter. An agent draws its own.
+ * herdr does not say where a pane's cursor is, so it is drawn from what was typed here: where typing lands (see
+ * inputEnd), moved back by ← and Inicio, forward by → and Fin, reset by Enter.
  */
 const cursorBack = ref(0);
 let typedLen = 0;
@@ -81,9 +81,27 @@ function trackCursor(op: { text?: string; key?: string }) {
   }
 }
 const CURSOR = "\ue000";
-/** The raw screen with a marker where the cursor is: `back` visible characters before the end. */
-function withCursor(raw: string, back: number): string {
-  let i = raw.length;
+/**
+ * Where typing lands: a shell types at the end of its screen; an agent (Claude, Antigravity) in its input line, the
+ * last line that starts with its prompt (❯ or >), which has the input box's border below it.
+ */
+function inputEnd(raw: string, agent: boolean): number {
+  if (!agent) return raw.length;
+  let end = -1;
+  let start = 0;
+  for (const line of raw.split("\n")) {
+    const plain = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/\r$/, "");
+    if (/^\s*(❯|>)(\s|\u00a0|$)/.test(plain)) end = start + line.replace(/\r$/, "").length;
+    start += line.length + 1;
+  }
+  return end;
+}
+
+/** The raw screen with a marker where the cursor is: `back` visible characters before where typing lands. */
+function withCursor(raw: string, back: number, agent: boolean): string {
+  const end = inputEnd(raw, agent);
+  if (end < 0) return raw;
+  let i = end;
   let seen = 0;
   while (i > 0 && seen < back) {
     i--;
@@ -101,8 +119,8 @@ function withCursor(raw: string, back: number): string {
   return raw.slice(0, i) + CURSOR + raw.slice(i);
 }
 const html = computed(() => {
-  const showCursor = pane.value && !pane.value.agent;
-  const out = ansiToHtml(showCursor ? withCursor(screen.value, cursorBack.value) : screen.value);
+  const showCursor = !!pane.value;
+  const out = ansiToHtml(showCursor ? withCursor(screen.value, cursorBack.value, !!pane.value?.agent) : screen.value);
   return showCursor ? out.replace(/\ue000(&[a-z]+;|[^<\n])?/, (_m, ch: string | undefined) => `<span class="term-cursor">${ch ?? " "}</span>`) : out;
 });
 /** The workspace's tabs, along the top; the panes of the open tab when it is split. */
