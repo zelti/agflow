@@ -144,7 +144,11 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
   };
 
   const defaultRepo = guessDefaultRepo(projectPath);
-  const defaultAdapter = existsSync(join(projectPath, "artisan")) ? "laravel-phpdevforge" : "node";
+  const defaultAdapter = existsSync(join(projectPath, "artisan"))
+    ? "laravel-phpdevforge"
+    : existsSync(join(projectPath, "go.mod"))
+      ? "go"
+      : "node";
   const defaultBoard = defaultRepo ? "github-projects" : "local";
 
   const repo = ask("REPO", "GitHub repository (owner/name, empty if none)", defaultRepo);

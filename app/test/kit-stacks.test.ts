@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConf } from "../src/kit/conf.ts";
 import { stackFor } from "../src/kit/stacks/index.ts";
+import type { GoStack } from "../src/kit/stacks/go.ts";
 import type { LaravelDevForgeStack } from "../src/kit/stacks/laravel-phpdevforge.ts";
 import type { NodeStack } from "../src/kit/stacks/node.ts";
 
@@ -51,6 +52,66 @@ describe("node", () => {
       ["a.css", ["build", "format"]],
       ["README.md", ["format"]],
       ["LICENSE", []],
+    ]);
+  });
+});
+
+describe("go", () => {
+  test("defaults need a go.mod, and every step's command can be replaced from the conf", () => {
+    const root = project("ADAPTER=go\n");
+    const stack = stackFor(loadConf(root)) as GoStack;
+    expect(stack.command("test", root)).toBeUndefined();
+    writeFileSync(join(root, "go.mod"), "module example.com/x\n\ngo 1.22\n");
+    expect(stack.command("install", root)).toBe("go mod download");
+    expect(stack.command("build", root)).toBe("go build ./...");
+    expect(stack.command("test", root)).toBe("go vet ./... && go test ./...");
+    expect(stack.formatFix).toBe("gofmt -w .");
+    expect(stack.siteUrl("4")).toBe("http://localhost:8104");
+    expect(stack.siteUrl("<n>")).toBe("http://localhost:<8100+n>");
+
+    const custom = stackFor(loadConf(project('ADAPTER=go\nGO_BASE_PORT=9000\nTEST_CMD="make test"\nBUILD_CMD=\n'))) as GoStack;
+    expect(custom.command("test", root)).toBe("make test");
+    expect(custom.command("build", root)).toBeUndefined();
+    expect(custom.siteUrl("2")).toBe("http://localhost:9002");
+  });
+
+  test("tests run in the worktree with its PORT and the extra args", () => {
+    const root = project("ADAPTER=go\nTEST_CMD='echo \"$PORT\" >out.txt; echo'\n");
+    const stack = stackFor(loadConf(root));
+    expect(stack.test("5", root, ["-run", "X"], { log: join(root, "log") })).toBe(0);
+    expect(readFileSync(join(root, "out.txt"), "utf8")).toBe("8105\n");
+    expect(readFileSync(join(root, "log"), "utf8")).toBe("-run X\n");
+  });
+
+  test("the format check fails only on files gofmt lists", () => {
+    const root = project("ADAPTER=go\n");
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    // Fake gofmt -l: lists the files whose name contains "bad".
+    writeFileSync(join(bin, "gofmt"), '#!/bin/sh\nshift\nfor f in "$@"; do case "$f" in *bad*) echo "$f";; esac; done\n');
+    chmodSync(join(bin, "gofmt"), 0o755);
+    process.env.PATH = `${bin}:${PATH}`;
+    const stack = stackFor(loadConf(root), process.env);
+    const log = { log: join(root, "log") };
+    expect(stack.formatCheck!("1", root, ["a.go", "b.go"], log)).toBe(true);
+    expect(stack.formatCheck!("1", root, ["a.go", "bad.go"], log)).toBe(false);
+    expect(readFileSync(join(root, "log"), "utf8")).toContain("bad.go");
+  });
+
+  test("check plan", () => {
+    const stack = stackFor(loadConf(project("ADAPTER=go\n")));
+    expect(
+      [...stack.checkPlan(["a.sh", "go.mod", "go.sum", "internal/x_test.go", "internal/x.go", "internal/testdata/in.json", "web/templates/a.html", "README.md", "Dockerfile"])],
+    ).toEqual([
+      ["a.sh", ["bash"]],
+      ["go.mod", ["test", "build"]],
+      ["go.sum", ["test", "build"]],
+      ["internal/x_test.go", ["test", "format"]],
+      ["internal/x.go", ["test", "build", "format"]],
+      ["internal/testdata/in.json", ["test"]],
+      ["web/templates/a.html", ["test", "build"]],
+      ["README.md", []],
+      ["Dockerfile", []],
     ]);
   });
 });

@@ -8,6 +8,7 @@ Shipped adapters:
 |---|---|
 | `laravel-phpdevforge` | Laravel on PHP DevForge: per-worktree site via `forge link`, Postgres copy of the local DB + empty test DB, Pint, Vite |
 | `node` | Node.js with pnpm/npm/yarn: per-worktree port (`3000 + n`), no database |
+| `go` | Go modules: per-worktree port (`8100 + n`, as `PORT`), `go vet` + `go test`, `gofmt`, no database |
 
 ## Commands are data
 
@@ -20,6 +21,8 @@ Every step is a shell command line with a default per stack, and the project can
 | `TEST_CMD` | the worktree's tests | `php artisan test --compact` (run with `DB_DATABASE=<db>_t<n>_test`) | `<pm> run test`, when that script exists |
 | `FORMAT_CHECK_CMD` | formatter in check mode, changed files only | `vendor/bin/pint --test` | `npx --no-install prettier --check --ignore-unknown`, when prettier is a dependency |
 | `FORMAT_FIX_CMD` | shown in the check's message | `vendor/bin/pint --dirty --format agent` | `npx prettier --write .` |
+
+`go` defaults, when the worktree has a `go.mod`: install `go mod download`, build `go build ./...`, test `go vet ./... && go test ./...` (extra args go to `go test`), format check `gofmt -l` on the changed `.go` files (fails when it lists any), format fix `gofmt -w .`. Changed `.go` files trigger test, build and format; `_test.go` files test and format; `go.mod`/`go.sum` test and build; embeddable assets (`.html`, `.tmpl`, `.gohtml`, `.css`, `.js`, `.sql`) test and build.
 
 They run inside the worktree's environment: DevForge's container (`forge run -C <path>`) for Laravel, the worktree folder with its `PORT` for Node. Keys from before 2.7 still work: `LARAVEL_TEST_CMD`, `AF_FORMAT_FIX`, `NODE_TEST_SCRIPT`, `NODE_BUILD_SCRIPT`. A conf that still defines `af_*` bash functions is refused with a message that points to these keys.
 
