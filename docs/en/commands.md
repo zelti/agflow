@@ -135,14 +135,38 @@ ticket published                         tickets closed
 
 ## The phone's terminal
 
-The panel can show your **herdr** session on the phone: the same workspaces and terminals as on the PC. Type a command on the phone and it appears in that terminal on the PC too. ☰ lists herdr's workspaces and their terminals; the key bar has Tab, Esc, arrows, Ctrl-C and Paste.
+The panel can show your **herdr** session on the phone: the same workspaces, tabs and terminals as on the PC. It isn't a copy: what you type on the phone lands in that terminal on the PC, and what the PC shows appears on the phone.
+
+### What it needs
+
+| Need | Why |
+|---|---|
+| **herdr** installed and running on the PC (`herdr` on the PATH, its session open) | the terminals live in herdr; agflow reads their screens and types into them through herdr's command line. Without herdr running, the terminal says there are no workspaces |
+| The panel opened over **HTTPS** with a fixed name (for example `tailscale serve`, as in the panel's setup) | the phone's fingerprint (a passkey) only works on HTTPS, and it is tied to that name: opened under another address it won't be recognised |
+| A phone with a **fingerprint, face or PIN** lock (Android 9+ with Chrome, or iPhone with iOS 16+) | that lock is the passkey that opens the terminal |
+
+Nothing else to install: no SSH, no keys, no open ports.
+
+### Turning it on
 
 It is off until you turn it on **from the PC**, so the panel's password alone never opens a terminal:
 
+1. On the PC: `agflow terminal enable`. It opens a 15-minute window to register a phone.
+2. On the phone, in the panel: Settings → Terminal → **Register this phone**, and confirm with the fingerprint.
+3. Open it with the terminal icon in the top bar, and unlock it with the fingerprint.
+
 | Command | What it does |
 |---|---|
-| `agflow terminal enable` | turns it on and gives you 15 minutes to register the phone: in the panel, Settings → Terminal → Register this phone (its fingerprint, face or PIN, as a passkey) |
+| `agflow terminal enable` | turns it on and gives you 15 minutes to register the phone |
 | `agflow terminal disable [--forget]` | turns it off; `--forget` also drops the registered phones |
 | `agflow terminal status` | on or off, and which phones are registered |
 
-Opening it asks for the phone's fingerprint; it locks itself after 20 idle minutes. What you type is never logged. Writing to a terminal where an agent is working asks first.
+To add another phone, run `agflow terminal enable` again.
+
+### Using it
+
+- **Tabs** of the current workspace run along the top; slide them sideways when they don't fit, **+** opens a new one. **☰** (or a swipe from the left edge) lists every workspace and every agent, with herdr's status dots: yellow working, pink waiting for you, green done, a ring idle.
+- **Tap the terminal and type**: the phone's keyboard writes straight into it. The bar above the keyboard has Ctrl and Alt (tap, then a letter), Esc, Tab, Inicio and Fin (start and end of the line), the arrows, Ctrl-C and Paste.
+- Writing to a terminal where an agent is working asks first.
+
+It locks itself after 20 idle minutes, and after 4 hours at most. What you type is never logged.

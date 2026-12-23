@@ -138,6 +138,10 @@ To update the kit alone, without touching any project: `./install-kit.sh`. To go
 | **Claude Code** | `.claude/settings.json`: blocks and the stop hook |
 | **Antigravity** | `.agents/hooks.json`: the stop hook and the command guard (Antigravity has no repo-level blocks, so it's done with a hook) |
 
+### Optional: the phone's terminal
+
+**herdr**, and the panel on HTTPS. See [the phone's terminal](commands.md#the-phones-terminal).
+
 ### Operating system
 
 Built and tested on **Linux**. On Windows, use **WSL**. macOS isn't supported yet: it ships bash 3.2 and lacks `flock`, `sha1sum` and GNU `stat`. Those are small fixes, not done yet. See the [FAQ](faq.md).

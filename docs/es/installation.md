@@ -138,6 +138,10 @@ Para actualizar solo el kit, sin tocar ningún proyecto: `./install-kit.sh`. Par
 | **Claude Code** | `.claude/settings.json`: bloqueos y hook al terminar |
 | **Antigravity** | `.agents/hooks.json`: hook al terminar y guardia de comandos (Antigravity no permite bloqueos en el repo, por eso se hace con un hook) |
 
+### Opcional: la terminal del teléfono
+
+**herdr**, y el panel por HTTPS. Mira [la terminal del teléfono](commands.md#la-terminal-del-teléfono).
+
 ### Sistema operativo
 
 Hecho y probado en **Linux**. En Windows, usa **WSL**. macOS todavía no es compatible: trae bash 3.2 y le faltan `flock`, `sha1sum` y el `stat` de GNU. Son arreglos pequeños que aún no están hechos. Ver [preguntas](faq.md).
