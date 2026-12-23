@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Herdr, TerminalAccess } from "../src/daemon/terminal.ts";
+import { Herdr, ShellHistory, TerminalAccess } from "../src/daemon/terminal.ts";
 import { ansiToHtml } from "../web/src/ansi.ts";
 
 const ORIGIN = "https://pc.tail1.ts.net:8443";
@@ -150,6 +150,48 @@ describe("herdr", () => {
     await herdr.keys("w5:p1", ["ctrl+c"]);
     await expect(herdr.keys("w5:p1", ["ctrl+alt+del"])).rejects.toThrow(/not allowed/);
     expect(() => herdr.read("w5:p1; rm -rf /", false)).toThrow(/bad pane/);
+  });
+});
+
+describe("the phone's input line", () => {
+  test("a shell is at its prompt when it holds the terminal; sending can first empty the terminal's line", async () => {
+    const calls: string[][] = [];
+    let fg = 100;
+    const herdr = new Herdr(async (args) => {
+      calls.push(args);
+      if (args[1] === "process-info") return JSON.stringify({ result: { process_info: { shell_pid: 100, foreground_process_group_id: fg } } });
+      return "";
+    });
+    expect(await herdr.atPrompt("w5:p2")).toBe(true);
+    fg = 200; // vim, sudo, tests running
+    expect(await herdr.atPrompt("w5:p2")).toBe(false);
+    expect(calls.at(-1)).toEqual(["pane", "process-info", "--pane", "w5:p2"]);
+    await herdr.send("w5:p2", "git status", false, true);
+    expect(calls.slice(-3)).toEqual([["pane", "send-keys", "w5:p2", "ctrl+u"], ["pane", "send-text", "w5:p2", "git status"], ["pane", "send-keys", "w5:p2", "enter"]]);
+  });
+
+  test("fish history: newest first, once each, matches by start then anywhere, never a line with a secret", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "agflow-hist-")), "fish_history");
+    const entries = [
+      "git status",
+      "export GITHUB_TOKEN=abc123",
+      "git pull --rebase",
+      "curl https://user:hunter2@example.com",
+      "gh pr list",
+      "echo ghp_abcdefghijklmnop",
+      "git status",
+      "mysql -u root --password=x",
+      "echo a\\nb",
+      "x".repeat(250),
+      "lazygit",
+    ];
+    writeFileSync(file, entries.map((cmd, i) => `- cmd: ${cmd}\n  when: ${1000 + i}\n`).join(""));
+    const history = new ShellHistory(file);
+    expect(history.lines()).toEqual(["lazygit", "git status", "gh pr list", "git pull --rebase"]);
+    expect(history.find("git", 8)).toEqual(["git status", "git pull --rebase", "lazygit"]);
+    expect(history.find("git status", 8)).toEqual([]);
+    expect(history.find("", 2)).toEqual(["lazygit", "git status"]);
+    expect(new ShellHistory(join(tmpdir(), "no-such-history")).find("git", 8)).toEqual([]);
   });
 });
 

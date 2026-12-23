@@ -63,62 +63,6 @@ let stuckToBottom = true;
 const pane = computed(() => workspaces.value.flatMap((w) => w.panes).find((p) => p.id === paneId.value));
 const workspace = computed(() => workspaces.value.find((w) => w.panes.some((p) => p.id === paneId.value)));
 /**
- * herdr does not say where a pane's cursor is, so it is drawn from what was typed here: where typing lands (see
- * inputEnd), moved back by ← and Inicio, forward by → and Fin, reset by Enter.
- */
-const cursorBack = ref(0);
-let typedLen = 0;
-function trackCursor(op: { text?: string; key?: string }) {
-  if (op.text !== undefined) typedLen += op.text.length;
-  else if (op.key === "backspace") typedLen = Math.max(0, typedLen - 1);
-  else if (op.key === "left") cursorBack.value = Math.min(typedLen, cursorBack.value + 1);
-  else if (op.key === "right") cursorBack.value = Math.max(0, cursorBack.value - 1);
-  else if (op.key === "ctrl+a") cursorBack.value = typedLen;
-  else if (op.key === "ctrl+e") cursorBack.value = 0;
-  else if (op.key === "enter" || op.key === "ctrl+c" || op.key === "ctrl+u" || op.key === "up" || op.key === "down" || op.key === "ctrl+l") {
-    typedLen = 0;
-    cursorBack.value = 0;
-  }
-}
-const CURSOR = "\ue000";
-/**
- * Where typing lands: a shell types at the end of its screen; an agent (Claude, Antigravity) in its input line, the
- * last line that starts with its prompt (❯ or >), which has the input box's border below it.
- */
-function inputEnd(raw: string, agent: boolean): number {
-  if (!agent) return raw.length;
-  let end = -1;
-  let start = 0;
-  for (const line of raw.split("\n")) {
-    const plain = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/\r$/, "");
-    if (/^\s*(❯|>)(\s|\u00a0|$)/.test(plain)) end = start + line.replace(/\r$/, "").length;
-    start += line.length + 1;
-  }
-  return end;
-}
-
-/** The raw screen with a marker where the cursor is: `back` visible characters before where typing lands. */
-function withCursor(raw: string, back: number, agent: boolean): string {
-  const end = inputEnd(raw, agent);
-  if (end < 0) return raw;
-  let i = end;
-  let seen = 0;
-  while (i > 0 && seen < back) {
-    i--;
-    // Skip escape sequences walking backwards: …\x1b[…m
-    if (raw[i] === "m" || raw[i] === "K") {
-      const start = raw.lastIndexOf("\x1b[", i);
-      if (start >= 0 && /^\x1b\[[0-9;]*[mK]$/.test(raw.slice(start, i + 1))) {
-        i = start;
-        continue;
-      }
-    }
-    if (raw[i] === "\n") break;
-    seen++;
-  }
-  return raw.slice(0, i) + CURSOR + raw.slice(i);
-}
-/**
  * The PC's terminal is wider than the phone, so a rule drawn across it (Claude's input box, its separators) wraps into
  * several lines of dashes. A line of only dashes becomes one rule as wide as the phone; a rule with a name in it
  * (── agflow ─) keeps the name and loses the long run before it.
@@ -128,7 +72,7 @@ function fitRules(raw: string): string {
   return raw
     .split("\n")
     .map((line) => {
-      const plain = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/\r$/, "");
+      const plain = plainOf(line);
       if (plain.length < 12) return line;
       if (/^\s*[─━═]+\s*$/.test(plain)) return RULE;
       const named = /^[─━═]{6,}\s*(\S.*?)\s*[─━═]*\s*$/.exec(plain);
@@ -136,11 +80,106 @@ function fitRules(raw: string): string {
     })
     .join("\n");
 }
-const html = computed(() => {
-  const showCursor = !!pane.value;
+const toHtml = (raw: string) => ansiToHtml(raw).replaceAll(RULE, '<span class="term-rule"></span>');
+const plainOf = (line: string) => line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r$/, "");
+
+/** A raw line split after `n` visible characters (escape sequences do not count). */
+function cutVisible(line: string, n: number): [string, string] {
+  let i = 0;
+  let seen = 0;
+  while (i < line.length && seen < n) {
+    if (line[i] === "\x1b") {
+      const m = /^\x1b\[[0-9;?]*[A-Za-z]/.exec(line.slice(i));
+      if (m) {
+        i += m[0].length;
+        continue;
+      }
+    }
+    i++;
+    seen++;
+  }
+  return [line.slice(0, i), line.slice(i)];
+}
+
+/** Whether an SGR sequence leaves the text grey: fish's autosuggestion, an agent's placeholder, dim text. */
+function greyAfter(params: number[], was: boolean): boolean {
+  let grey = was;
+  for (let i = 0; i < params.length; i++) {
+    const v = params[i]!;
+    if (v === 0 || v === 22 || v === 39 || (v >= 30 && v <= 37) || (v >= 91 && v <= 97)) grey = false;
+    else if (v === 2 || v === 90) grey = true;
+    else if (v === 38 && params[i + 1] === 5) {
+      const n = params[i + 2] ?? 0;
+      grey = n === 8 || n === 59 || n === 102 || (n >= 238 && n <= 248);
+      i += 2;
+    } else if (v === 38 && params[i + 1] === 2) {
+      const [r, g, b] = [params[i + 2] ?? 0, params[i + 3] ?? 0, params[i + 4] ?? 0];
+      grey = Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r < 170;
+      i += 4;
+    }
+  }
+  return grey;
+}
+
+/** What is typed in a terminal's input line, without its grey hints. */
+function typedText(tail: string): string {
+  let out = "";
+  let grey = false;
+  let last = 0;
+  const re = /\x1b\[([0-9;?]*)([A-Za-z])/g;
+  for (let m = re.exec(tail); m; m = re.exec(tail)) {
+    if (!grey) out += tail.slice(last, m.index);
+    last = re.lastIndex;
+    if (m[2] === "m") grey = greyAfter(m[1] ? m[1].split(";").map(Number) : [0], grey);
+  }
+  if (!grey) out += tail.slice(last);
+  return out.replace(/\r$/, "").replace(/\u00a0/g, " ").trimEnd();
+}
+
+/**
+ * Where the terminal takes input: an agent's line starts with its prompt (❯ or >); a shell's is its last line, or the
+ * last of the bottom lines with a prompt sign when a completion list sits below it.
+ */
+const AGENT_PROMPT = /^\s*(?:❯|>)(?:\s|\u00a0|$)/;
+const SHELL_PROMPT = /^.*?(?:❯|\$|#|%|>|»|➜|λ)(?:\s|\u00a0)/;
+function findInput(lines: string[], agent: boolean): { index: number; head: string; tail: string } | undefined {
+  const stop = agent ? 0 : Math.max(0, lines.length - 20);
+  for (let i = lines.length - 1; i >= stop; i--) {
+    const m = (agent ? AGENT_PROMPT : SHELL_PROMPT).exec(plainOf(lines[i]!));
+    if (!m) continue;
+    const [head, tail] = cutVisible(lines[i]!.replace(/\r$/, ""), m[0].length);
+    return { index: i, head, tail };
+  }
+  if (agent || !lines.length) return undefined;
+  return { index: lines.length - 1, head: lines[lines.length - 1]!.replace(/\r$/, ""), tail: "" };
+}
+
+/**
+ * At a prompt the phone types into its own line, drawn where the terminal's input line is: a real text field, so its
+ * cursor, selection and the keyboard's suggestions are the phone's own. Enter sends the whole line. Anywhere else (a
+ * program running in the shell, an agent asking for a permission) keys go straight to the terminal.
+ */
+const atPrompt = ref(false);
+const lineMode = computed(() => !!pane.value && (pane.value.agent ? pane.value.status !== "blocked" : atPrompt.value));
+interface View {
+  all?: string;
+  before?: string;
+  head?: string;
+  after?: string;
+  typed?: string;
+}
+const view = computed<View>(() => {
   const raw = fitRules(screen.value);
-  const out = ansiToHtml(showCursor ? withCursor(raw, cursorBack.value, !!pane.value?.agent) : raw).replaceAll(RULE, '<span class="term-rule"></span>');
-  return showCursor ? out.replace(/\ue000(&[a-z]+;|[^<\n\r])?/, (_m, ch: string | undefined) => `<span class="term-cursor">${ch ?? " "}</span>`) : out;
+  if (!lineMode.value) return { all: toHtml(raw) };
+  const lines = raw.split("\n");
+  const at = findInput(lines, !!pane.value?.agent);
+  if (!at) return { before: toHtml(raw), head: "❯ ", after: "", typed: "" };
+  return {
+    before: toHtml(lines.slice(0, at.index).join("\n")),
+    head: toHtml(at.head),
+    after: toHtml(lines.slice(at.index + 1).join("\n")),
+    typed: typedText(at.tail),
+  };
 });
 /** The workspace's tabs, along the top; the panes of the open tab when it is split. */
 const tabs = computed(() => workspace.value?.tabs ?? []);
@@ -192,9 +231,11 @@ async function read() {
   const p = pane.value;
   if (!p || locked.value) return;
   try {
-    const got = await api.get<{ hash: string; screen?: string; unchanged?: boolean }>(
+    const got = await api.get<{ hash: string; prompt?: boolean; screen?: string; unchanged?: boolean }>(
       `/terminal/w/panes/${encodeURIComponent(p.id)}?agent=${p.agent ? 1 : 0}&since=${encodeURIComponent(hash.value)}`,
     );
+    if (p.id !== paneId.value) return;
+    atPrompt.value = !!got.prompt;
     if (got.unchanged || got.screen === undefined) return;
     hash.value = got.hash;
     screen.value = got.screen.replace(/(\r?\n[ \t]*)+$/, "");
@@ -234,7 +275,8 @@ const allowBusy = new Set<string>();
 const modifier = ref<"ctrl" | "alt" | undefined>();
 function toggle(mod: "ctrl" | "alt") {
   modifier.value = modifier.value === mod ? undefined : mod;
-  kb.value?.focus();
+  if (lineMode.value) focusLine(false);
+  else kb.value?.focus();
 }
 
 function push(op: Op) {
@@ -257,7 +299,6 @@ function push(op: Op) {
     return;
   }
   queue.push(op);
-  trackCursor(op);
   clearTimeout(flushTimer);
   flushTimer = setTimeout(flush, 25);
 }
@@ -276,7 +317,11 @@ function flush() {
 function allowTyping() {
   if (pane.value) allowBusy.add(pane.value.id);
   confirmBusy.value = false;
-  kb.value?.focus();
+  if (pendingSend) {
+    pendingSend = false;
+    submitLine();
+    lineEl.value?.focus();
+  } else kb.value?.focus();
 }
 
 function resetKb() {
@@ -338,27 +383,238 @@ function onKeyDown(e: KeyboardEvent) {
 
 function startTyping() {
   if (window.getSelection()?.toString()) return; // the user is selecting text to copy
-  resetKb();
-  kb.value?.focus({ preventScroll: true });
+  if (lineMode.value) focusLine();
+  else {
+    resetKb();
+    kb.value?.focus({ preventScroll: true });
+  }
   stuckToBottom = true;
   toBottom();
   // Again once the keyboard has finished opening.
   setTimeout(toBottom, 350);
 }
 
-function key(name: string) {
+// ── The phone's own input line ─────────────────────────────────────────────
+const line = ref("");
+const lineEl = ref<HTMLTextAreaElement>();
+const lineFocused = ref(false);
+let pendingSend = false;
+
+function focusLine(atEnd = true) {
+  const el = lineEl.value;
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (atEnd) el.setSelectionRange(el.value.length, el.value.length);
+}
+function grow() {
+  const el = lineEl.value;
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+}
+watch(line, () => void nextTick(grow));
+// Until the phone takes the line, it shows what the terminal's own line has (typed on the PC, or after Tab or ↑).
+watch(
+  () => view.value.typed,
+  (typed) => {
+    if (!lineFocused.value && !syncing) line.value = typed ?? "";
+  },
+);
+// Moving between a prompt and a running program keeps the keyboard where typing goes.
+watch(lineMode, async (on) => {
+  if (!focused.value) return;
+  await nextTick();
+  if (on) focusLine();
+  else {
+    resetKb();
+    kb.value?.focus({ preventScroll: true });
+  }
+});
+
+/** Enter: the whole line to the terminal, replacing what its own line had. */
+function submitLine() {
+  const p = pane.value;
+  if (!p) return;
+  if (p.agent && p.status === "working" && !allowBusy.has(p.id)) {
+    pendingSend = true;
+    confirmBusy.value = true;
+    return;
+  }
+  const text = line.value;
+  const clear = !!view.value.typed;
+  line.value = "";
+  remember(p, text);
+  stuckToBottom = true;
+  inFlight = inFlight
+    .then(() => api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/send`, { text, agent: !!p.agent, clear }))
+    .then(readSoon, fail);
+}
+
+/**
+ * Keys that work on the terminal's own line (Tab completes, ↑ ↓ walk its history, Ctrl+R searches): the phone's
+ * line goes there first, then the key; then the phone's line takes back what the terminal shows.
+ */
+let syncing = false;
+function lineKey(name: string) {
+  const p = pane.value;
+  if (!p) return;
+  const ops: Op[] = [];
+  if (line.value || view.value.typed) ops.push({ key: "ctrl+u" });
+  if (line.value) ops.push({ text: line.value });
+  ops.push({ key: name });
+  syncing = true;
+  inFlight = inFlight
+    .then(() => api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/type`, { ops }))
+    .then(async () => {
+      await new Promise((r) => setTimeout(r, 220));
+      await read();
+      line.value = view.value.typed ?? "";
+      await nextTick();
+      if (lineFocused.value) focusLine();
+    }, fail)
+    .finally(() => {
+      syncing = false;
+    });
+}
+
+function onLineKey(e: KeyboardEvent) {
+  if (e.isComposing) return;
+  const single = !line.value.includes("\n");
+  if (e.key === "Enter" && !e.shiftKey) submitLine();
+  else if (e.key === "Tab") lineKey("tab");
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && single) lineKey(e.key === "ArrowUp" ? "up" : "down");
+  else if (e.key === "Escape") direct("esc");
+  else if (e.ctrlKey && e.key.toLowerCase() === "c" && !(lineEl.value && lineEl.value.selectionStart !== lineEl.value.selectionEnd)) {
+    line.value = "";
+    direct("ctrl+c");
+  } else if (e.ctrlKey && /^[a-z]$/i.test(e.key) && !["a", "c", "v", "x", "z", "y"].includes(e.key.toLowerCase())) lineKey(`ctrl+${e.key.toLowerCase()}`);
+  else return;
+  e.preventDefault();
+}
+
+function onLineBefore(e: InputEvent) {
+  if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
+    e.preventDefault();
+    submitLine();
+  } else if (modifier.value && e.inputType === "insertText" && e.data) {
+    // Ctrl or Alt from the key bar, then a letter: that key goes to the terminal.
+    const first = e.data[0]!.toLowerCase();
+    const combined = `${modifier.value}+${first}`;
+    modifier.value = undefined;
+    e.preventDefault();
+    if (combined === "ctrl+c") {
+      line.value = "";
+      direct("ctrl+c");
+    } else if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) lineKey(combined);
+  }
+}
+
+/** A key straight to the terminal, the phone's line left as it is. */
+function direct(name: string) {
   push({ key: name });
-  kb.value?.focus();
+}
+
+function moveCaret(name: string) {
+  const el = lineEl.value;
+  if (!el) return;
+  const at = el.selectionStart;
+  const lineStart = el.value.lastIndexOf("\n", at - 1) + 1;
+  const lineEnd = el.value.indexOf("\n", at) < 0 ? el.value.length : el.value.indexOf("\n", at);
+  const to = name === "left" ? Math.max(0, at - 1) : name === "right" ? Math.min(el.value.length, el.selectionEnd + 1) : name === "ctrl+a" ? lineStart : lineEnd;
+  el.setSelectionRange(to, to);
+}
+
+function key(name: string) {
+  if (!lineMode.value) {
+    push({ key: name });
+    kb.value?.focus();
+    return;
+  }
+  if (["left", "right", "ctrl+a", "ctrl+e"].includes(name)) moveCaret(name);
+  else if (name === "tab" || name === "up" || name === "down") lineKey(name);
+  else if (name === "ctrl+c") {
+    line.value = "";
+    direct(name);
+  } else direct(name);
+  focusLine(false);
 }
 
 async function paste() {
   try {
     const text = await navigator.clipboard.readText();
-    if (text) push({ text });
-    kb.value?.focus();
+    if (!text) return;
+    const el = lineEl.value;
+    if (lineMode.value && el) {
+      el.setRangeText(text, el.selectionStart, el.selectionEnd, "end");
+      line.value = el.value;
+      focusLine(false);
+    } else {
+      push({ text });
+      kb.value?.focus();
+    }
   } catch {
     error.value = t("terminal.pasteDenied");
   }
+}
+
+// ── Suggestions above the keyboard ─────────────────────────────────────────
+// A shell: its fish history (filtered on the PC, only the matches come) and agflow's commands. An agent: its slash
+// commands, and the short messages sent to it from this phone.
+const CREW = [
+  ".agflow/crew ticket mine",
+  ".agflow/crew ticket available",
+  ".agflow/crew ticket show ",
+  ".agflow/crew ticket take ",
+  ".agflow/crew ticket finish ",
+  ".agflow/crew wt list",
+  ".agflow/crew wt url ",
+  ".agflow/crew wt publish ",
+  ".agflow/crew wt unpublish ",
+  ".agflow/crew wt test ",
+  ".agflow/crew check",
+];
+const SLASH = ["/clear", "/compact", "/model", "/status", "/usage", "/context", "/plan", "/resume", "/cost", "/help"];
+const recentKey = (agent: string) => `agflow.terminal.recent.${agent}`;
+function recent(agent: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(recentKey(agent)) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+function remember(p: Pane, text: string) {
+  const short = text.trim();
+  if (!p.agent || !short || short.length > 50 || short.startsWith("/")) return;
+  localStorage.setItem(recentKey(p.agent), JSON.stringify([short, ...recent(p.agent).filter((m) => m !== short)].slice(0, 10)));
+}
+
+const suggestions = ref<string[]>([]);
+let suggestTimer: ReturnType<typeof setTimeout> | undefined;
+watch([line, lineFocused, () => pane.value?.id], () => {
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(() => void suggest(), 160);
+});
+async function suggest() {
+  const p = pane.value;
+  const q = line.value;
+  if (!p || !lineMode.value || !lineFocused.value || q.includes("\n")) {
+    suggestions.value = [];
+    return;
+  }
+  if (p.agent) {
+    const pool = q.startsWith("/") ? SLASH : recent(p.agent);
+    suggestions.value = pool.filter((s) => s.startsWith(q) && s !== q).slice(0, 8);
+    return;
+  }
+  const got = await api.post<{ commands: string[] }>("/terminal/w/history", { q, limit: 8 }).catch(() => ({ commands: [] as string[] }));
+  if (line.value !== q) return;
+  const crew = q.length >= 2 ? CREW.filter((c) => c.startsWith(q) && c !== q) : [];
+  suggestions.value = [...new Set([...crew, ...got.commands])].slice(0, 8);
+}
+function takeSuggestion(s: string) {
+  line.value = s;
+  suggestions.value = [];
+  void nextTick(() => focusLine());
 }
 
 async function newTerminal(w: Workspace) {
@@ -404,8 +660,8 @@ watch(paneId, (id) => {
   screen.value = "";
   hash.value = "";
   stuckToBottom = true;
-  typedLen = 0;
-  cursorBack.value = 0;
+  atPrompt.value = false;
+  line.value = "";
   void read();
 });
 
@@ -563,14 +819,40 @@ const statusText = (p: Pane) => {
           <span v-if="pane" class="absolute -top-[0.7rem] left-2.5 z-10 max-w-[70%] truncate bg-[#11111b] px-1.5 font-mono text-[0.8rem] font-bold" :class="focused ? 'text-[#c4a7e7]' : 'text-[#a6adc8]'">
             {{ pane.agent ?? pane.title }}<template v-if="pane.agent"> · {{ statusText(pane).split(" · ")[1] }}</template>
           </span>
-          <pre
+          <div
             ref="output"
             class="absolute inset-x-0 bottom-0 top-3 overflow-auto whitespace-pre-wrap break-words px-2 pb-2 pt-1 font-mono text-[0.78rem] leading-[1.35] text-[#cdd6f4]"
             aria-live="off"
             @scroll="onScroll"
             @click="startTyping"
-            v-html="html || (pane ? '' : t('terminal.noPane'))"
-          />
+          >
+            <div v-if="view.all !== undefined" v-html="view.all || (pane ? '' : t('terminal.noPane'))" />
+            <template v-else>
+              <div v-if="view.before" v-html="view.before" />
+              <!-- The terminal's input line, typed on the phone -->
+              <div class="flex items-start">
+                <span class="shrink-0" v-html="view.head" />
+                <textarea
+                  ref="lineEl"
+                  v-model="line"
+                  rows="1"
+                  class="term-line min-w-0 flex-1 resize-none overflow-hidden border-0 bg-transparent p-0 font-mono text-[length:inherit] leading-[inherit] text-[#cdd6f4] caret-[#c4a7e7] outline-none placeholder:text-[#6c7086]"
+                  :placeholder="lineFocused ? '' : t('terminal.typeHere')"
+                  :aria-label="t('terminal.input')"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  enterkeyhint="send"
+                  @keydown="onLineKey"
+                  @beforeinput="onLineBefore"
+                  @focus="(lineFocused = true), (focused = true)"
+                  @blur="(lineFocused = false), (focused = false)"
+                  @click.stop
+                />
+              </div>
+              <div v-if="view.after" v-html="view.after" />
+            </template>
+          </div>
           <textarea
             ref="kb"
             class="absolute bottom-0 left-0 h-8 w-8 resize-none border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0"
@@ -588,7 +870,7 @@ const statusText = (p: Pane) => {
             @focus="focused = true"
             @blur="focused = false"
           />
-          <button v-if="pane && !focused" type="button" class="absolute inset-x-0 bottom-0 bg-[#c4a7e7]/90 py-2 text-center text-[0.88rem] font-bold text-[#11111b]" @click="startTyping">
+          <button v-if="pane && !focused && !lineMode" type="button" class="absolute inset-x-0 bottom-0 bg-[#c4a7e7]/90 py-2 text-center text-[0.88rem] font-bold text-[#11111b]" @click="startTyping">
             {{ t("terminal.tapToType") }}
           </button>
         </div>
@@ -604,6 +886,19 @@ const statusText = (p: Pane) => {
           <button class="btn min-h-9 px-3 py-1" @click="confirmBusy = false">{{ t("terminal.cancel") }}</button>
         </div>
         <p v-else-if="pane?.status === 'blocked'" class="px-3 pt-1.5 text-[0.85rem] font-bold text-[#f38ba8]">{{ t("terminal.blocked") }}</p>
+        <!-- Suggestions: tap one to put it in the line -->
+        <div v-if="suggestions.length && lineFocused" class="no-bar flex gap-1 overflow-x-auto px-1.5 pt-1.5" :aria-label="t('terminal.suggestions')">
+          <button
+            v-for="sug in suggestions"
+            :key="sug"
+            type="button"
+            class="max-w-[16rem] shrink-0 truncate border border-[#313244] bg-[#181825] px-2 py-1.5 font-mono text-[0.8rem] text-[#cdd6f4]"
+            @pointerdown.prevent
+            @click="takeSuggestion(sug)"
+          >
+            {{ sug }}
+          </button>
+        </div>
         <div class="no-bar flex gap-1 overflow-x-auto p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
           <button
             v-for="m in (['ctrl', 'alt'] as const)"
@@ -699,21 +994,6 @@ const statusText = (p: Pane) => {
   width: 100%;
   vertical-align: middle;
   border-top: 1px solid #45475a;
-}
-:deep(.term-cursor) {
-  background: #c4a7e7;
-  color: #11111b;
-  animation: blink 1.1s steps(1) infinite;
-}
-@keyframes blink {
-  50% {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :deep(.term-cursor) {
-    animation: none;
-  }
 }
 .dot {
   display: inline-block;

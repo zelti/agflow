@@ -166,7 +166,9 @@ Para agregar otro teléfono, vuelve a correr `agflow terminal enable`.
 ### Usarla
 
 - Las **pestañas** del espacio actual van arriba; deslízalas de lado si no caben, y **+** abre una nueva. El **☰** (o deslizar desde el borde izquierdo) lista todos los espacios y todos los agentes, con los puntos de estado de herdr: amarillo trabajando, rosado esperándote, verde listo, un círculo sin hacer nada.
-- **Toca la terminal y escribe**: el teclado del teléfono escribe directo en ella. La barra sobre el teclado tiene Ctrl y Alt (tócalo y luego una letra), Esc, Tab, Inicio y Fin (principio y final de la línea), las flechas, Ctrl-C y Pegar.
+- **Toca la terminal y escribe.** En un prompt (fish esperando un comando, Claude o Antigravity esperando un mensaje) escribes en la línea propia del panel, dibujada donde está la línea de entrada de la terminal: funcionan el cursor, la selección y el pegar del teléfono, y Enter manda la línea completa. Tab, ↑ y ↓ van a la terminal (completar, su historial) y la línea muestra el resultado. Mientras corre un programa (vim, less, `sudo` preguntando) o un agente pide un permiso, cada tecla va directo a la terminal.
+- **Sugerencias** sobre el teclado mientras escribes: tu historial de fish (sin las líneas que parecen tener una contraseña, un token o una clave, y al teléfono solo llegan las pocas que coinciden) y los comandos de agflow; en un agente, sus comandos con barra y los mensajes cortos que le mandaste desde el teléfono.
+- La barra sobre el teclado tiene Ctrl y Alt (tócalo y luego una letra), Esc, Tab, Inicio y Fin (principio y final de la línea), las flechas, Ctrl-C y Pegar.
 - Antes de escribir en una terminal donde un agente está trabajando, pregunta.
 
 Se bloquea sola tras 20 minutos sin uso, y a las 4 horas como máximo. Lo que escribes no se guarda.

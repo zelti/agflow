@@ -166,7 +166,9 @@ To add another phone, run `agflow terminal enable` again.
 ### Using it
 
 - **Tabs** of the current workspace run along the top; slide them sideways when they don't fit, **+** opens a new one. **☰** (or a swipe from the left edge) lists every workspace and every agent, with herdr's status dots: yellow working, pink waiting for you, green done, a ring idle.
-- **Tap the terminal and type**: the phone's keyboard writes straight into it. The bar above the keyboard has Ctrl and Alt (tap, then a letter), Esc, Tab, Inicio and Fin (start and end of the line), the arrows, Ctrl-C and Paste.
+- **Tap the terminal and type.** At a prompt (fish waiting for a command, Claude or Antigravity waiting for a message) you type in the panel's own line, drawn where the terminal's input line is: the phone's cursor, selection and paste work in it, and Enter sends the whole line. Tab, ↑ and ↓ go to the terminal (completion, its history) and the line shows the result. While a program runs (vim, less, `sudo` asking) or an agent asks for a permission, every key goes straight to the terminal.
+- **Suggestions** above the keyboard, as you type: your fish history (lines that look like they carry a password, token or key are left out, and only the few that match reach the phone) and agflow's commands; for an agent, its slash commands and the short messages you sent it from the phone.
+- The bar above the keyboard has Ctrl and Alt (tap, then a letter), Esc, Tab, Inicio and Fin (start and end of the line), the arrows, Ctrl-C and Paste.
 - Writing to a terminal where an agent is working asks first.
 
 It locks itself after 20 idle minutes, and after 4 hours at most. What you type is never logged.
