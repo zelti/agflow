@@ -9,7 +9,8 @@
 
 import { createHash, randomBytes, verify as verifySignature } from "node:crypto";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -110,9 +111,23 @@ export class Herdr {
     return this.run(["pane", "read", pane, "--source", agent ? "visible" : "recent-unwrapped", "--lines", "200", "--format", "ansi"]);
   }
 
-  /** A line of text and Enter. An agent gets it as a prompt (bracketed paste); a shell as typed text. */
-  async send(pane: string, text: string, agent: boolean): Promise<void> {
+  /**
+   * Whether a shell pane is at its prompt: the shell holds the terminal's foreground (the kernel's view, from herdr).
+   * False while a program runs in it (vim, less, sudo asking, tests).
+   */
+  async atPrompt(pane: string): Promise<boolean> {
     if (!PANE_ID.test(pane)) throw new Error(`bad pane id ${pane}`);
+    const info = (json(await this.run(["pane", "process-info", "--pane", pane])).process_info ?? {}) as Record<string, unknown>;
+    return typeof info.shell_pid === "number" && info.foreground_process_group_id === info.shell_pid;
+  }
+
+  /**
+   * A line of text and Enter. An agent gets it as a prompt (bracketed paste); a shell as typed text. `clear` first
+   * empties the terminal's own input line (Ctrl+U), when it had text the panel's line took over.
+   */
+  async send(pane: string, text: string, agent: boolean, clear = false): Promise<void> {
+    if (!PANE_ID.test(pane)) throw new Error(`bad pane id ${pane}`);
+    if (clear) await this.run(["pane", "send-keys", pane, "ctrl+u"]);
     if (agent) {
       // Refused while the agent waits at a question or an approval: then it is typed like in a shell.
       const sent = await this.run(["agent", "prompt", pane, text]).then(() => true, () => false);
@@ -345,7 +360,59 @@ type UnlockBody = z.infer<typeof UnlockBody>;
  * `session` gives the panel session's cookie token, which the grant is tied to. The origin comes from the Origin
  * header (sent on every POST), checked against what the passkey says the browser saw.
  */
-export function terminalRoutes(access: TerminalAccess, herdr: Herdr, session: (c: Context) => string): Hono {
+/**
+ * The fish history, for the phone's suggestions. Read on the PC; only the few lines that match what is being typed
+ * go to the phone, and never a line that looks like it carries a secret.
+ */
+const SECRET = [
+  /(?:TOKEN|SECRET|PASS(?:WORD|WD)?|API_?KEY|PRIVATE_?KEY|AUTH|COOKIE|BEARER|CREDENTIAL)[A-Z_]*=/i,
+  /(?:--password|--passwd|--token|--secret|--api-key|-p\s*\S{6,}|authorization:)/i,
+  /https?:\/\/[^/\s:@]+:[^@\s]+@/,
+  /(?:ghp_|gho_|ghs_|github_pat_|sk-ant-|sk-[A-Za-z0-9]{16}|AIza|ya29\.|xox[baprs]-|glpat-|AKIA[0-9A-Z]{12})/,
+];
+export class ShellHistory {
+  private cache?: { mtime: number; lines: string[] };
+  constructor(private readonly file = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "fish", "fish_history")) {}
+
+  /** Most recent first, each command once, without long lines and lines with secrets. */
+  lines(): string[] {
+    let mtime: number;
+    try {
+      mtime = statSync(this.file).mtimeMs;
+    } catch {
+      return [];
+    }
+    if (this.cache?.mtime === mtime) return this.cache.lines;
+    const all: string[] = [];
+    for (const row of readFileSync(this.file, "utf8").split("\n")) {
+      if (!row.startsWith("- cmd: ")) continue;
+      // fish escapes \\ and \n in its history file.
+      all.push(row.slice(7).replace(/\\(.)/g, (_m, c: string) => (c === "n" ? "\n" : c)));
+    }
+    const seen = new Set<string>();
+    const lines: string[] = [];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const cmd = all[i]!.trim();
+      if (!cmd || cmd.length > 200 || cmd.includes("\n") || seen.has(cmd) || SECRET.some((re) => re.test(cmd))) continue;
+      seen.add(cmd);
+      lines.push(cmd);
+    }
+    this.cache = { mtime, lines };
+    return lines;
+  }
+
+  /** Lines that start with `q` first, then lines that contain it; the most recent first within each. */
+  find(q: string, limit: number): string[] {
+    const lines = this.lines();
+    const query = q.trim();
+    if (!query) return lines.slice(0, limit);
+    const starts = lines.filter((l) => l.startsWith(query) && l !== query);
+    const has = lines.filter((l) => !l.startsWith(query) && l.includes(query));
+    return [...starts, ...has].slice(0, limit);
+  }
+}
+
+export function terminalRoutes(access: TerminalAccess, herdr: Herdr, session: (c: Context) => string, history = new ShellHistory()): Hono {
   const app = new Hono();
   const originOf = (c: Context) => {
     const origin = c.req.header("origin");
@@ -381,16 +448,25 @@ export function terminalRoutes(access: TerminalAccess, herdr: Herdr, session: (c
   app.get("/w/workspaces", async (c) => c.json(await herdr.workspaces()));
   app.get("/w/panes/:id", async (c) => {
     const pane = c.req.param("id");
-    const screen = await herdr.read(pane, c.req.query("agent") === "1");
+    const agent = c.req.query("agent") === "1";
+    // A shell's prompt decides whether the phone types into its own line or straight into the terminal.
+    const [screen, prompt] = await Promise.all([herdr.read(pane, agent), agent ? Promise.resolve(false) : herdr.atPrompt(pane).catch(() => false)]);
     const key = `${sessionKeyOf(session(c))}#${pane}`;
     const hash = b64(sha256(screen)).slice(0, 16);
-    if (c.req.query("since") === hash && lastScreen.get(key) === hash) return c.json({ hash, unchanged: true });
+    if (c.req.query("since") === hash && lastScreen.get(key) === hash) return c.json({ hash, prompt, unchanged: true });
     lastScreen.set(key, hash);
-    return c.json({ hash, screen });
+    return c.json({ hash, prompt, screen });
+  });
+  // A POST, so what is being typed stays out of URLs.
+  app.post("/w/history", async (c) => {
+    const { q, limit } = z.object({ q: z.string().max(200).default(""), limit: z.number().int().min(1).max(50).default(8) }).parse(await c.req.json());
+    return c.json({ commands: history.find(q, limit) });
   });
   app.post("/w/panes/:id/send", async (c) => {
-    const { text, agent } = z.object({ text: z.string().max(16_384), agent: z.boolean().default(false) }).parse(await c.req.json());
-    await herdr.send(c.req.param("id"), text, agent);
+    const { text, agent, clear } = z
+      .object({ text: z.string().max(16_384), agent: z.boolean().default(false), clear: z.boolean().default(false) })
+      .parse(await c.req.json());
+    await herdr.send(c.req.param("id"), text, agent, clear);
     console.log(`agflow: terminal input sent to pane ${c.req.param("id")}`);
     return c.json({ ok: true });
   });
