@@ -135,14 +135,38 @@ ticket published                         se cierran los tickets
 
 ## La terminal del teléfono
 
-El panel puede mostrar tu sesión de **herdr** en el teléfono: los mismos espacios y terminales que en la PC. Lo que escribes en el teléfono aparece también en esa terminal de la PC. El ☰ lista los espacios de herdr y sus terminales; la barra de teclas tiene Tab, Esc, flechas, Ctrl-C y Pegar.
+El panel puede mostrar tu sesión de **herdr** en el teléfono: los mismos espacios, pestañas y terminales que en la PC. No es una copia: lo que escribes en el teléfono llega a esa terminal de la PC, y lo que muestra la PC aparece en el teléfono.
+
+### Qué necesita
+
+| Requisito | Por qué |
+|---|---|
+| **herdr** instalado y abierto en la PC (`herdr` en el PATH, con su sesión abierta) | las terminales viven en herdr; agflow lee sus pantallas y escribe en ellas con la línea de comandos de herdr. Si herdr no está abierto, la terminal dice que no hay espacios |
+| El panel abierto por **HTTPS** con un nombre fijo (por ejemplo con `tailscale serve`, como en la instalación del panel) | la huella del teléfono (llave de acceso) solo funciona en HTTPS, y queda atada a ese nombre: abierto desde otra dirección no la reconoce |
+| Un teléfono con bloqueo por **huella, cara o PIN** (Android 9+ con Chrome, o iPhone con iOS 16+) | ese bloqueo es la llave que abre la terminal |
+
+No hay que instalar nada más: ni SSH, ni llaves, ni abrir puertos.
+
+### Encenderla
 
 Viene apagada hasta que la enciendes **desde la PC**, así la contraseña del panel sola nunca abre una terminal:
 
+1. En la PC: `agflow terminal enable`. Abre 15 minutos para registrar un teléfono.
+2. En el teléfono, en el panel: Ajustes → Terminal → **Registrar este teléfono**, y confirma con la huella.
+3. Ábrela con el icono de terminal de la barra de arriba, y desbloquéala con la huella.
+
 | Comando | Qué hace |
 |---|---|
-| `agflow terminal enable` | la enciende y te da 15 minutos para registrar el teléfono: en el panel, Ajustes → Terminal → Registrar este teléfono (su huella, cara o PIN, como llave de acceso) |
+| `agflow terminal enable` | la enciende y te da 15 minutos para registrar el teléfono |
 | `agflow terminal disable [--forget]` | la apaga; `--forget` también olvida los teléfonos registrados |
 | `agflow terminal status` | si está encendida y qué teléfonos están registrados |
 
-Al abrirla pide la huella del teléfono, y se bloquea sola tras 20 minutos sin uso. Lo que escribes no se guarda. Antes de escribir en una terminal donde un agente está trabajando, pregunta.
+Para agregar otro teléfono, vuelve a correr `agflow terminal enable`.
+
+### Usarla
+
+- Las **pestañas** del espacio actual van arriba; deslízalas de lado si no caben, y **+** abre una nueva. El **☰** (o deslizar desde el borde izquierdo) lista todos los espacios y todos los agentes, con los puntos de estado de herdr: amarillo trabajando, rosado esperándote, verde listo, un círculo sin hacer nada.
+- **Toca la terminal y escribe**: el teclado del teléfono escribe directo en ella. La barra sobre el teclado tiene Ctrl y Alt (tócalo y luego una letra), Esc, Tab, Inicio y Fin (principio y final de la línea), las flechas, Ctrl-C y Pegar.
+- Antes de escribir en una terminal donde un agente está trabajando, pregunta.
+
+Se bloquea sola tras 20 minutos sin uso, y a las 4 horas como máximo. Lo que escribes no se guarda.
