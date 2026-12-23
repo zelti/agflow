@@ -147,7 +147,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
   const defaultAdapter = existsSync(join(projectPath, "artisan"))
     ? "laravel-phpdevforge"
     : existsSync(join(projectPath, "go.mod"))
-      ? "go"
+      ? "go-phpdevforge"
       : "node";
   const defaultBoard = defaultRepo ? "github-projects" : "local";
 

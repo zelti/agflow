@@ -130,7 +130,7 @@ Para actualizar solo el kit, sin tocar ningún proyecto: `./install-kit.sh`. Par
 |---|---|---|
 | `laravel-phpdevforge` | **PHP DevForge (`forge`)** y **Docker** con Postgres | PHP, Composer y pnpm viven dentro de los contenedores de DevForge, no en tu máquina (`forge run`); `forge link` crea el sitio de cada ticket; la base se copia con `pg_dump \| psql` dentro del contenedor de Postgres |
 | `node` | **node** + **pnpm, npm o yarn** | instala, prueba y compila; cada ticket usa su propio puerto (3000 + número del ticket) |
-| `go` | **go** (1.21+, con `go.mod`) | `go vet` + `go test`, `gofmt` y `go build`; cada ticket usa su propio puerto, en `PORT` (8100 + número del ticket) |
+| `go-phpdevforge` | **PHP DevForge 0.5.5+** con Go encendido (`forge go on <carpeta>`), y el proyecto dentro de esa carpeta | Go vive dentro del contenedor de Go de DevForge, no en tu máquina (`forge run --go`); `go vet` + `go test`, `gofmt` y `go build`; cada ticket usa su propio puerto, en `PORT` (8100 + número del ticket). Ver un ticket en el navegador llega con una versión posterior de DevForge |
 
 ### Los agentes
 
