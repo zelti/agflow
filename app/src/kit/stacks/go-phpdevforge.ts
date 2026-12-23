@@ -1,7 +1,12 @@
-// Go modules, no database. Each worktree gets its own port, GO_BASE_PORT + <n> (8100 + n by
-// default), in the environment of every command run in it as PORT (and in the worktree's .env when
-// the project has a git-ignored one), so `crew wt run <n> go run ./cmd/app` serves the worktree on
-// its own port if the program reads PORT.
+// Go modules run by PHP DevForge's Go container (godev, DevForge 0.5.5+), no database. Go is not needed
+// on the host: every command runs as `forge run --go -C <worktree> …`. The container sees one folder,
+// forge's GO_PROJECTS_DIR (`forge go on <folder>`), at the same absolute path, so the project must live
+// inside it; forge refuses a worktree outside it, and says so when Go is off.
+//
+// Each worktree gets its own port, GO_BASE_PORT + <n> (8100 + n by default), as PORT in the environment
+// of every command run in it (and in the worktree's .env when the project has a git-ignored one). The
+// container publishes no ports yet, so the program is not reachable from the browser until DevForge
+// ships `forge app` and `forge proxy`.
 //
 // Conf keys: GO_BASE_PORT=8100, and the step commands (base.ts).
 
@@ -15,8 +20,8 @@ import { BaseStack, exec, type Io, type Step } from "./base.ts";
 // The changed files are appended after the trailing "gofmt" ($0 of the inner shell).
 const GOFMT_CHECK = `sh -c 'out=$(gofmt -l "$@") || exit 1; [ -z "$out" ] || { printf "Needs gofmt:\\n%s\\n" "$out"; exit 1; }' gofmt`;
 
-export class GoStack extends BaseStack {
-  readonly name = "go";
+export class GoDevForgeStack extends BaseStack {
+  readonly name = "go-phpdevforge";
 
   port(n: string): string {
     const base = Number(this.conf.values.GO_BASE_PORT || "8100");
@@ -45,7 +50,8 @@ export class GoStack extends BaseStack {
       process.stderr.write(`No worktree at ${dir}\n`);
       return 1;
     }
-    return exec(argv, { cwd: dir, env: { ...this.env, PORT: this.port(n) }, io });
+    // docker exec passes no host environment, so PORT goes in through env(1) inside the container.
+    return exec(["forge", "run", "--go", "-C", dir, "env", `PORT=${this.port(n)}`, ...argv], { cwd: this.conf.root, env: this.env, io });
   }
 
   setup(n: string, dir: string): boolean {
@@ -77,7 +83,8 @@ export class GoStack extends BaseStack {
   }
 
   describe(n: string): void {
-    console.log(`Port:    ${this.port(n)} (PORT in the environment; run the program with: .agflow/crew wt run ${n} go run ./cmd/<app>)`);
+    console.log(`Port:    ${this.port(n)} (PORT in the environment of .agflow/crew wt run ${n} …, which runs in DevForge's Go container)`);
+    console.log("Browser: not yet: DevForge's Go container publishes no ports until forge app/proxy ship");
   }
 
   checkPlanOf(file: string): CheckKind[] {

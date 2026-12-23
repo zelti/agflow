@@ -102,7 +102,7 @@ Haz commit de los archivos nuevos en `develop`, abre una sesión de agente en el
 | Capa | Qué decide | Opciones hoy |
 |---|---|---|
 | **Flujo** | tickets, cuartos, plan, revisión, guardias, publicación | igual en todos los proyectos |
-| **Adaptador de stack** | cómo instalar, probar, compilar y servir un cuarto | `laravel-phpdevforge`, `node`, `go` |
+| **Adaptador de stack** | cómo instalar, probar, compilar y servir un cuarto | `laravel-phpdevforge`, `node`, `go-phpdevforge` |
 | **Tablero** | dónde viven los tickets | `github-projects`, `github-issues`, `local` (un archivo en tu máquina) |
 | **Tu proyecto** | qué es, reglas de negocio, idioma | tu propio texto en `AGENTS.md` |
 

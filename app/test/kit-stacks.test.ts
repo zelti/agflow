@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConf } from "../src/kit/conf.ts";
 import { stackFor } from "../src/kit/stacks/index.ts";
-import type { GoStack } from "../src/kit/stacks/go.ts";
+import type { GoDevForgeStack } from "../src/kit/stacks/go-phpdevforge.ts";
 import type { LaravelDevForgeStack } from "../src/kit/stacks/laravel-phpdevforge.ts";
 import type { NodeStack } from "../src/kit/stacks/node.ts";
 
@@ -56,10 +56,23 @@ describe("node", () => {
   });
 });
 
-describe("go", () => {
+// Fake forge: `forge run --go -C <dir> <cmd…>` runs the command in <dir> and logs its argv.
+function fakeForge(root: string): string {
+  const bin = join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "forge"),
+    `#!/bin/sh\necho "$*" >>"${join(root, "forge.log")}"\n[ "$1 $2 $3" = "run --go -C" ] || exit 9\ncd "$4" || exit 8\nshift 4\nexec "$@"\n`,
+  );
+  chmodSync(join(bin, "forge"), 0o755);
+  process.env.PATH = `${bin}:${PATH}`;
+  return bin;
+}
+
+describe("go-phpdevforge", () => {
   test("defaults need a go.mod, and every step's command can be replaced from the conf", () => {
-    const root = project("ADAPTER=go\n");
-    const stack = stackFor(loadConf(root)) as GoStack;
+    const root = project("ADAPTER=go-phpdevforge\n");
+    const stack = stackFor(loadConf(root)) as GoDevForgeStack;
     expect(stack.command("test", root)).toBeUndefined();
     writeFileSync(join(root, "go.mod"), "module example.com/x\n\ngo 1.22\n");
     expect(stack.command("install", root)).toBe("go mod download");
@@ -69,28 +82,28 @@ describe("go", () => {
     expect(stack.siteUrl("4")).toBe("http://localhost:8104");
     expect(stack.siteUrl("<n>")).toBe("http://localhost:<8100+n>");
 
-    const custom = stackFor(loadConf(project('ADAPTER=go\nGO_BASE_PORT=9000\nTEST_CMD="make test"\nBUILD_CMD=\n'))) as GoStack;
+    const custom = stackFor(loadConf(project('ADAPTER=go-phpdevforge\nGO_BASE_PORT=9000\nTEST_CMD="make test"\nBUILD_CMD=\n'))) as GoDevForgeStack;
     expect(custom.command("test", root)).toBe("make test");
     expect(custom.command("build", root)).toBeUndefined();
     expect(custom.siteUrl("2")).toBe("http://localhost:9002");
   });
 
-  test("tests run in the worktree with its PORT and the extra args", () => {
-    const root = project("ADAPTER=go\nTEST_CMD='echo \"$PORT\" >out.txt; echo'\n");
-    const stack = stackFor(loadConf(root));
+  test("tests run through forge run --go in the worktree, with its PORT and the extra args", () => {
+    const root = project("ADAPTER=go-phpdevforge\nTEST_CMD='echo \"$PORT\" >out.txt; echo'\n");
+    fakeForge(root);
+    const stack = stackFor(loadConf(root), process.env);
     expect(stack.test("5", root, ["-run", "X"], { log: join(root, "log") })).toBe(0);
     expect(readFileSync(join(root, "out.txt"), "utf8")).toBe("8105\n");
     expect(readFileSync(join(root, "log"), "utf8")).toBe("-run X\n");
+    expect(readFileSync(join(root, "forge.log"), "utf8")).toStartWith(`run --go -C ${root} env PORT=8105 sh -c `);
   });
 
   test("the format check fails only on files gofmt lists", () => {
-    const root = project("ADAPTER=go\n");
-    const bin = join(root, "bin");
-    mkdirSync(bin);
+    const root = project("ADAPTER=go-phpdevforge\n");
+    const bin = fakeForge(root);
     // Fake gofmt -l: lists the files whose name contains "bad".
     writeFileSync(join(bin, "gofmt"), '#!/bin/sh\nshift\nfor f in "$@"; do case "$f" in *bad*) echo "$f";; esac; done\n');
     chmodSync(join(bin, "gofmt"), 0o755);
-    process.env.PATH = `${bin}:${PATH}`;
     const stack = stackFor(loadConf(root), process.env);
     const log = { log: join(root, "log") };
     expect(stack.formatCheck!("1", root, ["a.go", "b.go"], log)).toBe(true);
@@ -99,7 +112,7 @@ describe("go", () => {
   });
 
   test("check plan", () => {
-    const stack = stackFor(loadConf(project("ADAPTER=go\n")));
+    const stack = stackFor(loadConf(project("ADAPTER=go-phpdevforge\n")));
     expect(
       [...stack.checkPlan(["a.sh", "go.mod", "go.sum", "internal/x_test.go", "internal/x.go", "internal/testdata/in.json", "web/templates/a.html", "README.md", "Dockerfile"])],
     ).toEqual([

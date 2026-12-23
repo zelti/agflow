@@ -1,14 +1,14 @@
 import type { KitConf } from "../conf.ts";
 import { KitError } from "../session.ts";
 import type { Stack } from "../stack.ts";
-import { GoStack } from "./go.ts";
+import { GoDevForgeStack } from "./go-phpdevforge.ts";
 import { LaravelDevForgeStack } from "./laravel-phpdevforge.ts";
 import { NodeStack } from "./node.ts";
 
 export const STACKS: Record<string, (conf: KitConf, env: NodeJS.ProcessEnv) => Stack> = {
   "laravel-phpdevforge": (conf, env) => new LaravelDevForgeStack(conf, env),
   node: (conf, env) => new NodeStack(conf, env),
-  go: (conf, env) => new GoStack(conf, env),
+  "go-phpdevforge": (conf, env) => new GoDevForgeStack(conf, env),
 };
 
 /** The project's stack adapter (ADAPTER in .agflow.conf). */
