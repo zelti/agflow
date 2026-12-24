@@ -91,6 +91,38 @@ const justSaved = ref(false);
 /** The file changed (or went away) on the PC after it was opened here. */
 const conflict = ref(false);
 const editor = ref<HTMLTextAreaElement>();
+const scroller = ref<HTMLElement>();
+const lines = ref<HTMLElement>();
+const digits = ref(2);
+/** Brings the numbered copy up to date touching only the lines that changed: a file may have thousands. */
+let shown: string[] = [];
+function drawLines() {
+  const box = lines.value;
+  if (!box) return;
+  if (!box.childElementCount) shown = [];
+  const now = text.value.split("\n");
+  let top = 0;
+  while (top < now.length && top < shown.length && now[top] === shown[top]) top++;
+  let end = 0;
+  while (end < now.length - top && end < shown.length - top && now[now.length - 1 - end] === shown[shown.length - 1 - end]) end++;
+  const old = shown.length - end;
+  const fresh = now.length - end;
+  const same = Math.min(old, fresh);
+  for (let i = top; i < same; i++) box.children[i]!.textContent = now[i] || "\u200b";
+  for (let i = old - 1; i >= same; i--) box.children[i]!.remove();
+  if (fresh > same) {
+    const added = document.createDocumentFragment();
+    for (let i = same; i < fresh; i++) {
+      const row = document.createElement("div");
+      row.textContent = now[i] || "\u200b"; // an empty block would have no height
+      added.append(row);
+    }
+    box.insertBefore(added, box.children[same] ?? null);
+  }
+  shown = now;
+  digits.value = Math.max(2, String(now.length).length);
+}
+watch([text, lines], drawLines, { flush: "post" });
 const dirty = computed(() => !!saved.value && !saved.value.readOnly && (text.value !== saved.value.text || saved.value.hash === undefined));
 /** Whether leaving loses something: a new file with nothing written does not. */
 const losing = computed(() => dirty.value && text.value !== saved.value?.text);
@@ -208,15 +240,15 @@ function checkIdle() {
 const frame = ref<Record<string, string>>({ top: "0px", height: "100dvh" });
 /** Where the finger put the cursor, from the editor's top: it stays in sight when the keyboard takes half the screen. */
 let tapped = 0;
-const noteTap = (e: PointerEvent) => (tapped = e.clientY - (editor.value?.getBoundingClientRect().top ?? 0));
+const noteTap = (e: PointerEvent) => (tapped = e.clientY - (scroller.value?.getBoundingClientRect().top ?? 0));
 function fitViewport() {
   const vv = window.visualViewport;
   if (!vv) return;
-  const before = editor.value?.clientHeight ?? 0;
+  const before = scroller.value?.clientHeight ?? 0;
   frame.value = { top: `${vv.offsetTop}px`, height: `${vv.height}px` };
   void nextTick(() => {
-    const el = editor.value;
-    if (!el || el.clientHeight >= before || document.activeElement !== el || tapped < el.clientHeight - 40) return;
+    const el = scroller.value;
+    if (!el || el.clientHeight >= before || document.activeElement !== editor.value || tapped < el.clientHeight - 40) return;
     const target = Math.round(el.clientHeight / 2);
     el.scrollTop += tapped - target;
     tapped = target;
@@ -273,22 +305,28 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <p v-if="error" role="alert" class="border-b-2 border-stop bg-white p-3 font-bold">{{ error }}</p>
-    <textarea
-      v-if="saved"
-      ref="editor"
-      :value="text"
-      :readonly="saved.readOnly"
-      class="block min-h-0 w-full flex-1 resize-none border-0 bg-white px-3 py-2 font-mono text-[1rem] leading-[1.5] text-ink outline-none"
-      :aria-label="t('files.text', { file: fileName })"
-      autocomplete="off"
-      autocorrect="off"
-      autocapitalize="off"
-      spellcheck="false"
-      @input="edit"
-      @pointerdown="noteTap"
-      @keydown.ctrl.s.prevent="save()"
-      @keydown.meta.s.prevent="save()"
-    />
+    <!-- The text sits over an invisible copy of itself, one block per line: the copy gives the height and the numbers,
+         so a long line that wraps still has one number, and both scroll as one -->
+    <div v-if="saved" ref="scroller" class="min-h-0 flex-1 overflow-y-auto bg-white">
+      <div class="sheet relative min-h-full font-mono text-[1rem] leading-[1.5]" :style="{ '--gutter': `calc(${digits}ch + 1.1rem)` }">
+        <div ref="lines" class="lines" aria-hidden="true" />
+        <textarea
+          ref="editor"
+          :value="text"
+          :readonly="saved.readOnly"
+          class="absolute inset-0 block h-full w-full resize-none overflow-hidden border-0 bg-transparent text-ink outline-none"
+          :aria-label="t('files.text', { file: fileName })"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          @input="edit"
+          @pointerdown="noteTap"
+          @keydown.ctrl.s.prevent="save()"
+          @keydown.meta.s.prevent="save()"
+        />
+      </div>
+    </div>
   </div>
 
   <template v-else>
@@ -335,3 +373,41 @@ onBeforeUnmount(() => {
 
   <ConfirmDialog v-if="leaving" :title="t('files.leave')" :text="t('files.leaveHint', { file: fileName })" :no="t('files.stay')" :yes="t('files.discard')" @no="answer(false)" @yes="answer(true)" />
 </template>
+
+<style scoped>
+.sheet {
+  /* The strip behind the numbers. */
+  background: linear-gradient(var(--color-plate), var(--color-plate)) 0 0 / var(--gutter) 100% no-repeat;
+}
+.sheet > textarea,
+.lines {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  font: inherit;
+  letter-spacing: normal;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.sheet > textarea {
+  padding-left: calc(var(--gutter) + 0.5rem);
+}
+.lines {
+  counter-reset: line;
+  visibility: hidden;
+}
+.lines :deep(div) {
+  position: relative;
+  counter-increment: line;
+  padding-left: calc(var(--gutter) + 0.5rem);
+}
+.lines :deep(div)::before {
+  content: counter(line);
+  visibility: visible;
+  position: absolute;
+  left: 0;
+  width: var(--gutter);
+  padding-right: 0.45rem;
+  text-align: right;
+  color: var(--color-ink-2);
+}
+</style>

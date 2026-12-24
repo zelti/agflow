@@ -177,7 +177,7 @@ It locks itself after 20 idle minutes, and after 4 hours at most. What you type 
 
 ## Editing a project's files from the phone
 
-A project's page has **Files**: its folders and text files, hidden ones such as `.env` included. Tap a file to edit it with the phone's own cursor and keyboard, then **Save**; **New file** makes one in the folder you are looking at.
+A project's page has **Files**: its folders and text files, hidden ones such as `.env` included. Tap a file to edit it with the phone's own cursor and keyboard, then **Save**; **New file** makes one in the folder you are looking at. Lines are numbered.
 
 - It opens with the terminal's fingerprint and locks with it, so it needs [the terminal turned on](#turning-it-on). What a file says is never logged, nor kept on the phone.
 - If the file changed on the PC while you were editing, nothing is overwritten: you choose between saving yours over it and seeing the PC's.

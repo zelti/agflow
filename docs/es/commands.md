@@ -177,7 +177,7 @@ Se bloquea sola tras 20 minutos sin uso, y a las 4 horas como máximo. Lo que es
 
 ## Editar los archivos de un proyecto desde el teléfono
 
-La página de un proyecto tiene **Archivos**: sus carpetas y sus archivos de texto, también los ocultos como `.env`. Toca un archivo para editarlo con el cursor y el teclado del teléfono, y luego **Guardar**; **Nuevo archivo** crea uno en la carpeta que estás mirando.
+La página de un proyecto tiene **Archivos**: sus carpetas y sus archivos de texto, también los ocultos como `.env`. Toca un archivo para editarlo con el cursor y el teclado del teléfono, y luego **Guardar**; **Nuevo archivo** crea uno en la carpeta que estás mirando. Las líneas van numeradas.
 
 - Se abre con la misma huella que la terminal y se bloquea con ella, así que necesita [la terminal encendida](#encenderla). Lo que dice un archivo nunca se registra ni se guarda en el teléfono.
 - Si el archivo cambió en el PC mientras lo editabas, no se pisa nada: eliges entre guardar lo tuyo encima o ver el del PC.
