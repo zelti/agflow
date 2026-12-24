@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Autopilot, dependencyOrder, parseDeps, TICKET_LIMIT_MS, type AutopilotOps, type AutopilotRun } from "../src/daemon/autopilot.ts";
+import { Autopilot, dependencyOrder, parseDeps, type AutopilotOps, type AutopilotRun } from "../src/daemon/autopilot.ts";
 import type { Estimate } from "../src/shared/balancer.ts";
 import type { QuotaSnapshot } from "../src/shared/types.ts";
 
@@ -39,7 +39,6 @@ function fake(tickets: Record<number, { body?: string; state?: string; estimate?
     },
     waitsForLook: (id) => look.has(id),
     accept: async (id) => void calls.push(`accept ${id}`),
-    halt: (id) => void calls.push(`halt ${id}`),
     close: async (id) => void calls.push(`close ${id}`),
     notify: (m) => void notices.push(m.kind === "done" ? `done ${m.merged}/${m.total}` : m.kind === "paused-quota" ? "paused-quota" : `${m.kind} #${m.ticket}`),
     save: (run) => {
@@ -192,19 +191,5 @@ describe("autopilot", () => {
     await again.resume(loaded.id);
     expect(item(loaded, 2).state).toBe("merged");
     expect(f.calls.at(-1)).toBe("build #3");
-  });
-
-  test("a worker past the time limit is stopped and its ticket waits for the user", async () => {
-    const f = fake({ 1: { plan: true }, 2: { plan: true } });
-    const pilot = new Autopilot(f.ops);
-    const run = await pilot.start("p", [1, 2], { screens: "end", reserve: RESERVE });
-    const s = item(run, 1).session!;
-    pilot.checkTimeAt(Date.now() + TICKET_LIMIT_MS - 60_000);
-    expect(item(run, 1).state).toBe("building");
-    pilot.checkTimeAt(Date.now() + TICKET_LIMIT_MS + 1000);
-    await Bun.sleep(0);
-    expect(f.calls).toContain(`halt ${s}`);
-    expect(item(run, 1).state).toBe("waiting");
-    expect(f.calls.at(-1)).toBe("build #2");
   });
 });

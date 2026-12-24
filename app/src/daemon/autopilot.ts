@@ -36,8 +36,6 @@ export interface AutopilotOps {
   waitsForLook(session: string): boolean;
   /** The user's look, done from the run's list: the worker merges. */
   accept(session: string): Promise<void>;
-  /** Stops a worker's turn without judging it (no escalation). */
-  halt(session: string): void;
   close(session: string): Promise<void>;
   notify(notice: AutopilotNotice): void;
   save(run: AutopilotRun): void;
@@ -71,13 +69,9 @@ export function dependencyOrder(deps: Map<number, number[]>): { order: number[] 
 /** States a ticket can have on a board once it is merged (local board) or closed (GitHub). */
 const DONE_STATES = new Set(["in-develop", "done", "closed", "published", "merged"]);
 
-/** A run's per-ticket time limit: past it, the worker is stopped and the ticket waits for the user. */
-export const TICKET_LIMIT_MS = 45 * 60 * 1000;
-
 export class Autopilot {
   private readonly runs = new Map<string, AutopilotRun>();
   private readonly busy = new Set<string>();
-  private timer?: ReturnType<typeof setInterval>;
 
   constructor(private readonly ops: AutopilotOps) {
     for (const run of ops.load()) {
@@ -90,16 +84,6 @@ export class Autopilot {
       }
       this.runs.set(run.id, run);
     }
-  }
-
-  /** Checks the per-ticket time limit every minute. */
-  startClock(intervalMs = 60_000): void {
-    this.timer ??= setInterval(() => this.checkTime(), intervalMs);
-  }
-
-  stopClock(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = undefined;
   }
 
   /** The project's current run (running, paused, or done but with screens left to look at), if any. */
@@ -388,26 +372,6 @@ export class Autopilot {
       low.push({ pool, left, line });
     }
     return low;
-  }
-
-  private checkTime(now = Date.now()): void {
-    for (const run of this.runs.values()) {
-      if (run.state !== "running") continue;
-      for (const item of run.items) {
-        if (item.state !== "building" || !item.since || !item.session) continue;
-        if (now - new Date(item.since).getTime() < TICKET_LIMIT_MS) continue;
-        this.ops.halt(item.session);
-        this.set(item, "waiting", "timeout");
-        this.save(run);
-        this.tell(run, "needs-you", item);
-        void this.advance(run.id);
-      }
-    }
-  }
-
-  /** For the tests: the time limit check at a given time. */
-  checkTimeAt(now: number): void {
-    this.checkTime(now);
   }
 
   private bySession(sessionId: string): { run: AutopilotRun; item: AutopilotItem } | undefined {

@@ -13,6 +13,8 @@ export type ItemState =
 
 export interface AutopilotItem {
   ticket: number;
+  /** Its session waits for the user to allow a step (filled when the run is read, not stored). */
+  asks?: boolean;
   title: string;
   /** Tickets it depends on, read from its body. */
   deps: number[];
@@ -42,7 +44,7 @@ export type WaitReason =
   | "quota" // no model could take a step: every pool is in reserve
   | "no-plan" // its planner gave no plan
   | "needs-user" // its planner says only the user can unblock it
-  | "timeout" // its worker ran past the time limit
+  | "timeout" // its worker ran past a time limit (older runs; there is no limit now)
   | "restart" // agflow restarted while it was being worked on
   | "start-failed" // its step could not start (note has the error)
   | "stopped"; // its worker stopped before the merge, for another reason

@@ -121,10 +121,11 @@ const poolsLow = computed(() =>
     <ol class="flex flex-col">
       <li v-for="item in run.items" :key="item.ticket" class="border-b border-ink/30 px-3 py-2.5 last:border-b-0" :class="{ 'opacity-70': item.state === 'merged' }">
         <div class="flex items-start gap-2.5">
-          <SignIcon :sign="SIGN[item.state]" :size="22" class="mt-0.5 shrink-0" />
+          <SignIcon :sign="item.asks ? SIGN.waiting : SIGN[item.state]" :size="22" class="mt-0.5 shrink-0" />
           <div class="min-w-0 flex-1">
             <p class="leading-snug"><span class="sign">#{{ item.ticket }}</span> <span class="font-bold">{{ item.title }}</span></p>
-            <p class="text-[0.86rem]" :class="item.state === 'waiting' ? 'font-bold text-stop' : 'text-ink-2'">
+            <p v-if="item.asks" class="text-[0.86rem] font-bold text-stop">{{ t("pilot.asks") }}</p>
+            <p v-else class="text-[0.86rem]" :class="item.state === 'waiting' ? 'font-bold text-stop' : 'text-ink-2'">
               {{ t(`pilot.item.${item.state}` as Key) }}
               <template v-if="item.state === 'queued' && waitsFor(item).length"> · {{ t("pilot.needs", { list: list(waitsFor(item)) }) }}</template>
             </p>

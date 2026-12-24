@@ -47,7 +47,6 @@ export interface ServerDeps {
   /** The autopilot's news, for the user's phone. */
   notify?(notice: AutopilotNotice): void;
   /** Checks the autopilot's per-ticket time limit on a clock (the daemon; not the tests). */
-  autopilotClock?: boolean;
 }
 
 const StartBody = z.object({
@@ -187,7 +186,6 @@ export function createApp(deps: ServerDeps): Hono {
   };
 
   /** Workers the autopilot stopped (its time limit): their turn end is not judged. */
-  const halted = new Set<string>();
   /** Workers whose current turn agflow started (not the user): their turn end is judged, and maybe escalated. */
   const autoTurns = new Set<string>();
   /** Escalations so far, per worker session. */
@@ -300,10 +298,6 @@ export function createApp(deps: ServerDeps): Hono {
 
   const afterWorkerTurn = async (session: Session, project: Project, ticket: number) => {
     const info = session.info;
-    if (halted.delete(info.id)) {
-      autoTurns.delete(info.id);
-      return;
-    }
     let pr: string | undefined;
     const outcome = await workerOutcome(ticket, {
       board: () => board.summary(project),
@@ -724,12 +718,6 @@ export function createApp(deps: ServerDeps): Hono {
       userGate.delete(id);
       driveWorker(session, project, ticket, mergePrompt(pr, "The user (looking at it after the run)"));
     },
-    halt: (id) => {
-      const session = manager.get(id);
-      if (!session) return;
-      halted.add(id);
-      session.cancel();
-    },
     close: async (id) => {
       await manager.get(id)?.close();
     },
@@ -737,10 +725,15 @@ export function createApp(deps: ServerDeps): Hono {
     save: (run) => manager.store.saveAutopilot(run),
     load: () => manager.store.loadAutopilot<AutopilotRun>(),
   });
-  if (deps.autopilotClock) autopilot.startClock();
 
   /** The project's autopilot run (running, paused, or done with screens left to look at), or null. */
-  app.get("/projects/:name/autopilot", async (c) => c.json(autopilot.current((await requireProject(projects, c.req.param("name"))).name) ?? null));
+  app.get("/projects/:name/autopilot", async (c) => {
+    const run = autopilot.current((await requireProject(projects, c.req.param("name"))).name);
+    if (!run) return c.json(null);
+    // A ticket whose session waits for a permission waits for the user, even while it is "building".
+    const items = run.items.map((item) => (item.session && manager.get(item.session)?.info.state === "waiting-permission" ? { ...item, asks: true } : item));
+    return c.json({ ...run, items });
+  });
   /** What a run of these tickets would do: order, open dependencies not picked, cycles. */
   app.post("/projects/:name/autopilot/check", async (c) => {
     const project = await requireProject(projects, c.req.param("name"));

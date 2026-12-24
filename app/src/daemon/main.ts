@@ -184,7 +184,6 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     quota: () => [...quota.values()],
     signedOut: () => [...signedOut],
     notify: (notice) => void push.notify(pilotPush(notice, PUSH_TEXT[pushLanguage])).catch(() => {}),
-    autopilotClock: true,
   });
 
   // Only the CLI (same user, socket mode 0600) may set the password; the web cannot.
