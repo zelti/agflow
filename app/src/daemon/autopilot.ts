@@ -232,7 +232,7 @@ export class Autopilot {
   }
 
   /** The user's answer on one ticket: build it (after its plan), retry it, or look at its screens after the run. */
-  async act(id: string, ticket: number, action: "build" | "retry" | "later" | "looked" | "fix", fix?: number): Promise<AutopilotRun> {
+  async act(id: string, ticket: number, action: "build" | "retry" | "later" | "looked"): Promise<AutopilotRun> {
     const run = this.get(id);
     const item = run.items.find((i) => i.ticket === ticket);
     if (!item) throw new Error(`#${ticket} is not in this run`);
@@ -252,10 +252,25 @@ export class Autopilot {
       await this.ops.accept(item.session);
     } else if (action === "looked") {
       item.looked = "ok";
-    } else if (action === "fix") {
-      if (!fix) throw new Error("the fix ticket's number is missing");
-      item.looked = { fix };
     }
+    this.save(run);
+    await this.advance(id);
+    return run;
+  }
+
+  /**
+   * The user looked at a merged ticket's screens after the run and asked for changes: the new ticket
+   * (already on the board) joins the run, which goes on if it had finished.
+   */
+  async addFix(id: string, ticket: number, fix: number, title: string): Promise<AutopilotRun> {
+    const run = this.get(id);
+    const item = run.items.find((i) => i.ticket === ticket);
+    if (!item) throw new Error(`#${ticket} is not in this run`);
+    if (item.state !== "merged" || !item.lookLater || item.looked) throw new Error(`#${ticket} is not waiting for your look`);
+    if (run.state === "stopped") throw new Error("this run is stopped");
+    item.looked = { fix };
+    run.items.push({ ticket: fix, title, deps: [], state: "queued" });
+    if (run.state === "done") run.state = "running";
     this.save(run);
     await this.advance(id);
     return run;

@@ -106,6 +106,10 @@ Both hooks, step by step: [hooks](hooks.md).
 
 Fewer deploys, no repeated "should I deploy?" questions from every session, and nothing reaches production by accident.
 
+Before each merge the agent runs `crew wt smoke <n>`: the ticket's app has to start and its site has to answer.
+
+**Autopilot.** In the panel, in a project's tickets, "Pick tickets for the autopilot" lets you tick several and have agflow do them alone, one after another, in the order their "Depends on #n" lines ask for. At the start you choose whether you look at screens before each merge or all at the end, and at what quota left it pauses (25%, 15% or a line per company). Sensitive or high-risk tickets wait for your OK after their plan; a ticket that gets stuck, or waits for a permission, says so in the run's card. At the end, "Ask for changes" on a screen you looked at creates a new ticket that the same run builds. There is no time limit per ticket.
+
 ### 7. Instructions for the agents
 
 The installer writes into `AGENTS.md` and `CLAUDE.md` (the files agents read when they start) how all of this works: which commands to use and in what order. Skills (`coordinate`, `plan`, `verify`) carry the longer instructions, loaded only when needed.

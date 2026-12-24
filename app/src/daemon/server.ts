@@ -756,6 +756,25 @@ export function createApp(deps: ServerDeps): Hono {
     const body = z.object({ withDependents: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
     return c.json(await autopilot.remove(c.req.param("id"), Number(c.req.param("n")), body.withDependents));
   });
+  /** "Ask for changes" on a ticket looked at after the run: a new ticket with the user's words, built by the same run. */
+  app.post("/autopilot/:id/items/:n/fix", async (c) => {
+    const id = c.req.param("id");
+    const n = Number(c.req.param("n"));
+    const { text } = z.object({ text: z.string().trim().min(1).max(4000) }).parse(await c.req.json());
+    const run = autopilot.get(id);
+    const item = run.items.find((i) => i.ticket === n);
+    if (!item || item.state !== "merged" || !item.lookLater || item.looked) throw new Error(`#${n} is not waiting for your look`);
+    const project = await requireProject(projects, run.project);
+    const es = (loadConfig().language ?? "es") === "es";
+    const first = text.split("\n")[0]!.slice(0, 70);
+    const title = es ? `Cambios en #${n}: ${first}` : `Changes to #${n}: ${first}`;
+    const body = es
+      ? `${text}\n\nCambios que pidió el usuario al mirar las pantallas de #${n} (${item.title}) después del piloto automático.`
+      : `${text}\n\nChanges the user asked for after looking at the screens of #${n} (${item.title}) after the autopilot.`;
+    const fix = Number((await crew(project, ["ticket", "new", "--number", title, body])).trim().split("\n").at(-1));
+    if (!Number.isInteger(fix) || fix < 1) throw new Error("the board did not give the new ticket's number");
+    return c.json(await autopilot.addFix(id, n, fix, title));
+  });
   for (const action of ["build", "retry", "later", "looked"] as const) {
     app.post(`/autopilot/:id/items/:n/${action}`, async (c) => c.json(await autopilot.act(c.req.param("id"), Number(c.req.param("n")), action)));
   }

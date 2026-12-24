@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { KitConf } from "./conf.ts";
 import { checkNumber, KitError } from "./session.ts";
-import { stackFor } from "./stack.ts";
+import { stackFor, type Stack } from "./stack.ts";
 
 export const WT_USAGE = `crew wt create <n> <branch>   create .worktrees/t<n> from <remote>/<integration branch> and set it
                               up with the stack adapter (deps, build, own databases, own site)
@@ -16,6 +16,8 @@ crew wt delete <n>            remove its site, databases, worktree and local bra
 crew wt list                  active worktrees
 crew wt test <n> [args]       the worktree's tests (against its own test database)
 crew wt run <n> <cmd…>        run a command in the worktree's environment
+crew wt smoke <n>             before a merge: start the worktree's app with its current code and
+                              check that its site answers without a server error
 crew wt url <n> [--json]      the worktree's local site, if the stack has one; --json adds its public
                               address and whether it is published
 crew wt publish <n>           publish the worktree's site at its public address, behind a password
@@ -74,6 +76,10 @@ export function runWorktree(args: string[], conf: KitConf, env: NodeJS.ProcessEn
       const dir = mustExist(conf, n, "crew ticket take");
       if (rest.length < 2) throw new KitError("Missing the command to run.");
       return stackFor(conf, env).run(n, dir, rest.slice(1));
+    }
+    case "smoke": {
+      const n = checkNumber(rest[0]);
+      return smoke(stackFor(conf, env), n, mustExist(conf, n, ".agflow/crew ticket take"));
     }
     case "url": {
       const n = checkNumber(rest[0]);
@@ -157,4 +163,37 @@ export function remove(conf: KitConf, n: string, env: NodeJS.ProcessEnv = proces
   git(conf.root, ["worktree", "prune"]);
   console.log(`Worktree of ticket #${n} deleted.`);
   return 0;
+}
+
+/** How long the smoke check waits for a site that is still starting. */
+const SMOKE_TRIES = 5;
+
+/** The HTTP status of a page (0 when it does not answer), with curl: the kit's commands are synchronous. */
+export function httpStatus(url: string): number {
+  const res = spawnSync("curl", ["-sk", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "20", url], { encoding: "utf8" });
+  return Number(res.stdout) || 0;
+}
+
+/** crew wt smoke: the app starts with the worktree's code and its site answers (below 500). */
+export function smoke(stack: Stack, n: string, dir: string, status = httpStatus, wait = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)): number {
+  if (!stack.start || !stack.siteUrl) {
+    console.log(`The '${stack.name}' adapter cannot start the app by itself: no smoke check. Start it and open its site yourself before the merge.`);
+    return 0;
+  }
+  if (!stack.start(n, dir)) {
+    console.error(`Smoke check failed: the app of ticket #${n} did not start (see above). Fix it before the merge.`);
+    return 1;
+  }
+  const url = stack.siteUrl(n);
+  let code = 0;
+  for (let i = 0; i < SMOKE_TRIES; i++) {
+    code = status(url);
+    if (code > 0 && code < 500) {
+      console.log(`Smoke check passed: ${url} answers (${code}).`);
+      return 0;
+    }
+    if (i < SMOKE_TRIES - 1) wait(2000);
+  }
+  console.error(`Smoke check failed: ${url} ${code ? `answers ${code}` : "does not answer"}. Read its logs, fix it, and run it again before the merge.`);
+  return 1;
 }

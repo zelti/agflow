@@ -106,6 +106,10 @@ Los dos hooks, paso a paso: [hooks](hooks.md).
 
 Menos despliegues, ninguna sesión preguntando "¿despliego?", y nada llega a producción por accidente.
 
+Antes de cada merge el agente corre `crew wt smoke <n>`: la app del ticket tiene que arrancar y su sitio tiene que responder.
+
+**Piloto automático.** En el panel, en los tickets de un proyecto, "Elegir tickets para el piloto" te deja marcar varios para que agflow los haga solo, uno tras otro, en el orden que piden sus líneas "Depende de #n". Al empezar eliges si revisas las pantallas antes de cada merge o todas al final, y con cuánta cuota se pausa (25 %, 15 % o una línea por empresa). Los tickets sensibles o de riesgo alto esperan tu OK después de su plan; un ticket que se traba, o que espera un permiso, lo dice en la tarjeta del piloto. Al final, "Pedir cambios" en una pantalla que miraste crea un ticket nuevo que hace el mismo piloto. No hay límite de tiempo por ticket.
+
 ### 7. Las instrucciones para los agentes
 
 El instalador escribe en `AGENTS.md` y `CLAUDE.md` (los archivos que los agentes leen al empezar) cómo funciona todo: qué comandos usar y en qué orden. Las skills (`coordinate`, `plan`, `verify`) llevan las instrucciones largas y se cargan solo cuando hacen falta.

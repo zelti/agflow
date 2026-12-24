@@ -21,6 +21,12 @@ export interface Stack {
   formatCheck?(n: string, dir: string, files: string[], out: Output): boolean;
   build?(n: string, dir: string, out: Output): boolean;
   siteUrl?(n: string): string;
+  /**
+   * Makes the worktree's site serve its current code (Go: rebuilds and restarts its forge app); returns
+   * whether it worked. Undefined when the stack cannot start the app by itself (node: the agent runs the
+   * dev server), so the smoke check before a merge is skipped.
+   */
+  start?(n: string, dir: string): boolean;
   /** The worktree's public address over a tunnel, when the project set one (tunnelHost); undefined otherwise. */
   publicUrl?(n: string): string | undefined;
   /** Whether the worktree's site is published at publicUrl right now. */

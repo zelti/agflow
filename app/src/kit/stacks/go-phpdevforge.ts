@@ -97,6 +97,11 @@ export class GoDevForgeStack extends BaseStack {
     return super.test(n, dir, args, out);
   }
 
+  start(n: string, dir: string): boolean {
+    if (this.step("build", n, dir, [], "inherit") !== 0) return false;
+    return exec(this.appStart(n, dir), { cwd: this.conf.root, env: this.env, io: "inherit" }) === 0;
+  }
+
   teardown(n: string): boolean {
     return exec(["forge", "app", "rm", this.app(n)], { cwd: this.conf.root, env: this.env, io: "inherit" }) === 0;
   }

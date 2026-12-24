@@ -80,7 +80,7 @@ export function fixPrompt(review: string, by: string): string {
 
 /** What the worker hears once the review approved its PR: now it merges and finishes, as the kit's rules say. */
 export function mergePrompt(pr: string, by: string): string {
-  return `${by} reviewed your PR (${pr}) and approved it. Now merge it as AGENTS.md says (green CI), mark the ticket with \`.agflow/crew ticket done\` and finish it with \`.agflow/crew ticket finish\`.`;
+  return `${by} reviewed your PR (${pr}) and approved it. Now merge it as AGENTS.md says (green CI, then \`.agflow/crew wt smoke <n>\` must pass: if it fails, fix it, push and run it again), mark the ticket with \`.agflow/crew ticket done\` and finish it with \`.agflow/crew ticket finish\`.`;
 }
 
 /** The estimate areas that mean the ticket changes what people see: the user then looks at it before the merge. */

@@ -140,6 +140,23 @@ describe("autopilot", () => {
     expect(f.calls).toContain(`accept ${s}`);
   });
 
+  test("screens at the end: asking for changes adds a fix ticket, and a finished run goes on with it", async () => {
+    const f = fake({ 1: { plan: true, estimate: { areas: ["frontend"] } as unknown as Estimate }, 5: { plan: true } });
+    const pilot = new Autopilot(f.ops);
+    const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
+    expect(item(run, 1).lookLater).toBe(true);
+    expect(pilot.addFix(run.id, 1, 5, "Changes to #1")).rejects.toThrow("#1 is not waiting for your look");
+    f.merge(1);
+    await pilot.sessionEvent(item(run, 1).session!, "turn-end");
+    expect(run.state).toBe("done");
+    expect(pilot.current("p")?.id).toBe(run.id); // done, but with a screen to look at
+    await pilot.addFix(run.id, 1, 5, "Changes to #1");
+    expect(item(run, 1).looked).toEqual({ fix: 5 });
+    expect(run.state).toBe("running");
+    expect(item(run, 5).state).toBe("building");
+    expect(f.calls.at(-1)).toBe("build #5");
+  });
+
   test("a ticket others need goes out of the run only with them", async () => {
     const f = fake({ 1: { plan: true }, 2: { body: "Depende de #1", plan: true }, 3: { body: "Depende de #2", plan: true }, 4: { plan: true } });
     const pilot = new Autopilot(f.ops);

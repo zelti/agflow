@@ -16,6 +16,17 @@ const error = ref("");
 const armingStop = ref(false);
 /** The ticket being taken out, and the tickets that would go with it. */
 const removing = ref<{ ticket: number; with: number[] }>();
+/** The ticket whose changes the user is writing, and the text. */
+const fixing = ref<number>();
+const fixText = ref("");
+
+async function askFix(ticket: number) {
+  await call(`/items/${ticket}/fix`, { text: fixText.value });
+  if (!error.value) {
+    fixing.value = undefined;
+    fixText.value = "";
+  }
+}
 
 const SIGN: Record<ItemState, Sign> = {
   queued: "idle",
@@ -155,9 +166,20 @@ const poolsLow = computed(() =>
       <h3 class="font-bold">{{ t("pilot.lookTitle") }}</h3>
       <p class="text-[0.86rem] text-ink-2">{{ t("pilot.lookHint", { branch: branch ?? "develop" }) }}</p>
       <ul class="mt-2 flex flex-col gap-2">
-        <li v-for="item in toLook" :key="item.ticket" class="flex flex-wrap items-center gap-2">
-          <span class="min-w-0 flex-1"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</span>
-          <button type="button" class="btn btn-line" :disabled="busy" @click="call(`/items/${item.ticket}/looked`)">{{ t("pilot.looked") }}</button>
+        <li v-for="item in toLook" :key="item.ticket">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="min-w-0 flex-1"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</span>
+            <button type="button" class="btn btn-line" :disabled="busy" @click="call(`/items/${item.ticket}/looked`)">{{ t("pilot.looked") }}</button>
+            <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = '')">{{ t("pilot.askFix") }}</button>
+          </div>
+          <div v-if="fixing === item.ticket" class="mt-2 flex flex-col gap-2">
+            <label :for="`fix-${item.ticket}`" class="text-[0.9rem] font-bold">{{ t("pilot.fixLabel", { n: item.ticket }) }}</label>
+            <textarea :id="`fix-${item.ticket}`" v-model="fixText" rows="3" class="field w-full" :placeholder="t('pilot.fixHint')" />
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn btn-ink" :disabled="busy || !fixText.trim()" @click="askFix(item.ticket)">{{ t("pilot.fixGo") }}</button>
+              <button type="button" class="btn btn-line" @click="fixing = undefined">{{ t("suggest.cancel") }}</button>
+            </div>
+          </div>
         </li>
       </ul>
     </div>

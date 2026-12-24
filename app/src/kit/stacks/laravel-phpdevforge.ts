@@ -166,6 +166,11 @@ export class LaravelDevForgeStack extends BaseStack {
     return `https://${this.site(n)}.${this.domain}`;
   }
 
+  /** DevForge serves the worktree's folder as it is: nothing to start. */
+  start(): boolean {
+    return true;
+  }
+
   publicUrl(n: string): string | undefined {
     const pattern = this.conf.values.TUNNEL_HOST?.trim();
     return pattern ? `https://${pattern.replaceAll("<n>", n)}` : undefined;

@@ -252,11 +252,15 @@ const yourReviewKey = computed(() => {
 });
 const changesText = ref("");
 const deciding = ref(false);
-async function decide(kind: "accept" | "changes") {
+/** The run this worker belongs to, when the autopilot started it ("plan" marks its planners, not a run). */
+const pilotRun = computed(() => (info.value?.autopilot && info.value.autopilot !== "plan" && info.value.ticket ? info.value.autopilot : undefined));
+
+async function decide(kind: "accept" | "changes" | "later") {
   deciding.value = true;
   error.value = "";
   try {
-    await api.post(`/sessions/${encodeURIComponent(props.id)}/${kind}`, kind === "changes" ? { text: changesText.value.trim() } : {});
+    if (kind === "later") await api.post(`/autopilot/${encodeURIComponent(pilotRun.value!)}/items/${info.value!.ticket}/later`);
+    else await api.post(`/sessions/${encodeURIComponent(props.id)}/${kind}`, kind === "changes" ? { text: changesText.value.trim() } : {});
     changesText.value = "";
   } catch (e) {
     error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
@@ -445,6 +449,10 @@ function toolSign(status?: string) {
           </div>
           <template v-if="yourReviewKey === item.key">
             <button class="btn bg-safe-ink text-white border-safe-ink" type="button" :disabled="deciding" @click="decide('accept')">{{ t("yourReview.accept") }}</button>
+            <template v-if="pilotRun">
+              <button class="btn btn-line" type="button" :disabled="deciding" @click="decide('later')">{{ t("yourReview.later") }}</button>
+              <p class="-mt-1 text-[0.86rem] text-ink-2">{{ t("yourReview.laterHint") }}</p>
+            </template>
             <label :for="`changes-${item.key}`" class="font-bold">{{ t("yourReview.changes") }}</label>
             <textarea :id="`changes-${item.key}`" v-model="changesText" rows="3" class="field w-full" :placeholder="t('yourReview.changesHint')" />
             <button class="btn btn-line" type="button" :disabled="deciding || !changesText.trim()" @click="decide('changes')">{{ t("yourReview.changesGo") }}</button>
