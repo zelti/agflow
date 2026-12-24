@@ -65,6 +65,8 @@ export function reviewPrompt(worker: SessionInfo, pr: string, base: string | und
     "You are in the PR's worktree and this session is read-only: do not edit files, the board or the PR; agflow posts your review on the PR and gives your findings to the builder.",
     `Read the ticket and its plan (.agflow/crew ticket show ${worker.ticket}), the project's rules (AGENTS.md), and the change: ${diff}.`,
     "Look for: what the ticket asks that is missing or wrong, bugs, broken edge cases, missing or weak tests, security problems, and breaks of the project's rules. Ignore style a formatter fixes.",
+    "Check the design against the plan too: abstractions, layers, options or dependencies the ticket does not need now; logic that repeats what the project already has; pieces that mix responsibilities (data access, business rules, screens). " +
+      "Ask for changes only when it has a concrete cost, and say which simpler code does the same; a matter of taste is a nit. Do not ask for patterns or abstractions for future needs.",
     "Reply with your findings, most severe first, each with file:line and the fix. Be brief when there is nothing to fix.",
     "End your reply with exactly one line: `VERDICT: approve` (good to merge, at most nits) or `VERDICT: changes` (something must be fixed first).",
   ].join("\n");

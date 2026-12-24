@@ -106,6 +106,7 @@ Apenas hace `ticket take`, antes de editar nada:
    ```
    **Plan**
    - Enfoque: …
+   - Diseño: qué reutiliza, cada pieza nueva y qué necesidad cubre, la opción más simple descartada
    - Archivos: …
    - Riesgos: …
    - Verificación: tests, pantallas a revisar, el caso que debe fallar
@@ -118,6 +119,8 @@ Apenas hace `ticket take`, antes de editar nada:
 
    Si no es delicado, comenta el plan y empieza de inmediato.
 4. **Si el plan cambia** en el camino, comenta el cambio. En un ticket delicado, un cambio de enfoque necesita aprobación de nuevo.
+
+**Diseño simple.** El plan parte de la solución más simple que cumple el ticket, con el estilo del proyecto. Un patrón, una capa o una dependencia entra solo por una necesidad que el ticket tiene hoy, y el plan la nombra. El ejecutor lo sigue, y el revisor pide cambios cuando hay algo que el ticket no necesita. Las reglas propias de tu proyecto (`AGENTS.md`) mandan sobre esto.
 
 Por qué se escribe en el ticket: puedes corregirlo antes de que empiece, y cualquier sesión que retome el ticket sabe qué se decidió. La coordinación vive en tickets y PRs, no en chats.
 

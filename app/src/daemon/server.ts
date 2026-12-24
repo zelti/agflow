@@ -991,7 +991,8 @@ function defaultPrompt(role: Role, ticket: number, plan?: string, reviewed = fal
       // agflow reviews the PR with another model before the merge (the kit's rule says to merge on green CI).
       ? "Follow AGENTS.md: implement the ticket, run the checks, open the PR and wait for CI. **Do not merge it**, and do not run `ticket done` or `ticket finish`: " +
         "another model reviews the PR first, and agflow tells you when to merge. End your turn once the PR is open and CI is green."
-      : "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.");
+      : "Follow AGENTS.md: implement the ticket, run the checks, and finish the ticket as the rules say.") +
+    " Keep the design simple: reuse what the project has, and add a pattern, layer or dependency only for a need the ticket has now; if you add a piece the plan did not have, comment why on the ticket.";
   if (!plan?.trim()) return work;
   // A planner already wrote the plan: the worker follows it instead of planning again (and spending on it twice).
   return `${work}\n\nThe ticket is planned already: the plan below is also on the ticket. Do not plan again; check it against the code you touch and follow it, commenting on the ticket only meaningful changes.\n\n## Plan\n\n${plan.trim()}`;

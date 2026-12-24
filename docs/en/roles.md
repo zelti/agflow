@@ -106,6 +106,7 @@ Right after `ticket take`, before editing anything:
    ```
    **Plan**
    - Approach: …
+   - Design: what it reuses, each new piece and the need it meets, the simpler option dropped
    - Files: …
    - Risks: …
    - Verification: tests, screens to check, the case that must fail
@@ -118,6 +119,8 @@ Right after `ticket take`, before editing anything:
 
    Not sensitive: it comments the plan and starts right away.
 4. **If the plan changes** along the way, it comments the change. On a sensitive ticket, a change of approach needs approval again.
+
+**Simple design.** The plan starts from the simplest solution that meets the ticket, in the project's style. A pattern, a layer or a dependency goes in only for a need the ticket has now, named in the plan. The worker follows it, and the reviewer asks for changes when something is there that the ticket does not need. Your project's own rules (`AGENTS.md`) win over this.
 
 Why it's written on the ticket: you can correct it before work starts, and any session that picks the ticket up later knows what was decided. Coordination lives in tickets and PRs, not in chats.
 
