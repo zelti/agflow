@@ -85,5 +85,8 @@ test("picked tickets are built in order, and a ticket in the run is not for a ha
   // Done, with nothing left to look at: the project has no current run any more.
   await until(async () => taken.length === 2 && (await (await app.request("/projects/proj/autopilot")).json()) === null);
   expect(taken).toEqual([1, 2]);
-  expect(manager.list().filter((x) => x.role === "worker").map((x) => x.state)).toEqual(["closed", "closed"]);
+  // The last worker's session closes in the background, a moment after the run ends.
+  const states = () => manager.list().filter((x) => x.role === "worker").map((x) => x.state);
+  await until(() => states().every((x) => x === "closed"));
+  expect(states()).toEqual(["closed", "closed"]);
 }, 30000);

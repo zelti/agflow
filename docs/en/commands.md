@@ -75,7 +75,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 | `wt list` | which rooms exist and on which branch |
 | `wt test 12` | runs the tests **of that room** against **its own** test database. Accepts extra options: `wt test 12 --filter=Invoice` |
 | `wt run 12 <command>` | runs any command **in that room's environment**: `wt run 12 php artisan migrate`, `wt run 12 pnpm run build`. With Laravel it runs `forge run -C .worktrees/t12 …` for you |
-| `wt url 12 [--json]` | the ticket's site address; `--json` adds its public address and whether it is published |
+| `wt url 12 [--json]` | the ticket's site address; `--json` adds its public address and whether it is published. `wt url main`: the main folder's site (develop) |
 | `wt smoke 12` | before a merge: starts the ticket's app with its code and checks that its site answers without a server error (skipped for node, whose dev server the agent starts) |
 | `wt publish 12` / `wt unpublish 12` | **Laravel with `tunnelHost`:** puts the ticket's site on the internet behind your DevForge password (`forge tunnel add … --protect`), to look at it from the phone, or takes it off. `finish` takes it off too. The user does it from the panel ("Publish for the phone"); agents don't |
 

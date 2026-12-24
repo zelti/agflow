@@ -157,8 +157,9 @@ export function createApp(deps: ServerDeps): Hono {
 
   /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
   app.get("/projects/:name/folder", async (c) => {
-    const path = (await requireProject(projects, c.req.param("name"))).path;
-    return c.json({ ...(await mainFolderState(path)), sync: syncs.get(path) ?? { running: false } });
+    const project = await requireProject(projects, c.req.param("name"));
+    const [state, site] = await Promise.all([mainFolderState(project.path), siteUrl(project, "main")]);
+    return c.json({ ...state, ...(site ? { site } : {}), sync: syncs.get(project.path) ?? { running: false } });
   });
 
   /** Brings the main folder up to date (crew sync): the panel's Sincronizar button, and Reintentar with rebuild. */
@@ -1031,6 +1032,10 @@ export interface SiteInfo {
 
 /** The ticket's local site, and its public address (published or not) when the project set one. */
 async function siteInfo(project: Project, ticket: number): Promise<SiteInfo> {
+  // A merged ticket's worktree and site are gone: its work is on the main folder's site.
+  if (!existsSync(`${project.path}/.worktrees/t${ticket}`)) {
+    return { url: (await siteUrl(project, "main")) ?? null, publicUrl: null, published: false };
+  }
   const out = await crew(project, ["wt", "url", String(ticket), "--json"]).catch(() => "");
   try {
     const got = JSON.parse(out.trim().split("\n").at(-1) ?? "") as { local?: string; public?: string | null; published?: boolean };
@@ -1041,11 +1046,11 @@ async function siteInfo(project: Project, ticket: number): Promise<SiteInfo> {
   }
 }
 
-/** Sites already asked for: a ticket's address does not change. */
+/** Sites already asked for: an address does not change. */
 const sites = new Map<string, string | undefined>();
 
-/** The ticket's local site (`crew wt url`), when the project's stack has one. */
-async function siteUrl(project: Project, ticket: number): Promise<string | undefined> {
+/** The local site of a ticket, or of the main folder (`crew wt url`), when the project's stack has one. */
+async function siteUrl(project: Project, ticket: number | "main"): Promise<string | undefined> {
   const key = `${project.path}#${ticket}`;
   if (sites.has(key)) return sites.get(key);
   const url = await new Promise<string | undefined>((done) =>
@@ -1054,7 +1059,8 @@ async function siteUrl(project: Project, ticket: number): Promise<string | undef
     ),
   );
   const site = url && /^https?:\/\//.test(url) ? url : undefined;
-  sites.set(key, site);
+  // The main folder may have none until its kit is updated: ask again then.
+  if (site || ticket !== "main") sites.set(key, site);
   return site;
 }
 

@@ -171,7 +171,11 @@ export class LaravelDevForgeStack extends BaseStack {
   override afterSync(dir: string, changed: string[], rebuild: boolean): AfterSync {
     const built = super.afterSync(dir, changed, rebuild);
     const migrations = changed.filter((f) => /^database\/migrations\/.+\.php$/.test(f)).length;
-    return { ...built, ...(migrations ? { migrations } : {}), site: `https://${this.conf.values.SITE_NAME || basename(this.conf.root)}.${this.domain}` };
+    return { ...built, ...(migrations ? { migrations } : {}), site: this.mainSiteUrl() };
+  }
+
+  mainSiteUrl(): string {
+    return `https://${this.conf.values.SITE_NAME || basename(this.conf.root)}.${this.domain}`;
   }
 
   siteUrl(n: string): string {

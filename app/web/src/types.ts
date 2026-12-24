@@ -73,6 +73,8 @@ export interface FolderState {
   expected: string;
   changed: number;
   behind: number;
+  /** The main folder's site, when the project keeps one. */
+  site?: string;
   /** crew sync: running now, and how the last one ended. */
   sync?: { running: boolean; last?: SyncResult & { at: string } };
 }

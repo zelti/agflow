@@ -82,6 +82,13 @@ export function runWorktree(args: string[], conf: KitConf, env: NodeJS.ProcessEn
       return smoke(stackFor(conf, env), n, mustExist(conf, n, ".agflow/crew ticket take"));
     }
     case "url": {
+      if (rest[0] === "main") {
+        const stack = stackFor(conf, env);
+        const site = stack.mainSiteUrl?.();
+        if (!site) throw new KitError(`The '${stack.name}' adapter keeps no site for the main folder.`);
+        console.log(site);
+        return 0;
+      }
       const n = checkNumber(rest[0]);
       const stack = stackFor(conf, env);
       if (!stack.siteUrl) throw new KitError(`The '${stack.name}' adapter has no local site.`);

@@ -23,6 +23,8 @@ export interface Stack {
   formatCheck?(n: string, dir: string, files: string[], out: Output): boolean;
   build?(n: string, dir: string, out: Output): boolean;
   siteUrl?(n: string): string;
+  /** The main folder's site (develop), when the stack keeps one: where merged work can be seen. */
+  mainSiteUrl?(): string | undefined;
   /**
    * Makes the worktree's site serve its current code (Go: rebuilds and restarts its forge app); returns
    * whether it worked. Undefined when the stack cannot start the app by itself (node: the agent runs the

@@ -8,7 +8,7 @@ import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import type { AutopilotItem, AutopilotRun, ItemState, Pool } from "../types.ts";
 
-const props = defineProps<{ run: AutopilotRun; branch?: string }>();
+const props = defineProps<{ run: AutopilotRun; branch?: string; site?: string }>();
 const emit = defineEmits<{ changed: [run: AutopilotRun] }>();
 
 const busy = ref(false);
@@ -165,10 +165,11 @@ const poolsLow = computed(() =>
     <div v-if="toLook.length" class="border-t-2 border-ink p-3">
       <h3 class="font-bold">{{ t("pilot.lookTitle") }}</h3>
       <p class="text-[0.86rem] text-ink-2">{{ t("pilot.lookHint", { branch: branch ?? "develop" }) }}</p>
-      <ul class="mt-2 flex flex-col gap-2">
-        <li v-for="item in toLook" :key="item.ticket">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="min-w-0 flex-1"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</span>
+      <a v-if="site" :href="site" target="_blank" rel="noopener" class="btn btn-ink mt-2">{{ t("project.developSite") }}</a>
+      <ul class="mt-3 flex flex-col">
+        <li v-for="item in toLook" :key="item.ticket" class="border-t border-ink/30 py-3 last:pb-0">
+          <p class="leading-snug [overflow-wrap:anywhere]"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</p>
+          <div class="mt-2 flex flex-wrap gap-2">
             <button type="button" class="btn btn-line" :disabled="busy" @click="call(`/items/${item.ticket}/looked`)">{{ t("pilot.looked") }}</button>
             <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = '')">{{ t("pilot.askFix") }}</button>
           </div>

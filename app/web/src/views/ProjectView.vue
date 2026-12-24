@@ -372,7 +372,7 @@ async function updateKit() {
           </form>
 
           <section class="mb-6" aria-labelledby="tickets-h">
-            <AutopilotRunView v-if="pilot" :run="pilot" :branch="folder?.expected" @changed="pilot = $event; loadTickets()" />
+            <AutopilotRunView v-if="pilot" :run="pilot" :branch="folder?.expected" :site="folder?.site" @changed="pilot = $event; loadTickets()" />
             <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
               <h2 id="tickets-h" class="sign text-[1.5rem]">{{ t("project.tickets") }}</h2>
               <button

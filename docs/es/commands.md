@@ -75,7 +75,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 | `wt list` | qué cuartos existen y en qué rama está cada uno |
 | `wt test 12` | corre los tests **de ese cuarto** contra **su propia** base de pruebas. Acepta opciones extra: `wt test 12 --filter=Presupuesto` |
 | `wt run 12 <comando>` | ejecuta cualquier comando **en el entorno de ese cuarto**: `wt run 12 php artisan migrate`, `wt run 12 pnpm run build`. Con Laravel hace por ti `forge run -C .worktrees/t12 …` |
-| `wt url 12 [--json]` | la dirección del sitio del ticket; `--json` agrega su dirección pública y si está publicado |
+| `wt url 12 [--json]` | la dirección del sitio del ticket; `--json` agrega su dirección pública y si está publicado. `wt url main`: el sitio de la carpeta principal (develop) |
 | `wt smoke 12` | antes de un merge: arranca la app del ticket con su código y revisa que su sitio responda sin error del servidor (no aplica a node, cuyo servidor de desarrollo arranca el agente) |
 | `wt publish 12` / `wt unpublish 12` | **Laravel con `tunnelHost`:** pone el sitio del ticket en internet detrás de tu contraseña de DevForge (`forge tunnel add … --protect`), para verlo desde el teléfono, o lo quita. `finish` también lo quita. Lo hace el usuario desde el panel ("Publicar para el teléfono"); los agentes no |
 

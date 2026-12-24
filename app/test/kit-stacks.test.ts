@@ -121,6 +121,7 @@ describe("go-phpdevforge", () => {
     const stack = stackFor(loadConf(root), process.env);
     expect(stack.afterSync!(root, ["main.go"], false)).toEqual({ ok: true, site: "https://shop.phpforge.dev" });
     expect(stack.afterSync!(root, ["go.sum"], false).ok).toBe(true);
+    expect(stack.mainSiteUrl!()).toBe("https://shop.phpforge.dev");
     expect(readFileSync(join(root, "steps"), "utf8")).toBe("b\ni\nb\n");
     const apps = readFileSync(join(root, "forge.log"), "utf8").split("\n").filter((l) => l.startsWith("app "));
     expect(apps).toEqual([`app start shop --type go --port 8100 -C ${root}`, `app start shop --type go --port 8100 -C ${root}`]);
@@ -135,6 +136,7 @@ describe("go-phpdevforge", () => {
     const off = project("ADAPTER=go-phpdevforge\nDEVELOP_SITE=false\nINSTALL_CMD=true\nBUILD_CMD=true\n");
     fakeForge(off);
     expect(stackFor(loadConf(off), process.env).afterSync!(off, [], true)).toEqual({ ok: true });
+    expect(stackFor(loadConf(off), process.env).mainSiteUrl!()).toBeUndefined();
     expect(readFileSync(join(broken, "forge.log"), "utf8") + readFileSync(join(off, "forge.log"), "utf8")).not.toContain("app start");
   });
 

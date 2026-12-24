@@ -65,8 +65,8 @@ export class GoDevForgeStack extends BaseStack {
   /** Install and build, then rebuild and restart the develop site. */
   override afterSync(dir: string, changed: string[], rebuild: boolean): AfterSync {
     const built = super.afterSync(dir, changed, rebuild);
-    if (!built.ok || !this.hasDevelopSite()) return built;
-    const site = `https://${this.developApp()}.${this.conf.values.FORGE_DOMAIN || "phpforge.dev"}`;
+    const site = this.mainSiteUrl();
+    if (!built.ok || !site) return built;
     if (exec(this.appStart(BaseStack.MAIN, dir), { cwd: this.conf.root, env: this.env, io: "inherit" }) !== 0) {
       process.stderr.write(
         `agflow: the develop site (forge app ${this.developApp()}) did not start. A project that is not a server can turn it off with "developSite": false in .agflow.json.\n`,
@@ -135,6 +135,10 @@ export class GoDevForgeStack extends BaseStack {
 
   teardown(n: string): boolean {
     return exec(["forge", "app", "rm", this.app(n)], { cwd: this.conf.root, env: this.env, io: "inherit" }) === 0;
+  }
+
+  mainSiteUrl(): string | undefined {
+    return this.hasDevelopSite() ? `https://${this.developApp()}.${this.conf.values.FORGE_DOMAIN || "phpforge.dev"}` : undefined;
   }
 
   siteUrl(n: string): string {
