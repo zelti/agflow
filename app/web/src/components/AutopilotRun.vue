@@ -16,9 +16,16 @@ const error = ref("");
 const armingStop = ref(false);
 /** The ticket being taken out, and the tickets that would go with it. */
 const removing = ref<{ ticket: number; with: number[] }>();
+/** The ticket about to be marked as looked at: it leaves the list, so it asks first. */
+const sureLooked = ref<number>();
 /** The ticket whose changes the user is writing, and the text. */
 const fixing = ref<number>();
 const fixText = ref("");
+
+async function markLooked(ticket: number) {
+  await call(`/items/${ticket}/looked`);
+  if (!error.value) sureLooked.value = undefined;
+}
 
 async function askFix(ticket: number) {
   await call(`/items/${ticket}/fix`, { text: fixText.value });
@@ -171,8 +178,16 @@ const poolsLow = computed(() =>
           <p class="leading-snug [overflow-wrap:anywhere]"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</p>
           <div class="mt-2 flex flex-wrap gap-2">
             <RouterLink :to="`/projects/${encodeURIComponent(run.project)}/tickets/${item.ticket}`" class="btn btn-line">{{ t("ticket.see") }}</RouterLink>
-            <button type="button" class="btn btn-line" :disabled="busy" @click="call(`/items/${item.ticket}/looked`)">{{ t("pilot.looked") }}</button>
-            <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = '')">{{ t("pilot.askFix") }}</button>
+            <button v-if="sureLooked !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(sureLooked = item.ticket), (fixing = undefined)">{{ t("pilot.looked") }}</button>
+            <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = ''), (sureLooked = undefined)">{{ t("pilot.askFix") }}</button>
+          </div>
+          <div v-if="sureLooked === item.ticket" role="alert" class="mt-2 border-2 border-must p-2 text-[0.9rem]">
+            <p class="font-bold">{{ t("pilot.lookedAsk", { n: item.ticket }) }}</p>
+            <p class="mt-1">{{ t("pilot.lookedHint") }}</p>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button type="button" class="btn btn-line" @click="sureLooked = undefined">{{ t("pilot.lookedLater") }}</button>
+              <button type="button" class="btn btn-ink" :disabled="busy" @click="markLooked(item.ticket)">{{ t("pilot.lookedGo") }}</button>
+            </div>
           </div>
           <div v-if="fixing === item.ticket" class="mt-2 flex flex-col gap-2">
             <label :for="`fix-${item.ticket}`" class="text-[0.9rem] font-bold">{{ t("pilot.fixLabel", { n: item.ticket }) }}</label>
