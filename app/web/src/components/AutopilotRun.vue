@@ -177,7 +177,7 @@ const poolsLow = computed(() =>
       <a v-if="site" :href="site" target="_blank" rel="noopener" class="btn btn-ink mt-2">{{ t("project.developSite") }}</a>
       <ul class="mt-3 flex flex-col">
         <li v-for="item in toLook" :key="item.ticket" class="border-t border-ink/30 py-3 last:pb-0">
-          <p class="leading-snug [overflow-wrap:anywhere]"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</p>
+          <RouterLink :to="`/projects/${encodeURIComponent(run.project)}/tickets/${item.ticket}`" class="block leading-snug underline decoration-1 underline-offset-4 [overflow-wrap:anywhere]"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</RouterLink>
           <div class="mt-2 flex flex-wrap gap-2">
             <RouterLink :to="`/projects/${encodeURIComponent(run.project)}/tickets/${item.ticket}`" class="btn btn-line">{{ t("ticket.see") }}</RouterLink>
             <button type="button" class="btn btn-line" :disabled="busy" @click="sureLooked = item.ticket">{{ t("pilot.looked") }}</button>
