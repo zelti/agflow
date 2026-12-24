@@ -50,6 +50,11 @@ const Config = z.object({
    * options that run another program (-exec, -toolexec) always ask, whatever the rules say.
    */
   allow: z.object({ worker: z.array(z.string().min(1)).optional() }).optional(),
+  /**
+   * hosts: names the panel answers to behind your own HTTPS reverse proxy, e.g. "agflow.example.test". Set, the
+   * panel also listens on dataDir()/web/web.sock for that proxy. Read when the service starts.
+   */
+  web: z.object({ hosts: z.array(z.string().regex(/^[a-z0-9.-]+$/)).optional() }).optional(),
 });
 
 /** The kit steps a worker runs on its own ticket and worktree, and Go commands that only build, test or format. */

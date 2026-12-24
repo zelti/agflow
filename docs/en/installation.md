@@ -143,6 +143,39 @@ To update the kit alone, without touching any project: `./install-kit.sh`. To go
 
 **herdr**, and the panel on HTTPS. See [the phone's terminal](commands.md#the-phones-terminal).
 
+### Optional: the panel under your own domain
+
+Besides Tailscale, the panel can sit behind your own HTTPS reverse proxy. List the names it may answer to in `~/.config/agflow/config.json` and restart the service:
+
+```json
+{ "web": { "hosts": ["agflow.phpforge.dev"] } }
+```
+
+The panel then also listens on `~/.local/share/agflow/web/web.sock`, with the same login. Share that folder with the proxy, **never the one above it**: `agflow.sock` lives there and asks for no password. The proxy must keep `Host`, set `X-Forwarded-Proto`, and add the client's address at the end of `X-Forwarded-For`.
+
+**With PHP DevForge**, whose Apache only talks to its own containers, a small container passes the traffic on. Add it to DevForge's `docker-compose.local.yml`:
+
+```yaml
+services:
+  agflowdev:
+    image: alpine/socat:latest
+    container_name: agflowdev
+    user: "1000:1000"   # yours: id -u, id -g
+    command: TCP-LISTEN:7777,fork,reuseaddr UNIX-CONNECT:/run/agflow/web.sock
+    volumes:
+      - type: bind
+        source: ${HOME}/.local/share/agflow/web
+        target: /run/agflow
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+```
+
+Then, with agflow already restarted (it creates the shared folder), from DevForge's folder: `docker compose up -d --no-deps agflowdev` and `echo agflowdev:7777 > custom/proxy/agflow`. The panel opens at `https://agflow.<your dev domain>`; the phone must resolve that name to this PC and trust DevForge's certificate. It is a new address, so sign in, install the app, and register notifications and the fingerprint again there.
+
 ### Operating system
 
 Built and tested on **Linux**. On Windows, use **WSL**. macOS isn't supported yet: it ships bash 3.2 and lacks `flock`, `sha1sum` and GNU `stat`. Those are small fixes, not done yet. See the [FAQ](faq.md).

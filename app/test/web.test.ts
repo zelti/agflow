@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,10 +23,10 @@ const push: Push = {
   notify: async () => ({ sent: 0, removed: 0 }),
 };
 
-async function setup() {
+async function setup(proxyHosts?: string[]) {
   const auth = new FileAuth({ filePath: join(dir, `auth-${Math.random()}.json`) });
   await auth.setPassword("correct horse battery");
-  return createWebApp({ api, auth, push, staticDir });
+  return createWebApp({ api, auth, push, staticDir, ...(proxyHosts ? { proxyHosts } : {}) });
 }
 const req = (path: string, init: RequestInit & { host?: string } = {}) =>
   new Request(`http://127.0.0.1:7777${path}`, { ...init, headers: { host: init.host ?? "127.0.0.1:7777", ...(init.headers as Record<string, string>) } });
@@ -85,4 +85,33 @@ test("static files: hashed assets are immutable, other paths get index.html, no 
   expect(await route.text()).toContain("<title>agflow</title>");
   const traversal = await app.fetch(req("/../../etc/passwd"));
   expect(await traversal.text()).toContain("<title>agflow</title>");
+});
+
+describe("behind the user's own reverse proxy", () => {
+  const host = "agflow.example.test";
+  const https = { "x-forwarded-proto": "https" };
+
+  test("only the configured names answer, and plain HTTP goes to HTTPS", async () => {
+    const app = await setup([host]);
+    expect((await app.fetch(req("/api/auth", { host, headers: https }))).status).toBe(200);
+    for (const other of ["evil.example.test", "127.0.0.1", "pc.tail1.ts.net"]) {
+      expect((await app.fetch(req("/api/auth", { host: other, headers: https }))).status).toBe(421);
+    }
+    const plain = await app.fetch(req("/projects/x?a=1", { host }));
+    expect(plain.status).toBe(308);
+    expect(plain.headers.get("location")).toBe(`https://${host}/projects/x?a=1`);
+    expect((await (await setup()).fetch(req("/api/auth", { host, headers: https }))).status).toBe(421);
+  });
+
+  test("made-up client headers do not get around the lockout", async () => {
+    const app = await setup([host]);
+    const bad = (i: number, from: string) =>
+      app.fetch(req("/api/auth/login", {
+        method: "POST", host, body: JSON.stringify({ password: "nope" }),
+        headers: { ...https, "x-forwarded-for": `10.0.0.${i}, ${from}`, "tailscale-user-login": `someone${i}` },
+      }));
+    for (let i = 0; i < 4; i++) expect((await bad(i, "192.168.0.9")).status).toBe(401);
+    expect((await bad(9, "192.168.0.9")).status).toBe(429);
+    expect((await bad(9, "192.168.0.10")).status).toBe(401);
+  });
 });

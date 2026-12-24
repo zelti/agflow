@@ -1,5 +1,6 @@
 // The web app's server: the same API as the CLI socket, under /api, behind a login; plus the built web files.
-// Listens on 127.0.0.1 only. Remote access goes through `tailscale serve` (HTTPS, only the user's devices).
+// Listens on 127.0.0.1 only. Remote access goes through `tailscale serve` (HTTPS, only the user's devices), or
+// through the user's own reverse proxy, which talks to a second listener on a Unix socket (config.json "web.hosts").
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -26,6 +27,8 @@ export interface WebDeps {
   staticDir: string | undefined;
   /** The phone's terminal over herdr (off until `agflow terminal enable`). */
   terminal?: { access: TerminalAccess; herdr: Herdr };
+  /** Set on the listener behind the user's own reverse proxy: the only names it answers to. */
+  proxyHosts?: string[];
 }
 
 /** Hosts the web app may be reached at: loopback and Tailscale's MagicDNS names. Stops DNS-rebinding attacks. */
@@ -41,7 +44,9 @@ function secure(c: Context): boolean {
   return c.req.header("x-forwarded-proto") === "https" || host.endsWith(".ts.net");
 }
 
-function clientKey(c: Context): string {
+function clientKey(c: Context, proxied: boolean): string {
+  // A proxy adds the address it saw at the end; anything before it, and Tailscale's header, the client can make up.
+  if (proxied) return c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() || "proxy";
   // Behind tailscale serve every request comes from loopback; it identifies the user and device in headers.
   return c.req.header("tailscale-user-login") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 }
@@ -85,11 +90,17 @@ const TYPES: Record<string, string> = {
 };
 
 export function createWebApp(deps: WebDeps): Hono {
-  const { auth, push } = deps;
+  const { auth, push, proxyHosts } = deps;
   const app = new Hono();
 
   app.use("*", async (c, next) => {
-    if (!allowedHost(c.req.header("host"))) return c.text("unknown host", 421);
+    const host = c.req.header("host");
+    if (proxyHosts ? !proxyHosts.includes((host ?? "").replace(/:\d+$/, "").toLowerCase()) : !allowedHost(host)) return c.text("unknown host", 421);
+    // The proxy may also answer on plain HTTP: the password and the cookie must not travel there.
+    if (proxyHosts && !secure(c)) {
+      const url = new URL(c.req.url);
+      return c.redirect(`https://${host!.replace(/:\d+$/, "")}${url.pathname}${url.search}`, 308);
+    }
     await next();
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value);
   });
@@ -105,7 +116,7 @@ export function createWebApp(deps: WebDeps): Hono {
 
   app.post("/api/auth/login", async (c) => {
     const { password } = LoginBody.parse(await c.req.json());
-    const result = await auth.login(password, clientKey(c));
+    const result = await auth.login(password, clientKey(c, proxyHosts !== undefined));
     if (!result.ok) {
       const status = result.reason === "locked" ? 429 : result.reason === "no-password" ? 409 : 401;
       if (result.retryAfterSeconds) c.header("retry-after", String(result.retryAfterSeconds));

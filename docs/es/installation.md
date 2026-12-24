@@ -143,6 +143,39 @@ Para actualizar solo el kit, sin tocar ningún proyecto: `./install-kit.sh`. Par
 
 **herdr**, y el panel por HTTPS. Mira [la terminal del teléfono](commands.md#la-terminal-del-teléfono).
 
+### Opcional: el panel con tu propio dominio
+
+Además de Tailscale, el panel puede ir detrás de tu propio proxy HTTPS. Anota los nombres a los que puede responder en `~/.config/agflow/config.json` y reinicia el servicio:
+
+```json
+{ "web": { "hosts": ["agflow.phpforge.dev"] } }
+```
+
+El panel escucha entonces también en `~/.local/share/agflow/web/web.sock`, con el mismo login. Comparte esa carpeta con el proxy, **nunca la de arriba**: ahí está `agflow.sock`, que no pide contraseña. El proxy debe conservar `Host`, poner `X-Forwarded-Proto` y agregar la dirección del cliente al final de `X-Forwarded-For`.
+
+**Con PHP DevForge**, cuyo Apache solo habla con sus propios contenedores, un contenedor pequeño reenvía el tráfico. Agrégalo al `docker-compose.local.yml` de DevForge:
+
+```yaml
+services:
+  agflowdev:
+    image: alpine/socat:latest
+    container_name: agflowdev
+    user: "1000:1000"   # los tuyos: id -u, id -g
+    command: TCP-LISTEN:7777,fork,reuseaddr UNIX-CONNECT:/run/agflow/web.sock
+    volumes:
+      - type: bind
+        source: ${HOME}/.local/share/agflow/web
+        target: /run/agflow
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+```
+
+Luego, con agflow ya reiniciado (crea la carpeta compartida), desde la carpeta de DevForge: `docker compose up -d --no-deps agflowdev` y `echo agflowdev:7777 > custom/proxy/agflow`. El panel abre en `https://agflow.<tu dominio de desarrollo>`; el teléfono debe resolver ese nombre a este PC y confiar en el certificado de DevForge. Es una dirección nueva: ahí hay que iniciar sesión, instalar la app y registrar las notificaciones y la huella otra vez.
+
 ### Sistema operativo
 
 Hecho y probado en **Linux**. En Windows, usa **WSL**. macOS todavía no es compatible: trae bash 3.2 y le faltan `flock`, `sha1sum` y el `stat` de GNU. Son arreglos pequeños que aún no están hechos. Ver [preguntas](faq.md).

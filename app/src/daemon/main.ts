@@ -163,10 +163,12 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   // Pause a run when its pool runs out or the safety brake trips (config.json "brake" overrides the defaults).
   let brake = DEFAULT_BRAKE;
   let pushLanguage: keyof typeof PUSH_TEXT = "es";
+  let proxyHosts: string[] = [];
   try {
     const config = loadConfig();
     brake = { ...DEFAULT_BRAKE, ...config.brake };
     pushLanguage = config.language ?? "es";
+    proxyHosts = config.web?.hosts ?? [];
   } catch (error) {
     console.error(`agflow: ${error instanceof Error ? error.message : error}; using the default safety brake`);
   }
@@ -210,8 +212,28 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
 
   const port = options.port ?? 7777;
   const staticDir = webDir();
-  const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp({ api: app, auth, push, staticDir, terminal }).fetch, idleTimeout: 0 });
+  const webDeps = { api: app, auth, push, staticDir, terminal };
+  const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp(webDeps).fetch, idleTimeout: 0 });
   console.log(`web app on http://127.0.0.1:${port}${staticDir ? "" : " (not built yet: pnpm --dir app/web build)"}`);
+  // The user's reverse proxy gets its own folder to share: the CLI socket next to it needs no password.
+  const proxyDir = join(dataDir(), "web");
+  const proxySocket = join(proxyDir, "web.sock");
+  rmSync(proxySocket, { force: true });
+  let proxyWeb: { stop(force?: boolean): Promise<void> } | undefined;
+  if (proxyHosts.length) {
+    mkdirSync(proxyDir, { recursive: true, mode: 0o700 });
+    const proxyApp = createWebApp({ ...webDeps, proxyHosts });
+    proxyWeb = Bun.serve({
+      unix: proxySocket,
+      fetch(request, server) {
+        // No idleTimeout option on a Unix socket: without this, a request that takes 10 seconds is cut.
+        server.timeout(request, 0);
+        return proxyApp.fetch(request);
+      },
+    });
+    chmodSync(proxySocket, 0o600);
+    console.log(`web app for ${proxyHosts.join(", ")} on socket ${proxySocket}`);
+  }
   if (!auth.hasPassword()) console.log("No password yet: the web app stays locked until you run: agflow password");
   if (options.tailscale) publishOnTailnet(port, options.tailscalePort ?? 8443);
 
@@ -247,6 +269,8 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     await manager.closeAll();
     await server.stop(true);
     await web.stop(true);
+    await proxyWeb?.stop(true);
+    rmSync(proxySocket, { force: true });
     store.close();
     rmSync(socket, { force: true });
     process.exit(0);
