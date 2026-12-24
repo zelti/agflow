@@ -195,13 +195,12 @@ describe("syncProject and in-process checkProjectUpdate", () => {
     expect(after.output).toBe("Up to date.");
   });
 
-  test("a renamed adapter gets its new name in the conf", () => {
+  test("an adapter's former name is refused with the name to use, and the conf is left alone", () => {
     rmSync(join(repoDir, ".agflow.conf"));
-    writeFileSync(join(repoDir, ".agflow.json"), JSON.stringify({ adapter: "go", board: "local", siteName: "proj" }), "utf8");
-    const res = syncProject(repoDir, { kitSrc: REPO_ROOT });
-    expect(res.exitCode).toBe(0);
-    expect(JSON.parse(readFileSync(join(repoDir, ".agflow.json"), "utf8")).adapter).toBe("go-phpdevforge");
-    expect(res.notes.some((n) => n.includes("is now called 'go-phpdevforge'"))).toBe(true);
+    const conf = JSON.stringify({ adapter: "go", board: "local", siteName: "proj" });
+    writeFileSync(join(repoDir, ".agflow.json"), conf, "utf8");
+    expect(() => syncProject(repoDir, { kitSrc: REPO_ROOT })).toThrow(`the adapter 'go' is now called 'go-phpdevforge': set "adapter": "go-phpdevforge" in .agflow.json`);
+    expect(readFileSync(join(repoDir, ".agflow.json"), "utf8")).toBe(conf);
   });
 
   test("handles boost.json projects and rejects invalid AGENT_SETUP", () => {

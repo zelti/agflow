@@ -11,14 +11,23 @@ export const STACKS: Record<string, (conf: KitConf, env: NodeJS.ProcessEnv) => S
   "go-phpdevforge": (conf, env) => new GoDevForgeStack(conf, env),
 };
 
-/** Adapters that changed name, old → new: a conf with the old name still works, and the kit update rewrites it. */
-export const RENAMED_ADAPTERS: Record<string, string> = { go: "go-phpdevforge" };
+/** Adapters that changed name, old → new. Only for the error message: the old name is not taken as the new one
+ * (it may become an adapter of its own), so the project changes its conf. */
+export const FORMER_ADAPTERS: Record<string, string> = { go: "go-phpdevforge" };
+
+/** The error for an adapter name that does not exist. */
+export function unknownAdapter(name: string): string {
+  const now = FORMER_ADAPTERS[name];
+  return now
+    ? `agflow: the adapter '${name}' is now called '${now}': set "adapter": "${now}" in .agflow.json (ADAPTER=${now} in .agflow.conf).`
+    : `agflow: adapter '${name}' not found (adapters: ${Object.keys(STACKS).join(", ")}).`;
+}
 
 /** The project's stack adapter (ADAPTER in .agflow.conf). */
 export function stackFor(conf: KitConf, env: NodeJS.ProcessEnv = process.env): Stack {
-  const name = RENAMED_ADAPTERS[conf.get("ADAPTER")] ?? conf.get("ADAPTER");
+  const name = conf.get("ADAPTER");
   const make = STACKS[name];
-  if (!make) throw new KitError(`agflow: adapter '${name}' not found (adapters: ${Object.keys(STACKS).join(", ")}).`);
+  if (!make) throw new KitError(unknownAdapter(name));
   const overrides = conf.functions.filter((f) => f.startsWith("af_"));
   if (overrides.length) {
     throw new KitError(
