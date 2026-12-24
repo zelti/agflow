@@ -7,6 +7,7 @@ import { driverFor, type AgentDriver } from "./agents/index.ts";
 import { gateWithGuard } from "./gate.ts";
 import type { Store } from "./store.ts";
 import { AGENTS } from "../shared/agents.ts";
+import { sessionTitle } from "../shared/session-title.ts";
 import { policy } from "../shared/roles.ts";
 import {
   type ModelChoice,
@@ -255,6 +256,7 @@ export class Session {
     if (!connection?.alive || !sessionId) return Promise.reject(new Error(`session ${this.info.id} is not running`));
     if (this.turn) return Promise.reject(new Error(`session ${this.info.id} is busy; wait for the turn to end or cancel it`));
     const first = !this.store.events(this.info.id).some((e) => e.event.type === "turn-end");
+    if (!this.info.title && shown.type === "user") this.info.title = sessionTitle(shown.text);
     this.emit(shown);
     this.setState("running");
     const firstNote = FIRST_NOTE[this.info.role];

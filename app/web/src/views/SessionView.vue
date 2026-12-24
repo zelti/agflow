@@ -306,7 +306,7 @@ function toolSign(status?: string) {
 </script>
 
 <template>
-  <TopBar :back="info ? `/projects/${encodeURIComponent(info.project)}` : '/'" :title="info ? where(info) : id" :sub="info ? `${t(`role.${info.role}`)} · ${AGENTS[info.choice.agent].shortLabel} ${modelLabel(info.choice.model)}` : undefined">
+  <TopBar :back="info ? `/projects/${encodeURIComponent(info.project)}` : '/'" :title="info ? where(info) : id" :sub="info ? `${info.title ? `${info.title} · ` : ''}${t(`role.${info.role}`)} · ${AGENTS[info.choice.agent].shortLabel} ${modelLabel(info.choice.model)}` : undefined">
     <button v-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" @click="release">
       <Icon name="release" />
     </button>

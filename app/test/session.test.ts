@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { SessionManager } from "../src/daemon/manager.ts";
 import { agflowLaunch } from "../src/daemon/session.ts";
 import { Store } from "../src/daemon/store.ts";
+import { sessionTitle } from "../src/shared/session-title.ts";
 import type { ModelChoice, StoredEvent } from "../src/shared/types.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "agflow-session-"));
@@ -55,6 +56,23 @@ test("one session that may change files per folder; read-only sessions run besid
   await manager.allowChanges(chat.id);
   expect(manager.require(chat.id).info.role).toBe("free");
   expect(manager.start({ project: "p", role: "worker", cwd: dir, choice })).rejects.toThrow(/may already change files/);
+});
+
+test("a session's title is its first message, and the folder lock names the session that holds it", async () => {
+  const { manager } = setup();
+  const free = await manager.start({ project: "p", role: "free", cwd: dir, choice });
+  await manager.require(free.id).prompt("\n  Fix   the go adapter\nin parental-guard");
+  await manager.require(free.id).prompt("and now the docs");
+  expect(manager.require(free.id).info.title).toBe("Fix the go adapter");
+  expect(manager.start({ project: "p", role: "coordinator", cwd: dir, choice })).rejects.toThrow(
+    `the session "Fix the go adapter" (free, agy/gemini-4-hydrogen-medium, ${free.id}) may already change files in ${dir}; close it first, from the panel or with: agflow release ${free.id}`,
+  );
+});
+
+test("sessionTitle keeps the first non-empty line, shortened", () => {
+  expect(sessionTitle("")).toBeUndefined();
+  expect(sessionTitle(" \n\t")).toBeUndefined();
+  expect(sessionTitle("a".repeat(70))).toBe(`${"a".repeat(59)}…`);
 });
 
 test("read-only sessions refuse edits without asking the user, and set AGFLOW mode default", async () => {
