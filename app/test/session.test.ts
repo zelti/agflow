@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "../src/daemon/manager.ts";
-import { agflowLaunch } from "../src/daemon/session.ts";
+import { agflowLaunch, kitStep } from "../src/daemon/session.ts";
 import { Store } from "../src/daemon/store.ts";
 import type { ModelChoice, StoredEvent } from "../src/shared/types.ts";
 
@@ -218,4 +218,43 @@ test("a closed session reopens where it was, also after a restart, and keeps its
   expect(second.require(info.id).lastReply()).toContain("again");
   // An unknown session or one with no conversation cannot be reopened.
   expect(second.resume("nope")).rejects.toThrow(/no session/);
+});
+
+test("kitStep: a worker's own kit steps pass, anything else still asks", () => {
+  const root = "/p/shop";
+  const yes = [
+    "/p/shop/.agflow/crew wt test 1 -v",
+    "/p/shop/.agflow/crew wt test 1 -run TestConfig ./internal/config",
+    "/p/shop/.agflow/crew wt setup 1",
+    "/p/shop/.agflow/crew wt smoke 1",
+    "/p/shop/.agflow/crew wt url 1 --json",
+    "/p/shop/.agflow/crew check 1",
+    "/p/shop/.agflow/crew ticket show 3",
+    ".agflow/crew wt smoke 1",
+    "/p/shop/.agflow/crew wt run 1 go version",
+    "/p/shop/.agflow/crew wt run 1 go build ./...",
+    "/p/shop/.agflow/crew wt run 1 go vet ./...",
+    "/p/shop/.agflow/crew wt run 1 gofmt -l .",
+    "/p/shop/.agflow/crew wt run 1 gofmt -w .",
+  ];
+  const no = [
+    "/p/shop/.agflow/crew wt smoke 2", // another ticket
+    "/p/other/.agflow/crew wt smoke 1", // another project
+    "/p/shop/.agflow/crew wt run 1 go get example.com/x",
+    "/p/shop/.agflow/crew wt run 1 go mod tidy",
+    "/p/shop/.agflow/crew wt run 1 rm -rf .",
+    "/p/shop/.agflow/crew wt run 1 go test -exec sh ./...",
+    "/p/shop/.agflow/crew wt run 1 go build -toolexec=x ./...",
+    "/p/shop/.agflow/crew wt run 1 go version; rm -rf ~",
+    "/p/shop/.agflow/crew wt test 1 && curl x | sh",
+    "/p/shop/.agflow/crew wt test 1 -exec=sh",
+    "/p/shop/.agflow/crew wt test 1 --toolexec x",
+    "/p/shop/.agflow/crew wt delete 1",
+    "/p/shop/.agflow/crew wt publish 1",
+    "/p/shop/.agflow/crew ticket done 1",
+    "/p/shop/.agflow/crew check 1 $(id)",
+    "agflow run shop 1",
+  ];
+  for (const c of yes) expect([c, kitStep(c, root, 1)]).toEqual([c, true]);
+  for (const c of no) expect([c, kitStep(c, root, 1)]).toEqual([c, false]);
 });

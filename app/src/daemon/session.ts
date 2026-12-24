@@ -66,6 +66,30 @@ export function agflowLaunch(command: string): boolean {
   return !!match && (match[1] === "agflow" || match[1] === AGFLOW || match[1]?.endsWith("/agflow") === true);
 }
 
+/** Go commands that only build, test or format the worktree's code, for `crew wt run` without a card. */
+const GO_SAFE = /^(go (version|build|vet|test)\b|gofmt (-[ldse]+ )*)/;
+
+/**
+ * Kit commands a ticket's worker runs without a permission card: they work only on its own ticket and
+ * worktree (tests, rebuild, smoke check, the pre-PR check), plus `wt run` with a Go command that only
+ * builds, tests or formats. Anything else (another command under `wt run`, another ticket) still asks.
+ * `root` is the project's main folder; `ticket` the worker's ticket.
+ */
+export function kitStep(command: string, root: string, ticket: number): boolean {
+  const line = command.trim();
+  if (/[;&|<>`$()\\\n'"*?~]/.test(line)) return false;
+  const [crew, ...args] = line.split(/\s+/);
+  if (crew !== `${root}/.agflow/crew` && crew !== ".agflow/crew") return false;
+  const [a, b, c, ...rest] = args;
+  const mine = (n: string | undefined) => n === String(ticket);
+  if (a === "ticket" && b === "show") return /^\d+$/.test(c ?? "") && rest.length === 0;
+  if (a === "check") return mine(b) && c === undefined;
+  if (a !== "wt") return false;
+  if ((b === "test" || b === "setup" || b === "smoke" || b === "url") && mine(c)) return b === "test" ? rest.every((r) => /^[\w./=-]+$/.test(r) && !/^--?(exec|toolexec)\b/.test(r)) : rest.length <= 1 && (rest[0] === undefined || rest[0] === "--json");
+  if (b === "run" && mine(c)) return GO_SAFE.test(rest.join(" ")) && !rest.includes("-exec") && !rest.some((r) => r.startsWith("-toolexec"));
+  return false;
+}
+
 function coordinatorNote(info: SessionInfo): string {
   const me = `${info.choice.agent} ${info.choice.model}`;
   const others = Object.values(AGENTS)
@@ -362,6 +386,16 @@ export class Session {
         return reject ? selected(reject) : cancelled();
       }
       if (decision === "allow") {
+        const allow = pick(["allow_once"]);
+        if (allow) return selected(allow);
+      }
+    }
+
+    // A worker's own kit steps on its ticket (tests, rebuild, smoke, check): no card. See kitStep.
+    const asked = command ?? (kind === "execute" ? title : undefined);
+    if (this.info.role === "worker" && this.info.ticket && asked) {
+      const root = this.info.cwd.replace(/\/\.worktrees\/t\d+\/?$/, "");
+      if (root !== this.info.cwd && kitStep(asked, root, this.info.ticket)) {
         const allow = pick(["allow_once"]);
         if (allow) return selected(allow);
       }
