@@ -21,9 +21,8 @@ defineProps<{ session: SessionInfo }>();
     <span class="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 pr-2">
     <span class="min-w-0 flex-1">
       <span class="block truncate text-[1.05rem] font-bold">{{ where(session) }}</span>
-      <span v-if="session.title" class="block truncate text-[0.95rem]">{{ session.title }}</span>
       <span class="block text-[0.88rem] leading-snug text-ink-2 sm:truncate">
-        {{ t(`role.${session.role}`) }} · <span class="max-sm:hidden">{{ `${AGENTS[session.choice.agent].shortLabel}\u00a0` }}</span>{{ modelLabel(session.choice.model) }}
+        <span class="font-mono">{{ session.id }}</span> · {{ t(`role.${session.role}`) }} · <span class="max-sm:hidden">{{ `${AGENTS[session.choice.agent].shortLabel}\u00a0` }}</span>{{ modelLabel(session.choice.model) }}
       </span>
     </span>
     <span class="shrink-0 text-right">

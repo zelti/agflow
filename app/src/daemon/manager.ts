@@ -116,8 +116,8 @@ export class SessionManager {
     const holder = this.locks.get(folder);
     if (!holder) return;
     const info = this.live.get(holder)?.info ?? this.store.getSession(holder);
-    const what = info ? `${info.title ? `"${info.title}" ` : ""}(${info.role}, ${info.choice.agent}/${info.choice.model}, ${holder})` : holder;
-    throw new Error(`the session ${what} may already change files in ${folder}; close it first, from the panel or with: agflow release ${holder}`);
+    const what = info ? ` (${info.role}, ${info.choice.agent})` : "";
+    throw new Error(`session ${holder}${what} may already change files in ${folder}; close it first`);
   }
 
   get(id: string): Session | undefined {
