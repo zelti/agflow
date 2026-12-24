@@ -13,6 +13,12 @@ const props = defineProps<{ name: string; n: string }>();
 const ticket = ref<TicketDetail>();
 const site = ref<string>();
 const error = ref("");
+/** Changes asked for on a merged ticket: the form, its text, and the ticket they became. */
+const fixing = ref(false);
+const fixText = ref("");
+const sending = ref(false);
+const fixError = ref("");
+const fixed = ref<{ ticket: number; building: boolean }>();
 const project = computed(() => `/projects/${encodeURIComponent(props.name)}`);
 
 watch(
@@ -22,6 +28,8 @@ watch(
     ticket.value = undefined;
     site.value = undefined;
     error.value = "";
+    fixing.value = false;
+    fixed.value = undefined;
     void api.get<SiteInfo>(`${base}/site`).then((s) => (site.value = (s.published && s.publicUrl) || s.url || undefined), () => {});
     try {
       ticket.value = await api.get<TicketDetail>(base);
@@ -31,6 +39,20 @@ watch(
   },
   { immediate: true },
 );
+
+async function askFix() {
+  sending.value = true;
+  fixError.value = "";
+  try {
+    fixed.value = await api.post(`${project.value}/tickets/${encodeURIComponent(props.n)}/fix`, { text: fixText.value });
+    fixing.value = false;
+    fixText.value = "";
+  } catch (e) {
+    fixError.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    sending.value = false;
+  }
+}
 
 const when = (at: string) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 </script>
@@ -45,6 +67,21 @@ const when = (at: string) => new Date(at).toLocaleString([], { dateStyle: "mediu
       <div class="mt-3 flex flex-wrap gap-2">
         <a v-if="site" :href="site" target="_blank" rel="noopener" class="btn btn-ink">{{ t("session.site") }}</a>
         <RouterLink v-if="ticket.plan" to="#plan" replace class="btn btn-line">{{ t("ticket.goPlan") }}</RouterLink>
+        <button v-if="ticket.merged && !fixing" type="button" class="btn btn-line" @click="fixing = true">{{ t("pilot.askFix") }}</button>
+      </div>
+      <form v-if="fixing" class="mt-3 flex flex-col gap-2 border-[3px] border-ink bg-white p-3" @submit.prevent="askFix">
+        <label for="fix" class="font-bold">{{ t("pilot.fixLabel", { n }) }}</label>
+        <textarea id="fix" v-model="fixText" rows="4" maxlength="4000" class="field w-full" :placeholder="t('pilot.fixHint')" />
+        <p v-if="fixError" role="alert" class="border-2 border-stop p-2 text-[0.9rem]">{{ fixError }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-ink" :disabled="sending || !fixText.trim()">{{ t("pilot.fixGo") }}</button>
+          <button type="button" class="btn btn-line" @click="fixing = false">{{ t("suggest.cancel") }}</button>
+        </div>
+      </form>
+      <div v-if="fixed" role="status" class="mt-3 border-[3px] border-ink bg-white p-3">
+        <p class="font-bold">{{ t("ticket.fixed", { n: fixed.ticket }) }}</p>
+        <p class="mt-1 text-[0.92rem]">{{ t(fixed.building ? "ticket.fixedBuilding" : "ticket.fixedWaits") }}</p>
+        <RouterLink :to="project" class="btn btn-line mt-2">{{ t("ticket.goProject") }}</RouterLink>
       </div>
 
       <section class="mt-5 border-[3px] border-ink bg-white" aria-labelledby="request-h">

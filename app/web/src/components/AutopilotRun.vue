@@ -2,6 +2,7 @@
 // A project's autopilot run: how far it got, why it paused, and each ticket with what the user can do about it.
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import SignIcon from "./SignIcon.vue";
 import type { Sign } from "./SignIcon.vue";
 import { api } from "../api.ts";
@@ -24,7 +25,8 @@ const fixText = ref("");
 
 async function markLooked(ticket: number) {
   await call(`/items/${ticket}/looked`);
-  if (!error.value) sureLooked.value = undefined;
+  // Closed on an error too: the message shows on the card.
+  sureLooked.value = undefined;
 }
 
 async function askFix(ticket: number) {
@@ -178,17 +180,19 @@ const poolsLow = computed(() =>
           <p class="leading-snug [overflow-wrap:anywhere]"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</p>
           <div class="mt-2 flex flex-wrap gap-2">
             <RouterLink :to="`/projects/${encodeURIComponent(run.project)}/tickets/${item.ticket}`" class="btn btn-line">{{ t("ticket.see") }}</RouterLink>
-            <button v-if="sureLooked !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(sureLooked = item.ticket), (fixing = undefined)">{{ t("pilot.looked") }}</button>
-            <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = ''), (sureLooked = undefined)">{{ t("pilot.askFix") }}</button>
+            <button type="button" class="btn btn-line" :disabled="busy" @click="sureLooked = item.ticket">{{ t("pilot.looked") }}</button>
+            <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = '')">{{ t("pilot.askFix") }}</button>
           </div>
-          <div v-if="sureLooked === item.ticket" role="alert" class="mt-2 border-2 border-must p-2 text-[0.9rem]">
-            <p class="font-bold">{{ t("pilot.lookedAsk", { n: item.ticket }) }}</p>
-            <p class="mt-1">{{ t("pilot.lookedHint") }}</p>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <button type="button" class="btn btn-line" @click="sureLooked = undefined">{{ t("pilot.lookedLater") }}</button>
-              <button type="button" class="btn btn-ink" :disabled="busy" @click="markLooked(item.ticket)">{{ t("pilot.lookedGo") }}</button>
-            </div>
-          </div>
+          <ConfirmDialog
+            v-if="sureLooked === item.ticket"
+            :title="t('pilot.lookedAsk', { n: item.ticket })"
+            :text="t('pilot.lookedHint')"
+            :no="t('pilot.lookedLater')"
+            :yes="t('pilot.lookedGo')"
+            :busy="busy"
+            @no="sureLooked = undefined"
+            @yes="markLooked(item.ticket)"
+          />
           <div v-if="fixing === item.ticket" class="mt-2 flex flex-col gap-2">
             <label :for="`fix-${item.ticket}`" class="text-[0.9rem] font-bold">{{ t("pilot.fixLabel", { n: item.ticket }) }}</label>
             <textarea :id="`fix-${item.ticket}`" v-model="fixText" rows="3" class="field w-full" :placeholder="t('pilot.fixHint')" />

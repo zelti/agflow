@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import type { Board, ProjectRegistry } from "../shared/contracts.ts";
+import type { Board, ProjectRegistry, Ticket } from "../shared/contracts.ts";
 import { AGENT_KINDS, ROLES, type ModelChoice, type Pool, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 import { policy } from "../shared/roles.ts";
 import { driverFor } from "./agents/index.ts";
@@ -31,7 +31,7 @@ import {
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
-import { Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
+import { DONE_STATES, Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
 import type { AutopilotNotice } from "../shared/autopilot.ts";
 import type { SyncResult } from "../shared/sync.ts";
 import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
@@ -51,6 +51,7 @@ export interface ServerDeps {
   /** Checks the autopilot's per-ticket time limit on a clock (the daemon; not the tests). */
 }
 
+const FixBody = z.object({ text: z.string().trim().min(1).max(4000) });
 const StartBody = z.object({
   project: z.string(),
   role: z.enum(ROLES),
@@ -506,11 +507,16 @@ export function createApp(deps: ServerDeps): Hono {
 
   app.post("/sessions", async (c) => c.json(await startSession(StartBody.parse(await c.req.json()))));
 
+  /** A GitHub issue stays open until it is published: then the board's summary says which are merged. */
+  const isMerged = async (project: Project, ticket: Ticket): Promise<boolean> =>
+    DONE_STATES.has(ticket.state) || (await board.summary(project).then((b) => b.ready.includes(ticket.number), () => false));
+
   /** What a ticket asks for, its plan and its comments: for the user to judge the plan or the finished work. */
   app.get("/projects/:name/tickets/:n", async (c) => {
     const project = await requireProject(projects, c.req.param("name"));
     const number = z.coerce.number().int().positive().parse(c.req.param("n"));
-    return c.json(ticketDetail(await board.show(project, number), manager.store.getPlan(project.name, number)));
+    const ticket = await board.show(project, number);
+    return c.json({ ...ticketDetail(ticket, manager.store.getPlan(project.name, number)), merged: await isMerged(project, ticket) });
   });
 
   /** The ticket's local site, and its public address when the project has a tunnel for worktrees. */
@@ -791,23 +797,46 @@ export function createApp(deps: ServerDeps): Hono {
     const body = z.object({ withDependents: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
     return c.json(await autopilot.remove(c.req.param("id"), Number(c.req.param("n")), body.withDependents));
   });
+  /** Creates the ticket with the changes the user asked for on a merged one. */
+  const fixTicket = async (project: Project, of: { ticket: number; title: string }, text: string): Promise<{ fix: number; title: string }> => {
+    const es = (loadConfig().language ?? "es") === "es";
+    const first = text.split("\n")[0]!.slice(0, 70);
+    const title = es ? `Cambios en #${of.ticket}: ${first}` : `Changes to #${of.ticket}: ${first}`;
+    const body = es
+      ? `${text}\n\nCambios que pidió el usuario después de mirar #${of.ticket} (${of.title}), que ya estaba fusionado.`
+      : `${text}\n\nChanges the user asked for after looking at #${of.ticket} (${of.title}), which was already merged.`;
+    const fix = Number((await crew(project, ["ticket", "new", "--number", title, body])).trim().split("\n").at(-1));
+    if (!Number.isInteger(fix) || fix < 1) throw new Error("the board did not give the new ticket's number");
+    return { fix, title };
+  };
+
+  /**
+   * "Ask for changes" on a merged ticket's page. When it still waits for the user's look, the run that built it
+   * builds the changes too, as from its card; otherwise the new ticket waits on the board.
+   */
+  app.post("/projects/:name/tickets/:n/fix", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const n = z.coerce.number().int().positive().parse(c.req.param("n"));
+    const { text } = FixBody.parse(await c.req.json());
+    const ticket = await board.show(project, n);
+    if (!(await isMerged(project, ticket))) throw new Error(`#${n} is not merged yet: ask its session for the changes`);
+    const run = autopilot.current(project.name);
+    const waits = run?.items.some((i) => i.ticket === n && i.state === "merged" && i.lookLater && !i.looked);
+    const { fix, title } = await fixTicket(project, { ticket: n, title: ticket.title }, text);
+    if (run && waits) await autopilot.addFix(run.id, n, fix, title);
+    return c.json({ ticket: fix, building: !!waits });
+  });
+
   /** "Ask for changes" on a ticket looked at after the run: a new ticket with the user's words, built by the same run. */
   app.post("/autopilot/:id/items/:n/fix", async (c) => {
     const id = c.req.param("id");
     const n = Number(c.req.param("n"));
-    const { text } = z.object({ text: z.string().trim().min(1).max(4000) }).parse(await c.req.json());
+    const { text } = FixBody.parse(await c.req.json());
     const run = autopilot.get(id);
     const item = run.items.find((i) => i.ticket === n);
     if (!item || item.state !== "merged" || !item.lookLater || item.looked) throw new Error(`#${n} is not waiting for your look`);
     const project = await requireProject(projects, run.project);
-    const es = (loadConfig().language ?? "es") === "es";
-    const first = text.split("\n")[0]!.slice(0, 70);
-    const title = es ? `Cambios en #${n}: ${first}` : `Changes to #${n}: ${first}`;
-    const body = es
-      ? `${text}\n\nCambios que pidió el usuario al mirar las pantallas de #${n} (${item.title}) después del piloto automático.`
-      : `${text}\n\nChanges the user asked for after looking at the screens of #${n} (${item.title}) after the autopilot.`;
-    const fix = Number((await crew(project, ["ticket", "new", "--number", title, body])).trim().split("\n").at(-1));
-    if (!Number.isInteger(fix) || fix < 1) throw new Error("the board did not give the new ticket's number");
+    const { fix, title } = await fixTicket(project, item, text);
     return c.json(await autopilot.addFix(id, n, fix, title));
   });
   for (const action of ["build", "retry", "later", "looked"] as const) {

@@ -1,7 +1,7 @@
 // The autopilot through the daemon's HTTP API, with fake agents and a fake board: picked tickets are built one
 // after another, and a ticket in the run cannot be started by hand.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/daemon/server.ts";
@@ -90,3 +90,31 @@ test("picked tickets are built in order, and a ticket in the run is not for a ha
   await until(() => states().every((x) => x === "closed"));
   expect(states()).toEqual(["closed", "closed"]);
 }, 30000);
+
+test("asking for changes on a merged ticket's page creates a ticket; one not merged is refused", async () => {
+  const crew = join(projectPath, ".agflow", "crew");
+  const log = join(dir, "crew.log");
+  writeFileSync(crew, `#!/bin/sh\necho "$@" >> ${log}\necho 7\n`);
+  chmodSync(crew, 0o755);
+  const states: Record<number, string> = { 4: "in-develop", 5: "open", 6: "todo" };
+  const board = {
+    show: async (_p: Project, n: number) => ({ number: n, title: `Ticket ${n}`, state: states[n]!, body: "Asks for X" }),
+    // GitHub: merged issues stay open, the board's summary knows.
+    summary: async () => ({ blocked: [], ready: [5] }),
+  } as unknown as Board;
+  const projects = { get: async () => project } as unknown as ProjectRegistry;
+  const own = new SessionManager(new Store(":memory:"));
+  const app = createApp({ manager: own, projects, board, quota: () => [] });
+  const fix = (n: number, text: string) =>
+    app.request(`/projects/proj/tickets/${n}/fix`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+
+  expect(await (await app.request("/projects/proj/tickets/5")).json()).toMatchObject({ request: "Asks for X", merged: true });
+  expect(await (await app.request("/projects/proj/tickets/6")).json()).toMatchObject({ merged: false });
+  expect(await (await fix(4, "Read .env")).json()).toEqual({ ticket: 7, building: false });
+  expect(await (await fix(5, "Bigger")).json()).toEqual({ ticket: 7, building: false });
+  expect((await fix(6, "x")).status).toBe(400);
+  expect((await fix(4, "  ")).status).toBe(400);
+  const calls = await Bun.file(log).text();
+  expect(calls.match(/ticket new --number/g)).toHaveLength(2);
+  expect(calls).toContain("#4: Read .env");
+});

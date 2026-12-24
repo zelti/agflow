@@ -69,7 +69,7 @@ export function dependencyOrder(deps: Map<number, number[]>): { order: number[] 
 }
 
 /** States a ticket can have on a board once it is merged (local board) or closed (GitHub). */
-const DONE_STATES = new Set(["in-develop", "done", "closed", "published", "merged"]);
+export const DONE_STATES = new Set(["in-develop", "done", "closed", "published", "merged"]);
 
 export class Autopilot {
   private readonly runs = new Map<string, AutopilotRun>();
