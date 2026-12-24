@@ -47,8 +47,8 @@ test("picked tickets are built in order, and a ticket in the run is not for a ha
       taken.push(n);
       const wt = join(projectPath, ".worktrees", `t${n}`);
       mkdirSync(wt, { recursive: true });
-      // The fake worker "finishes" its ticket: the board shows it merged once its turn ends.
-      setTimeout(() => merged.push(n), 10);
+      // The fake worker "finishes" its ticket: the board shows it merged when its turn ends.
+      merged.push(n);
       return wt;
     },
     release: async () => {},

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
@@ -7,11 +7,13 @@ import ModelOptions from "../components/ModelOptions.vue";
 import KitBadge from "../components/KitBadge.vue";
 import SignIcon from "../components/SignIcon.vue";
 import SessionPlate from "../components/SessionPlate.vue";
+import AutopilotStart from "../components/AutopilotStart.vue";
+import AutopilotRunView from "../components/AutopilotRun.vue";
 import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { presetBody } from "../models.ts";
-import { AGENTS, modelLabel, policy, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
+import { AGENTS, modelLabel, policy, type AutopilotRun, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -67,8 +69,46 @@ async function loadFolder() {
     folder.value = undefined;
   }
 }
+/** The project's autopilot run (running, paused, or done with screens to look at), refreshed while it lives. */
+const pilot = ref<AutopilotRun | null>(null);
+/** Picking tickets for a new run, and the tickets picked. */
+const picking = ref(false);
+const picked = ref<number[]>([]);
+const startingPilot = ref(false);
+let pilotTimer: ReturnType<typeof setInterval> | undefined;
+
+async function loadPilot() {
+  try {
+    const before = pilot.value?.items.filter((i) => i.state === "merged").length;
+    pilot.value = await api.get<AutopilotRun | null>(`/projects/${encodeURIComponent(props.name)}/autopilot`);
+    // A ticket the run merged leaves the board's available list.
+    if (pilot.value && pilot.value.items.filter((i) => i.state === "merged").length !== before) void loadTickets();
+  } catch {
+    // The run shows again on the next refresh.
+  }
+}
+const pilotLive = computed(() => pilot.value?.state === "running" || pilot.value?.state === "paused");
+const inPilot = (ticket: number) => pilotLive.value && !!pilot.value?.items.some((i) => i.ticket === ticket && i.state !== "merged");
+
+function togglePick(ticket: number) {
+  picked.value = picked.value.includes(ticket) ? picked.value.filter((n) => n !== ticket) : [...picked.value, ticket];
+}
+function stopPicking() {
+  picking.value = false;
+  startingPilot.value = false;
+  picked.value = [];
+}
+function pilotStarted(run: AutopilotRun) {
+  pilot.value = run;
+  stopPicking();
+  void loadTickets();
+}
+
+onUnmounted(() => clearInterval(pilotTimer));
+
 onMounted(async () => {
-  await Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]);
+  pilotTimer = setInterval(() => void (pilotLive.value || picking.value || pilot.value ? loadPilot() : undefined), 5000);
+  await Promise.all([loadTickets(), loadFolder(), panel.refreshKit(), loadPilot()]);
   // ?run=<n> (from a planner whose plan is ready): open that ticket's Run confirmation.
   const run = Number(route.query.run);
   if (run && tickets.value.some((tk) => tk.number === run)) {
@@ -276,18 +316,49 @@ async function updateKit() {
           </form>
 
           <section class="mb-6" aria-labelledby="tickets-h">
-            <h2 id="tickets-h" class="sign mb-2 text-[1.5rem]">{{ t("project.tickets") }}</h2>
+            <AutopilotRunView v-if="pilot" :run="pilot" :branch="folder?.expected" @changed="pilot = $event; loadTickets()" />
+            <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
+              <h2 id="tickets-h" class="sign text-[1.5rem]">{{ t("project.tickets") }}</h2>
+              <button
+                v-if="!pilotLive && tickets.length"
+                type="button"
+                class="btn"
+                :class="picking ? 'btn-ink' : 'btn-line'"
+                :aria-pressed="picking"
+                @click="picking ? stopPicking() : (picking = true)"
+              >
+                {{ picking ? t("pilot.pickCancel") : t("pilot.pick") }}
+              </button>
+            </div>
+            <p v-if="picking" class="mb-2 text-[0.9rem] text-ink-2">{{ t("pilot.pickHint") }}</p>
+            <AutopilotStart
+              v-if="startingPilot && picked.length"
+              class="mb-3"
+              :project="name"
+              :picked="picked"
+              @started="pilotStarted"
+              @cancel="startingPilot = false"
+              @include="picked = [...picked, $event]"
+            />
             <p v-if="ticketsError" class="border-2 border-stop bg-white p-3">{{ ticketsError }}</p>
             <ul v-else-if="tickets.length" class="flex flex-col gap-2">
               <li v-for="ticket in tickets" :id="`ticket-${ticket.number}`" :key="ticket.number" class="scroll-mt-20 border-[3px] border-ink bg-plate">
-                <div class="flex gap-3 px-3 pt-2.5">
+                <label v-if="picking" class="flex min-h-11 cursor-pointer gap-3 px-3 py-2.5">
+                  <input type="checkbox" class="mt-1 size-5 shrink-0 accent-ink" :checked="picked.includes(ticket.number)" @change="togglePick(ticket.number)" />
+                  <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
+                  <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
+                </label>
+                <div v-else class="flex gap-3 px-3 pt-2.5">
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
                   <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
                 </div>
+                <p v-if="inPilot(ticket.number)" class="flex items-center gap-1.5 px-3 pb-2.5 pt-1 text-[0.86rem] font-bold">
+                  <SignIcon sign="safe" :size="16" /> {{ t("pilot.inRun") }}
+                </p>
                 <p v-if="ticket.planned" class="flex items-center gap-1.5 px-3 pt-1 text-[0.86rem] font-bold">
                   <SignIcon sign="ok" :size="16" /> {{ ticket.planned.size ? t("ticket.plannedSize", { size: ticket.planned.size }) : t("ticket.planned") }}
                 </p>
-                <div class="grid grid-cols-2 gap-2 p-2">
+                <div v-if="!picking && !inPilot(ticket.number)" class="grid grid-cols-2 gap-2 p-2">
                   <button
                     class="btn"
                     :class="opening?.ticket === ticket.number && opening.role === 'planner' ? 'btn-ink' : 'btn-line'"
@@ -350,8 +421,15 @@ async function updateKit() {
                 </div>
               </li>
             </ul>
-            <p v-else-if="ticketsLoaded" class="text-ink-2">{{ t("project.ticketsNone") }}</p>
-            <p v-else role="status" class="text-ink-2">{{ t("project.ticketsLoading") }}</p>
+            <div
+              v-if="picking && !startingPilot"
+              class="sticky bottom-0 z-10 mt-3 flex items-center gap-3 border-[3px] border-ink bg-plate px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+            >
+              <span class="min-w-0 flex-1 font-bold" role="status">{{ t("pilot.picked", { n: picked.length }) }}</span>
+              <button type="button" class="btn border-safe-ink bg-safe-ink text-white" :disabled="!picked.length" @click="startingPilot = true">{{ t("pilot.go") }}</button>
+            </div>
+            <p v-if="!tickets.length && ticketsLoaded && !ticketsError" class="text-ink-2">{{ t("project.ticketsNone") }}</p>
+            <p v-if="!ticketsLoaded" role="status" class="text-ink-2">{{ t("project.ticketsLoading") }}</p>
           </section>
         </div>
 

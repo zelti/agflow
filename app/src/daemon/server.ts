@@ -31,6 +31,7 @@ import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } fr
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
 import { Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
+import type { AutopilotNotice } from "../shared/autopilot.ts";
 import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
 
 z.config({ jitless: true });
@@ -43,8 +44,8 @@ export interface ServerDeps {
   quota(): QuotaSnapshot[];
   /** Labels of the agents whose login stopped working (see AgentDriver.signedIn). */
   signedOut?(): string[];
-  /** A push notice to the user's phone (the autopilot's news). */
-  notify?(message: { title: string; body: string; url: string; tag: string }): void;
+  /** The autopilot's news, for the user's phone. */
+  notify?(notice: AutopilotNotice): void;
   /** Checks the autopilot's per-ticket time limit on a clock (the daemon; not the tests). */
   autopilotClock?: boolean;
 }
@@ -732,7 +733,7 @@ export function createApp(deps: ServerDeps): Hono {
     close: async (id) => {
       await manager.get(id)?.close();
     },
-    notify: ({ project, ...message }) => deps.notify?.({ ...message, url: `/projects/${encodeURIComponent(project)}` }),
+    notify: (notice) => deps.notify?.(notice),
     save: (run) => manager.store.saveAutopilot(run),
     load: () => manager.store.loadAutopilot<AutopilotRun>(),
   });

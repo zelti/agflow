@@ -41,7 +41,7 @@ function fake(tickets: Record<number, { body?: string; state?: string; estimate?
     accept: async (id) => void calls.push(`accept ${id}`),
     halt: (id) => void calls.push(`halt ${id}`),
     close: async (id) => void calls.push(`close ${id}`),
-    notify: (m) => void notices.push(m.title),
+    notify: (m) => void notices.push(m.kind === "done" ? `done ${m.merged}/${m.total}` : m.kind === "paused-quota" ? "paused-quota" : `${m.kind} #${m.ticket}`),
     save: (run) => {
       saved = [...saved.filter((r) => r.id !== run.id), structuredClone(run)];
     },
@@ -95,7 +95,7 @@ describe("autopilot", () => {
     f.merge(2);
     await pilot.sessionEvent(item(run, 2).session!, "turn-end");
     expect(run.state).toBe("done");
-    expect(f.notices.at(-1)).toBe("p: Autopilot done: 3 of 3 merged");
+    expect(f.notices.at(-1)).toBe("done 3/3");
   });
 
   test("a stuck ticket waits for the user; tickets that need it wait, the others go on", async () => {
@@ -104,10 +104,11 @@ describe("autopilot", () => {
     const run = await pilot.start("p", [1, 2, 3], { screens: "end", reserve: RESERVE });
     await pilot.sessionEvent(item(run, 1).session!, "turn-end", " It still has not finished after 2 escalation(s) to a planner: tell the user it needs them.");
     expect(item(run, 1).state).toBe("waiting");
+    expect(item(run, 1).reason).toBe("stuck");
     expect(item(run, 1).note).toBe("It still has not finished after 2 escalation(s) to a planner");
     expect(item(run, 2).state).toBe("queued");
     expect(item(run, 3).state).toBe("building");
-    expect(f.notices).toContain("p: #1 needs you");
+    expect(f.notices).toContain("needs-you #1");
     f.merge(3);
     await pilot.sessionEvent(item(run, 3).session!, "turn-end");
     expect(run.state).toBe("running"); // #1 waits for the user, #2 for #1
@@ -120,6 +121,7 @@ describe("autopilot", () => {
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
     expect(item(run, 1).state).toBe("approve");
+    expect(item(run, 1).reason).toBe("high-risk");
     expect(f.calls).toEqual([]);
     await pilot.act(run.id, 1, "build");
     expect(f.calls).toEqual(["build #1"]);
@@ -170,7 +172,7 @@ describe("autopilot", () => {
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
     expect(run.state).toBe("paused");
-    expect(run.pause).toEqual({ reason: "quota", detail: "agy:gemini 20% (stop at 25%), claude-code 10% (stop at 25%)" });
+    expect(run.pause).toEqual({ reason: "quota", pools: [{ pool: "agy:gemini", left: 0.2, line: 0.25 }, { pool: "claude-code", left: 0.1, line: 0.25 }] });
     expect(f.calls).toEqual([]);
     await pilot.resume(run.id, { "agy:gemini": 0.1, "agy:claude": 0.1, "claude-code": 0.1 });
     expect(f.calls).toEqual(["build #1"]);

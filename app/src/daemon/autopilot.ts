@@ -10,59 +10,14 @@
 
 import { randomUUID } from "node:crypto";
 import { standing, type Estimate } from "../shared/balancer.ts";
+import type { AutopilotItem, AutopilotNotice, AutopilotOptions, AutopilotRun, ItemState, PoolLow, Preflight, WaitReason } from "../shared/autopilot.ts";
 import type { Pool, QuotaSnapshot } from "../shared/types.ts";
+
+export type { AutopilotItem, AutopilotOptions, AutopilotRun, ItemState, Preflight, ScreensChoice } from "../shared/autopilot.ts";
 
 /** Pools a worker can build with (Antigravity's Claude runs sandboxed: it plans and reviews, never builds). */
 export const BUILD_POOLS: readonly Pool[] = ["agy:gemini", "claude-code"];
 const POOLS: readonly Pool[] = ["agy:gemini", "agy:claude", "claude-code"];
-
-export type ItemState =
-  | "queued" // waiting for its turn (or for its dependencies)
-  | "planning"
-  | "approve" // sensitive or high risk: planned, waits for the user's go-ahead to build
-  | "building" // the worker (and the model review) are on it
-  | "your-look" // the PR waits for the user's look at its screens
-  | "waiting" // stuck: needs the user (see note)
-  | "merged";
-
-export interface AutopilotItem {
-  ticket: number;
-  title: string;
-  /** Tickets it depends on, read from its body. */
-  deps: number[];
-  state: ItemState;
-  /** The session working on it now (planner or worker). */
-  session?: string;
-  /** Why it waits for the user, in English (the panel shows its own text per state). */
-  note?: string;
-  /** Its screens are looked at after the run (the user chose "at the end", or "leave it for the end" on its card). */
-  lookLater?: boolean;
-  /** The user's look after the run: done, or the ticket opened for the changes asked. */
-  looked?: "ok" | { fix: number };
-  /** When its current step began (the per-ticket time limit counts from here). */
-  since?: string;
-}
-
-export type ScreensChoice = "each" | "end";
-
-export interface AutopilotOptions {
-  /** Look at each ticket's screens before its merge, or at all of them after the run. */
-  screens: ScreensChoice;
-  /** Stop when a pool's quota left (0–1, the lower of the 5-hour and weekly windows) goes under this. */
-  reserve: Partial<Record<Pool, number>>;
-}
-
-export interface AutopilotRun {
-  id: string;
-  project: string;
-  state: "running" | "paused" | "done" | "stopped";
-  /** Why a paused run is paused. */
-  pause?: { reason: "quota" | "restart" | "user"; detail?: string };
-  options: AutopilotOptions;
-  items: AutopilotItem[];
-  createdAt: string;
-  updatedAt: string;
-}
 
 /** What the autopilot needs from the rest of the daemon (fakes in the tests). */
 export interface AutopilotOps {
@@ -84,7 +39,7 @@ export interface AutopilotOps {
   /** Stops a worker's turn without judging it (no escalation). */
   halt(session: string): void;
   close(session: string): Promise<void>;
-  notify(message: { title: string; body: string; tag: string; project: string }): void;
+  notify(notice: AutopilotNotice): void;
   save(run: AutopilotRun): void;
   load(): AutopilotRun[];
 }
@@ -118,15 +73,6 @@ const DONE_STATES = new Set(["in-develop", "done", "closed", "published", "merge
 
 /** A run's per-ticket time limit: past it, the worker is stopped and the ticket waits for the user. */
 export const TICKET_LIMIT_MS = 45 * 60 * 1000;
-
-export interface Preflight {
-  /** Picked tickets in the order the run will take them. */
-  order: number[];
-  /** Open tickets the picked ones depend on that were not picked: ticket → its missing dependencies. */
-  missing: Record<number, number[]>;
-  /** Picked tickets that depend on each other in a circle. */
-  cycle?: number[];
-}
 
 export class Autopilot {
   private readonly runs = new Map<string, AutopilotRun>();
@@ -239,7 +185,7 @@ export class Autopilot {
       for (const item of run.items) {
         if (merged.has(item.ticket) && item.state !== "merged") this.set(item, "merged");
         else if (["planning", "building", "your-look"].includes(item.state)) {
-          this.set(item, "waiting", "agflow restarted while it was being worked on; its session is closed. Retry it, or take it out of the run.");
+          this.set(item, "waiting", "restart");
         }
       }
     }
@@ -309,7 +255,7 @@ export class Autopilot {
     if (action === "build") {
       if (item.state !== "approve") throw new Error(`#${ticket} is not waiting to be built`);
       this.set(item, "queued");
-      item.note = "approved";
+      item.approved = true;
     } else if (action === "retry") {
       if (item.state !== "waiting") throw new Error(`#${ticket} is not waiting for you`);
       if (item.session) void this.ops.close(item.session).catch(() => {});
@@ -343,10 +289,11 @@ export class Autopilot {
       void this.ops.close(sessionId).catch(() => {});
     } else if (what === "turn-end" && this.ops.waitsForLook(sessionId)) {
       this.set(item, "your-look");
-      this.notify(run, `#${item.ticket} waits for your look`, item.title);
+      this.tell(run, "look", item);
     } else {
-      this.set(item, "waiting", (why.trim() || `its worker ${what === "turn-end" ? "stopped before the merge" : what}`).replace(/[:.]? *tell the user\b.*$/i, ""));
-      this.notify(run, `#${item.ticket} needs you`, item.title);
+      const note = (why.trim() || `its worker ${what === "turn-end" ? "stopped before the merge" : what}`).replace(/[:.]? *tell the user\b.*$/i, "");
+      this.set(item, "waiting", waitReason(note), note);
+      this.tell(run, "needs-you", item);
     }
     this.save(run);
     await this.advance(run.id);
@@ -376,16 +323,16 @@ export class Autopilot {
         this.save(run);
         const merged = run.items.filter((i) => i.state === "merged").length;
         const look = run.items.filter((i) => i.lookLater && !i.looked).length;
-        this.notify(run, `Autopilot done: ${merged} of ${run.items.length} merged`, look ? `${look} to look at` : "");
+        this.ops.notify({ kind: "done", project: run.project, run: run.id, merged, total: run.items.length, toLook: look });
       }
       return;
     }
-    const stop = this.quotaStop(run);
-    if (stop) {
+    const low = this.quotaStop(run);
+    if (low) {
       run.state = "paused";
-      run.pause = { reason: "quota", detail: stop };
+      run.pause = { reason: "quota", pools: low };
       this.save(run);
-      this.notify(run, "Autopilot paused: quota", stop);
+      this.ops.notify({ kind: "paused-quota", project: run.project, run: run.id, pools: low });
       return;
     }
     try {
@@ -397,10 +344,10 @@ export class Autopilot {
         return;
       }
       const estimate = await this.ops.estimate(run.project, next.ticket);
-      if ((estimate?.sensitive || estimate?.risk === "high") && next.note !== "approved") {
-        this.set(next, "approve", estimate.sensitive ? "sensitive" : "high risk");
+      if ((estimate?.sensitive || estimate?.risk === "high") && !next.approved) {
+        this.set(next, "approve", estimate.sensitive ? "sensitive" : "high-risk");
         this.save(run);
-        this.notify(run, `#${next.ticket} is planned and waits for your OK`, next.title);
+        this.tell(run, "approve", next);
         await this.step(run);
         return;
       }
@@ -410,9 +357,9 @@ export class Autopilot {
       if (run.options.screens === "end" && touchesScreens(estimate)) next.lookLater = true;
       this.save(run);
     } catch (error) {
-      this.set(next, "waiting", `could not start: ${error instanceof Error ? error.message : String(error)}`);
+      this.set(next, "waiting", "start-failed", error instanceof Error ? error.message : String(error));
       this.save(run);
-      this.notify(run, `#${next.ticket} needs you`, next.title);
+      this.tell(run, "needs-you", next);
       await this.step(run);
     }
   }
@@ -422,25 +369,25 @@ export class Autopilot {
     const item = run.items.find((i) => i.ticket === ticket);
     if (!item || item.state !== "planning") return;
     delete item.session;
-    if (!plan) this.set(item, "waiting", "its planner gave no plan");
-    else if (/^\s*NEEDS USER:/i.test(plan)) this.set(item, "waiting", "its planner says only you can unblock it (see its answer on the ticket)");
+    if (!plan) this.set(item, "waiting", "no-plan");
+    else if (/^\s*NEEDS USER:/i.test(plan)) this.set(item, "waiting", "needs-user");
     else this.set(item, "queued");
-    if ((item.state as ItemState) === "waiting") this.notify(run, `#${ticket} needs you`, item.title);
+    if ((item.state as ItemState) === "waiting") this.tell(run, "needs-you", item);
     this.save(run);
     await this.advance(id);
   }
 
-  /** Why the run must pause for quota, or undefined: no pool that builds has more left than the user's reserve. */
-  private quotaStop(run: AutopilotRun): string | undefined {
+  /** The pools that build, when all of them are under the user's stop line (the run must pause); else undefined. */
+  private quotaStop(run: AutopilotRun): PoolLow[] | undefined {
     const quota = this.ops.quota();
-    const low: string[] = [];
+    const low: PoolLow[] = [];
     for (const pool of BUILD_POOLS) {
       const left = standing(pool, quota).available;
       const line = run.options.reserve[pool] ?? 0;
       if (left === undefined || left >= line) return undefined;
-      low.push(`${pool} ${Math.round(left * 100)}% (stop at ${Math.round(line * 100)}%)`);
+      low.push({ pool, left, line });
     }
-    return low.join(", ");
+    return low;
   }
 
   private checkTime(now = Date.now()): void {
@@ -450,9 +397,9 @@ export class Autopilot {
         if (item.state !== "building" || !item.since || !item.session) continue;
         if (now - new Date(item.since).getTime() < TICKET_LIMIT_MS) continue;
         this.ops.halt(item.session);
-        this.set(item, "waiting", `its worker ran past ${TICKET_LIMIT_MS / 60_000} minutes and was stopped`);
+        this.set(item, "waiting", "timeout");
         this.save(run);
-        this.notify(run, `#${item.ticket} needs you`, item.title);
+        this.tell(run, "needs-you", item);
         void this.advance(run.id);
       }
     }
@@ -471,11 +418,13 @@ export class Autopilot {
     return undefined;
   }
 
-  private set(item: AutopilotItem, state: ItemState, note?: string): void {
+  private set(item: AutopilotItem, state: ItemState, reason?: WaitReason, note?: string): void {
     item.state = state;
     item.since = new Date().toISOString();
-    if (note !== undefined) item.note = note;
-    else if (state !== "queued") delete item.note;
+    if (reason) item.reason = reason;
+    else delete item.reason;
+    if (note) item.note = note;
+    else delete item.note;
   }
 
   private save(run: AutopilotRun): void {
@@ -483,9 +432,18 @@ export class Autopilot {
     this.ops.save(run);
   }
 
-  private notify(run: AutopilotRun, title: string, body: string): void {
-    this.ops.notify({ title: `${run.project}: ${title}`, body, tag: `autopilot-${run.id}`, project: run.project });
+  private tell(run: AutopilotRun, kind: "needs-you" | "look" | "approve", item: AutopilotItem): void {
+    this.ops.notify({ kind, project: run.project, run: run.id, ticket: item.ticket, title: item.title });
   }
+}
+
+/** Why a worker's ticket waits, from what agflow told about its turn (the daemon's notices, in English). */
+export function waitReason(note: string): WaitReason {
+  if (/escalation/i.test(note)) return "stuck";
+  if (/question for the user|only the user/i.test(note)) return "question";
+  if (/review/i.test(note)) return "review";
+  if (/in reserve/i.test(note)) return "quota";
+  return "stopped";
 }
 
 /** Whether a ticket's estimate says it touches screens (its look can wait for the end of the run). */

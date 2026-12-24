@@ -16,6 +16,7 @@ import { FlowBoard } from "./board.ts";
 import { SessionManager } from "./manager.ts";
 import { FileProjectRegistry } from "./projects.ts";
 import { FilePush } from "./push.ts";
+import type { AutopilotNotice } from "../shared/autopilot.ts";
 import { createApp } from "./server.ts";
 import { Store } from "./store.ts";
 import { createWebApp } from "./web.ts";
@@ -39,6 +40,12 @@ const PUSH_TEXT = {
     failed: "la sesión falló",
     signedOut: "{agent} perdió la sesión",
     signedOutBody: "En la PC, corre agy una vez e inicia sesión.",
+    pilotNeedsYou: "#{n} te necesita",
+    pilotLook: "#{n} espera que veas sus pantallas",
+    pilotApprove: "#{n} está planificado y espera tu OK",
+    pilotQuota: "piloto en pausa por cuota",
+    pilotDone: "piloto terminado: {merged} de {total} listos",
+    pilotToLook: "{n} para revisar",
   },
   en: {
     permission: "permission waiting",
@@ -50,8 +57,30 @@ const PUSH_TEXT = {
     failed: "the session failed",
     signedOut: "{agent} is signed out",
     signedOutBody: "On the PC, run agy once and sign in.",
+    pilotNeedsYou: "#{n} needs you",
+    pilotLook: "#{n} waits for you to look at its screens",
+    pilotApprove: "#{n} is planned and waits for your OK",
+    pilotQuota: "autopilot paused for quota",
+    pilotDone: "autopilot done: {merged} of {total} done",
+    pilotToLook: "{n} to look at",
   },
 } as const;
+
+/** An autopilot notice as a push message, in the panel's language. */
+export function pilotPush(notice: AutopilotNotice, say: (typeof PUSH_TEXT)[keyof typeof PUSH_TEXT]): { title: string; body: string; url: string; tag: string } {
+  const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, k: string) => String(values[k] ?? ""));
+  const url = `/projects/${encodeURIComponent(notice.project)}`;
+  const tag = `autopilot-${notice.run}`;
+  const head = `${notice.project}: `;
+  if (notice.kind === "paused-quota") {
+    return { title: head + say.pilotQuota, body: notice.pools.map((p) => `${p.pool} ${Math.round(p.left * 100)}%`).join(", "), url, tag };
+  }
+  if (notice.kind === "done") {
+    return { title: head + fill(say.pilotDone, notice), body: notice.toLook ? fill(say.pilotToLook, { n: notice.toLook }) : "", url, tag };
+  }
+  const text = notice.kind === "look" ? say.pilotLook : notice.kind === "approve" ? say.pilotApprove : say.pilotNeedsYou;
+  return { title: head + fill(text, { n: notice.ticket }), body: notice.title, url, tag };
+}
 
 export interface ServeOptions {
   /** Port of the web app on 127.0.0.1 (default 7777). */
@@ -154,7 +183,7 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     board: new FlowBoard(),
     quota: () => [...quota.values()],
     signedOut: () => [...signedOut],
-    notify: (message) => void push.notify(message).catch(() => {}),
+    notify: (notice) => void push.notify(pilotPush(notice, PUSH_TEXT[pushLanguage])).catch(() => {}),
     autopilotClock: true,
   });
 

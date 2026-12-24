@@ -86,3 +86,4 @@ export interface LiveSession extends SessionInfo {
   permissions: PermissionRequest[];
   lastSeq: number;
 }
+export type { AutopilotItem, AutopilotRun, ItemState, Preflight, ScreensChoice } from "../../src/shared/autopilot.ts";
