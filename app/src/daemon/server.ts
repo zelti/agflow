@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Board, ProjectRegistry } from "../shared/contracts.ts";
-import { AGENT_KINDS, ROLES, type ModelChoice, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
+import { AGENT_KINDS, ROLES, type ModelChoice, type Pool, type Project, type QuotaSnapshot, type Role, type SessionInfo, type StoredEvent } from "../shared/types.ts";
 import { policy } from "../shared/roles.ts";
 import { driverFor } from "./agents/index.ts";
 import { ESTIMATE_FORMAT, parseEstimate, suggest, type Estimate } from "../shared/balancer.ts";
@@ -30,6 +30,8 @@ import {
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
+import { Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
+import type { AutopilotNotice } from "../shared/autopilot.ts";
 import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
 
 z.config({ jitless: true });
@@ -42,6 +44,10 @@ export interface ServerDeps {
   quota(): QuotaSnapshot[];
   /** Labels of the agents whose login stopped working (see AgentDriver.signedIn). */
   signedOut?(): string[];
+  /** The autopilot's news, for the user's phone. */
+  notify?(notice: AutopilotNotice): void;
+  /** Checks the autopilot's per-ticket time limit on a clock (the daemon; not the tests). */
+  autopilotClock?: boolean;
 }
 
 const StartBody = z.object({
@@ -65,6 +71,13 @@ const ReviewConfigBody = ReviewBody.extend({
   rounds: z.number().int().min(1).max(5).optional(),
   user: z.enum(["always", "ui", "never"]).optional(),
 });
+const Reserve = z.record(z.enum(AUTOPILOT_POOLS as unknown as [string, ...string[]]), z.number().min(0).max(1));
+const AutopilotBody = z.object({
+  tickets: z.array(z.number().int().positive()).min(1).max(50),
+  screens: z.enum(["each", "end"]),
+  reserve: Reserve,
+});
+const AutopilotCheckBody = z.object({ tickets: z.array(z.number().int().positive()).min(1).max(50) });
 const AnswerBody = z.object({ decision: z.enum(["allow", "allow-always", "deny"]) });
 
 /** Lowest agflow version whose command guard enforces read-only sessions for Antigravity. */
@@ -78,6 +91,7 @@ export function createApp(deps: ServerDeps): Hono {
 
   /** Tells the session that started `child` what happened to it, as a message to its agent. */
   const tellParent = (child: SessionInfo, what: "plan-saved" | "turn-end" | "closed" | "failed", extra = "") => {
+    if (child.autopilot && what !== "plan-saved") void autopilot.sessionEvent(child.id, what, extra).catch(() => {});
     const parent = child.parent ? manager.get(child.parent) : undefined;
     if (!parent) return;
     const name = `${child.role} session ${child.id}${child.ticket ? ` for ticket #${child.ticket}` : ""}`;
@@ -93,7 +107,7 @@ export function createApp(deps: ServerDeps): Hono {
   manager.subscribe(({ sessionId, event }) => {
     // The closed/failed state is emitted before the manager forgets the session, so it is still found here.
     const child = manager.get(sessionId)?.info;
-    if (!child?.parent) return;
+    if (!child?.parent && !child?.autopilot) return;
     // A planner's end is told once its plan is saved on the ticket.
     // A turn agflow drove is judged once it ends (afterWorkerTurn), which tells the parent itself.
     if (event.type === "turn-end" && policy(child.role).reportsTurnEnd && !policy(child.role).savesPlan && !autoTurns.has(child.id)) {
@@ -166,8 +180,14 @@ export function createApp(deps: ServerDeps): Hono {
     onPlanSaved?: (plan: string | undefined) => void;
     /** Called with the reply of a session that saves no plan (a reviewer), undefined if its turn failed. */
     onDone?: (reply: string | undefined) => void;
+    /** The autopilot run that starts it (it may work on the run's tickets). */
+    autopilot?: string;
+    /** Per pool, the quota left under which the balancer keeps it in reserve (the run's stop line). */
+    reserve?: Partial<Record<Pool, number>>;
   };
 
+  /** Workers the autopilot stopped (its time limit): their turn end is not judged. */
+  const halted = new Set<string>();
   /** Workers whose current turn agflow started (not the user): their turn end is judged, and maybe escalated. */
   const autoTurns = new Set<string>();
   /** Escalations so far, per worker session. */
@@ -280,6 +300,10 @@ export function createApp(deps: ServerDeps): Hono {
 
   const afterWorkerTurn = async (session: Session, project: Project, ticket: number) => {
     const info = session.info;
+    if (halted.delete(info.id)) {
+      autoTurns.delete(info.id);
+      return;
+    }
     let pr: string | undefined;
     const outcome = await workerOutcome(ticket, {
       board: () => board.summary(project),
@@ -368,6 +392,11 @@ export function createApp(deps: ServerDeps): Hono {
     const project = await requireProject(projects, body.project);
     if (body.role === "reviewer" && !body.onDone) throw new Error("a review starts from a worker's session: POST /sessions/<id>/review");
     const rules = policy(body.role);
+    // A ticket in a live autopilot run is the run's: no plan or run by hand (agflow's own reviews and escalations go on).
+    if (body.ticket && !body.autopilot && !body.onPlanSaved && !body.onDone && !body.cwd && (body.role === "planner" || body.role === "worker")) {
+      const run = autopilot.holder(project.name, body.ticket);
+      if (run) throw new Error(`#${body.ticket} is in the autopilot (run ${run.id}): take it out of the run, or stop the run, first`);
+    }
     const config = loadConfig();
     const picked = body.agent || body.model;
     const suggested =
@@ -378,6 +407,7 @@ export function createApp(deps: ServerDeps): Hono {
             quota: deps.quota(),
             excluded: config.excluded ?? [],
             hasPlan: !!manager.store.getPlan(project.name, body.ticket),
+            ...(body.reserve ? { reserve: body.reserve } : {}),
           })
         : undefined;
     const choice = suggested
@@ -419,6 +449,7 @@ export function createApp(deps: ServerDeps): Hono {
       ...(ticket ? { ticket } : {}),
       ...(parent ? { parent } : {}),
       ...(body.kitSession ? { kitSession: body.kitSession } : {}),
+      ...(body.autopilot ? { autopilot: body.autopilot } : {}),
     });
     const session = manager.require(info.id);
     if (suggested) session.emit({ type: "agent-text", text: `[agflow: ${suggested.line}. ${suggested.reasons.join("; ")}.]\n\n` });
@@ -675,6 +706,66 @@ export function createApp(deps: ServerDeps): Hono {
     manager.resolvePermission(id, option?.optionId);
     return c.json({ ok: true, option: option?.name ?? "cancelled" });
   });
+
+  const autopilot = new Autopilot({
+    show: async (name, n) => board.show(await requireProject(projects, name), n),
+    merged: async (name) => (await board.summary(await requireProject(projects, name))).ready,
+    hasPlan: (name, n) => !!manager.store.getPlan(name, n),
+    estimate: async (name, n) => ticketEstimate(await requireProject(projects, name), n),
+    quota: () => deps.quota(),
+    plan: async (name, n, reserve, done) =>
+      (await startSession({ project: name, role: "planner", ticket: n, autopilot: "plan", reserve, onPlanSaved: done })).id,
+    build: async (name, n, opts) =>
+      (await startSession({ project: name, role: "worker", ticket: n, userReview: opts.userLook, autopilot: opts.run, reserve: opts.reserve })).id,
+    waitsForLook: (id) => !!userGate.get(id)?.waiting,
+    accept: async (id) => {
+      const session = manager.require(id);
+      const { project, ticket, pr } = await waitingForUser(session);
+      userGate.delete(id);
+      driveWorker(session, project, ticket, mergePrompt(pr, "The user (looking at it after the run)"));
+    },
+    halt: (id) => {
+      const session = manager.get(id);
+      if (!session) return;
+      halted.add(id);
+      session.cancel();
+    },
+    close: async (id) => {
+      await manager.get(id)?.close();
+    },
+    notify: (notice) => deps.notify?.(notice),
+    save: (run) => manager.store.saveAutopilot(run),
+    load: () => manager.store.loadAutopilot<AutopilotRun>(),
+  });
+  if (deps.autopilotClock) autopilot.startClock();
+
+  /** The project's autopilot run (running, paused, or done with screens left to look at), or null. */
+  app.get("/projects/:name/autopilot", async (c) => c.json(autopilot.current((await requireProject(projects, c.req.param("name"))).name) ?? null));
+  /** What a run of these tickets would do: order, open dependencies not picked, cycles. */
+  app.post("/projects/:name/autopilot/check", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    return c.json(await autopilot.preflight(project.name, AutopilotCheckBody.parse(await c.req.json()).tickets));
+  });
+  app.post("/projects/:name/autopilot", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const body = AutopilotBody.parse(await c.req.json());
+    return c.json(await autopilot.start(project.name, body.tickets, { screens: body.screens, reserve: body.reserve }));
+  });
+  app.post("/autopilot/:id/pause", async (c) => c.json(await autopilot.pause(c.req.param("id"))));
+  app.post("/autopilot/:id/stop", async (c) => c.json(await autopilot.stop(c.req.param("id"))));
+  app.post("/autopilot/:id/resume", async (c) => {
+    const body = z.object({ reserve: Reserve.optional() }).parse(await c.req.json().catch(() => ({})));
+    return c.json(await autopilot.resume(c.req.param("id"), body.reserve));
+  });
+  /** The tickets of the run that need this one (they go with it if it is taken out). */
+  app.get("/autopilot/:id/items/:n/dependents", (c) => c.json(autopilot.dependents(c.req.param("id"), Number(c.req.param("n")))));
+  app.post("/autopilot/:id/items/:n/remove", async (c) => {
+    const body = z.object({ withDependents: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
+    return c.json(await autopilot.remove(c.req.param("id"), Number(c.req.param("n")), body.withDependents));
+  });
+  for (const action of ["build", "retry", "later", "looked"] as const) {
+    app.post(`/autopilot/:id/items/:n/${action}`, async (c) => c.json(await autopilot.act(c.req.param("id"), Number(c.req.param("n")), action)));
+  }
 
   return app;
 }

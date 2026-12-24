@@ -75,6 +75,8 @@ export interface SessionInfo {
    * another agent keeps the first one's name, so it still owns the ticket on the board. Passed as AF_AGENT/AF_SESSION_ID.
    */
   kitSession?: { agent: string; id: string };
+  /** The autopilot run that started this session; it hears when the session ends a turn. */
+  autopilot?: string;
   /** Absolute path the agent runs in: the main checkout or a ticket worktree. */
   cwd: string;
   choice: ModelChoice;

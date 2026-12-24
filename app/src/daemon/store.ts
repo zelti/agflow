@@ -33,9 +33,23 @@ export class Store {
       PRIMARY KEY (session_id, seq))`);
     this.db.run(`CREATE TABLE IF NOT EXISTS permissions (
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, resolved INTEGER NOT NULL, data TEXT NOT NULL)`);
+    this.db.run(`CREATE TABLE IF NOT EXISTS autopilot (
+      id TEXT PRIMARY KEY, project TEXT NOT NULL, data TEXT NOT NULL)`);
     this.db.run(`CREATE TABLE IF NOT EXISTS plans (
       project TEXT NOT NULL, ticket INTEGER NOT NULL, at TEXT NOT NULL, text TEXT NOT NULL,
       PRIMARY KEY (project, ticket))`);
+  }
+
+  saveAutopilot(run: { id: string; project: string }): void {
+    this.db.query("INSERT OR REPLACE INTO autopilot (id, project, data) VALUES ($id, $project, $data)").run({ id: run.id, project: run.project, data: JSON.stringify(run) });
+  }
+
+  /** Runs that are not finished, or finished with screens left to look at (the rest are history). */
+  loadAutopilot<T>(): T[] {
+    return this.db
+      .query<{ data: string }, []>("SELECT data FROM autopilot")
+      .all()
+      .map((row) => JSON.parse(row.data) as T);
   }
 
   /** The last plan agflow saved on a ticket (the board may not show comments), with its estimate block. */
