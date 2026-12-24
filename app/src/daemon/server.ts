@@ -709,8 +709,18 @@ export function createApp(deps: ServerDeps): Hono {
     quota: () => deps.quota(),
     plan: async (name, n, reserve, done) =>
       (await startSession({ project: name, role: "planner", ticket: n, autopilot: "plan", reserve, onPlanSaved: done })).id,
-    build: async (name, n, opts) =>
-      (await startSession({ project: name, role: "worker", ticket: n, userReview: opts.userLook, autopilot: opts.run, reserve: opts.reserve })).id,
+    build: async (name, n, opts) => {
+      const project = await requireProject(projects, name);
+      // A retry goes on in the worktree an earlier worker left (the board still has the ticket taken by it).
+      const before = manager
+        .list()
+        .filter((s) => s.project === name && s.ticket === n && s.role === "worker" && (s.state === "closed" || s.state === "failed"))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((s) => manager.store.getSession(s.id))
+        .find((s) => s && s.cwd !== project.path && existsSync(s.cwd));
+      const own = before ? { cwd: before.cwd, kitSession: before.kitSession ?? { agent: driverFor(before.choice.agent).sessionPrefix, id: before.id } } : {};
+      return (await startSession({ project: name, role: "worker", ticket: n, userReview: opts.userLook, autopilot: opts.run, reserve: opts.reserve, ...own })).id;
+    },
     waitsForLook: (id) => !!userGate.get(id)?.waiting,
     accept: async (id) => {
       const session = manager.require(id);

@@ -242,7 +242,8 @@ export class Autopilot {
       item.approved = true;
     } else if (action === "retry") {
       if (item.state !== "waiting") throw new Error(`#${ticket} is not waiting for you`);
-      if (item.session) void this.ops.close(item.session).catch(() => {});
+      // Closed first: its folder is free for the worker that goes on with it.
+      if (item.session) await this.ops.close(item.session).catch(() => {});
       delete item.session;
       this.set(item, "queued");
     } else if (action === "later") {
