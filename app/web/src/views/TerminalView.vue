@@ -160,7 +160,9 @@ function findInput(lines: string[], agent: boolean): { index: number; head: stri
  * program running in the shell, an agent asking for a permission) keys go straight to the terminal.
  */
 const atPrompt = ref(false);
-const lineMode = computed(() => !!pane.value && (pane.value.agent ? pane.value.status !== "blocked" : atPrompt.value));
+/** Ctrl+R opened the history search of the shell or the agent: what is typed is for it, until Enter, Esc or Ctrl+C. */
+const searching = ref(false);
+const lineMode = computed(() => !!pane.value && !searching.value && (pane.value.agent ? pane.value.status !== "blocked" : atPrompt.value));
 interface View {
   all?: string;
   before?: string;
@@ -301,6 +303,20 @@ function push(op: Op) {
   queue.push(op);
   clearTimeout(flushTimer);
   flushTimer = setTimeout(flush, 25);
+  if (searching.value && "key" in op && ["enter", "esc", "ctrl+c", "ctrl+g"].includes(op.key)) endSearch(p.id);
+}
+
+/** The search closed: the phone's line comes back with the command it left in the terminal's. */
+function endSearch(id: string) {
+  clearTimeout(flushTimer);
+  flush();
+  inFlight = inFlight.then(async () => {
+    await new Promise((r) => setTimeout(r, 220));
+    await read();
+    if (paneId.value !== id) return;
+    searching.value = false;
+    line.value = view.value.typed ?? "";
+  });
 }
 
 function flush() {
@@ -462,6 +478,16 @@ function lineKey(name: string) {
   if (line.value || view.value.typed) ops.push({ key: "ctrl+u" });
   if (line.value) ops.push({ text: line.value });
   ops.push({ key: name });
+  if (name === "ctrl+r") {
+    // From here on the letters are for the search. The focus moves now, so the phone's keyboard stays open.
+    resetKb();
+    kb.value?.focus({ preventScroll: true });
+    searching.value = true;
+    line.value = "";
+    stuckToBottom = true;
+    inFlight = inFlight.then(() => api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/type`, { ops })).then(readSoon, fail);
+    return;
+  }
   syncing = true;
   inFlight = inFlight
     .then(() => api.post(`/terminal/w/panes/${encodeURIComponent(p.id)}/type`, { ops }))
@@ -492,21 +518,42 @@ function onLineKey(e: KeyboardEvent) {
   e.preventDefault();
 }
 
+/** The line as it was before a letter meant for Ctrl or Alt that the keyboard would not let us stop. */
+let beforeLetter: { value: string; at: number } | undefined;
 function onLineBefore(e: InputEvent) {
+  beforeLetter = undefined;
   if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
     e.preventDefault();
     submitLine();
   } else if (modifier.value && e.inputType === "insertText" && e.data) {
     // Ctrl or Alt from the key bar, then a letter: that key goes to the terminal.
-    const first = e.data[0]!.toLowerCase();
-    const combined = `${modifier.value}+${first}`;
-    modifier.value = undefined;
     e.preventDefault();
-    if (combined === "ctrl+c") {
-      line.value = "";
-      direct("ctrl+c");
-    } else if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) lineKey(combined);
+    lineCombined(e.data[0]!);
+  } else if (modifier.value && e.inputType === "insertCompositionText" && lineEl.value) {
+    // Android's keyboards write letters as part of a word being composed, which cannot be prevented: onLineInput undoes it.
+    beforeLetter = { value: lineEl.value.value, at: lineEl.value.selectionEnd };
   }
+}
+function onLineInput() {
+  const el = lineEl.value;
+  const was = beforeLetter;
+  beforeLetter = undefined;
+  if (!el || !was || el.value.length <= was.value.length) return;
+  const letter = el.value[was.at]!;
+  el.value = was.value;
+  el.setSelectionRange(was.at, was.at);
+  line.value = was.value;
+  lineCombined(letter);
+}
+function lineCombined(letter: string) {
+  const first = letter.toLowerCase();
+  const combined = `${modifier.value}+${first}`;
+  modifier.value = undefined;
+  if (combined === "ctrl+c") {
+    line.value = "";
+    if (lineEl.value) lineEl.value.value = ""; // v-model skips the field while a word is being composed
+    direct("ctrl+c");
+  } else if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) lineKey(combined);
 }
 
 /** A key straight to the terminal, the phone's line left as it is. */
@@ -663,6 +710,7 @@ watch(paneId, (id) => {
   hash.value = "";
   stuckToBottom = true;
   atPrompt.value = false;
+  searching.value = false;
   line.value = "";
   void read();
 });
@@ -857,6 +905,7 @@ const statusText = (p: Pane) => {
                   enterkeyhint="send"
                   @keydown="onLineKey"
                   @beforeinput="onLineBefore"
+                  @input="onLineInput"
                   @focus="(lineFocused = true), (focused = true)"
                   @blur="(lineFocused = false), (focused = false)"
                   @click.stop
