@@ -134,7 +134,7 @@ const poolsLow = computed(() =>
         <div class="flex items-start gap-2.5">
           <SignIcon :sign="item.asks ? SIGN.waiting : SIGN[item.state]" :size="22" class="mt-0.5 shrink-0" />
           <div class="min-w-0 flex-1">
-            <p class="leading-snug"><span class="sign">#{{ item.ticket }}</span> <span class="font-bold">{{ item.title }}</span></p>
+            <RouterLink :to="`/projects/${encodeURIComponent(run.project)}/tickets/${item.ticket}`" class="block leading-snug underline decoration-1 underline-offset-4"><span class="sign">#{{ item.ticket }}</span> <span class="font-bold">{{ item.title }}</span></RouterLink>
             <p v-if="item.asks" class="text-[0.86rem] font-bold text-stop">{{ t("pilot.asks") }}</p>
             <p v-else class="text-[0.86rem]" :class="item.state === 'waiting' ? 'font-bold text-stop' : 'text-ink-2'">
               {{ t(`pilot.item.${item.state}` as Key) }}
@@ -170,6 +170,7 @@ const poolsLow = computed(() =>
         <li v-for="item in toLook" :key="item.ticket" class="border-t border-ink/30 py-3 last:pb-0">
           <p class="leading-snug [overflow-wrap:anywhere]"><span class="sign">#{{ item.ticket }}</span> {{ item.title }}</p>
           <div class="mt-2 flex flex-wrap gap-2">
+            <RouterLink :to="`/projects/${encodeURIComponent(run.project)}/tickets/${item.ticket}`" class="btn btn-line">{{ t("ticket.see") }}</RouterLink>
             <button type="button" class="btn btn-line" :disabled="busy" @click="call(`/items/${item.ticket}/looked`)">{{ t("pilot.looked") }}</button>
             <button v-if="fixing !== item.ticket" type="button" class="btn btn-line" :disabled="busy" @click="(fixing = item.ticket), (fixText = '')">{{ t("pilot.askFix") }}</button>
           </div>

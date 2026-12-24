@@ -110,6 +110,8 @@ Antes de cada merge el agente corre `crew wt smoke <n>`: la app del ticket tiene
 
 Los merges ocurren en GitHub, así que tu carpeta principal se queda atrás de `develop`. La página del proyecto lo avisa y tiene un botón **Sincronizar** (`crew sync`): trae lo nuevo cuando es seguro, compila y, en Go, reinicia el sitio de develop. El piloto automático lo hace solo al terminar.
 
+**La página de un ticket.** En el panel, el título de un ticket (y **Ver ticket** en su sesión y en la lista de revisión del piloto) abre lo que pide, su plan y sus comentarios, donde los agentes anotan qué cambió respecto al plan.
+
 **Piloto automático.** En el panel, en los tickets de un proyecto, "Elegir tickets para el piloto" te deja marcar varios para que agflow los haga solo, uno tras otro, en el orden que piden sus líneas "Depende de #n". Al empezar eliges si revisas las pantallas antes de cada merge o todas al final, y con cuánta cuota se pausa (25 %, 15 % o una línea por empresa). Los tickets sensibles o de riesgo alto esperan tu OK después de su plan; un ticket que se traba, o que espera un permiso, lo dice en la tarjeta del piloto. Al final, "Pedir cambios" en una pantalla que miraste crea un ticket nuevo que hace el mismo piloto. No hay límite de tiempo por ticket.
 
 ### 7. Las instrucciones para los agentes

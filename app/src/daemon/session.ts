@@ -323,9 +323,16 @@ export class Session {
     events.forEach((e, i) => {
       if (e.event.type === "user") start = i + 1;
     });
+    const tools = new Set<string>();
     return events
       .slice(start)
-      .map((e) => (e.event.type === "agent-text" ? e.event.text : ""))
+      .map(({ event }) => {
+        if (event.type === "agent-text") return event.text;
+        // What it says before and after a tool call are separate messages (a call's later updates split nothing).
+        if (event.type !== "tool" || tools.has(event.toolCallId)) return "";
+        tools.add(event.toolCallId);
+        return "\n\n";
+      })
       .join("")
       .trim();
   }

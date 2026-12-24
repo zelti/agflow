@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
 import ModelOptions from "../components/ModelOptions.vue";
-import Markdown from "../components/Markdown.vue";
+import Prose from "../components/Prose.vue";
 import CommandText from "../components/CommandText.vue";
 import SignIcon from "../components/SignIcon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
@@ -13,7 +13,7 @@ import { useRouter } from "vue-router";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
-import { Timeline, blocks, inline, lines, toolTitle } from "../timeline.ts";
+import { Timeline, toolTitle } from "../timeline.ts";
 import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState, type SiteInfo } from "../types.ts";
 
 const props = defineProps<{ id: string }>();
@@ -338,7 +338,10 @@ function toolSign(status?: string) {
       <span v-if="state === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
         <span v-for="n in 3" :key="n" class="pulse size-1.5 bg-white" :style="{ animationDelay: `${n * 160}ms` }" />
       </span>
-      <a v-if="site" :href="site" target="_blank" rel="noopener" class="ml-auto flex min-h-11 items-center gap-1.5 font-bold underline underline-offset-4" :title="site">
+      <RouterLink v-if="info?.ticket" :to="`/projects/${encodeURIComponent(info.project)}/tickets/${info.ticket}`" class="ml-auto flex min-h-11 items-center font-bold underline underline-offset-4">
+        {{ t("ticket.see") }}
+      </RouterLink>
+      <a v-if="site" :href="site" target="_blank" rel="noopener" class="ml-2 flex min-h-11 items-center gap-1.5 font-bold underline underline-offset-4" :title="site">
         {{ t("session.site") }} <span aria-hidden="true">↗</span>
       </a>
     </div>
@@ -386,12 +389,7 @@ function toolSign(status?: string) {
         </div>
 
         <!-- Agent -->
-        <div v-else-if="item.kind === 'agent'" class="max-w-[68ch]">
-          <template v-for="(block, i) in blocks(item.text)" :key="i">
-            <pre v-if="block.code" class="my-2 overflow-x-auto border-2 border-ink bg-white p-3 font-mono text-[0.85rem] leading-relaxed">{{ block.text }}</pre>
-            <Markdown v-else :text="block.text" class="my-2 text-[1.02rem] leading-relaxed" :class="block.boxed ? 'border-2 border-ink bg-white px-3 py-1' : ''" />
-          </template>
-        </div>
+        <Prose v-else-if="item.kind === 'agent'" :text="item.text" />
 
         <!-- Reasoning, folded -->
         <details v-else-if="item.kind === 'thought'" class="max-w-[68ch] text-ink-2">

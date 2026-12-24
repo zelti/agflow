@@ -16,6 +16,7 @@ export { AGENTS, agentInfo, atLevel, modelLabel } from "../../src/shared/agents.
 export type { ModelLevel } from "../../src/shared/agents.ts";
 export { ROLE_POLICIES, policy } from "../../src/shared/roles.ts";
 export type { Estimate, Suggestion } from "../../src/shared/balancer.ts";
+export type { TicketDetail } from "../../src/shared/ticket-text.ts";
 
 import type { SyncResult } from "../../src/shared/sync.ts";
 export type { SyncResult, SyncStop } from "../../src/shared/sync.ts";

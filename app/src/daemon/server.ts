@@ -10,6 +10,7 @@ import { AGENT_KINDS, ROLES, type ModelChoice, type Pool, type Project, type Quo
 import { policy } from "../shared/roles.ts";
 import { driverFor } from "./agents/index.ts";
 import { ESTIMATE_FORMAT, parseEstimate, suggest, type Estimate } from "../shared/balancer.ts";
+import { ticketDetail } from "../shared/ticket-text.ts";
 import { execFile, spawnSync } from "node:child_process";
 import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts";
 import { readConfText } from "./projects.ts";
@@ -504,6 +505,13 @@ export function createApp(deps: ServerDeps): Hono {
   };
 
   app.post("/sessions", async (c) => c.json(await startSession(StartBody.parse(await c.req.json()))));
+
+  /** What a ticket asks for, its plan and its comments: for the user to judge the plan or the finished work. */
+  app.get("/projects/:name/tickets/:n", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const number = z.coerce.number().int().positive().parse(c.req.param("n"));
+    return c.json(ticketDetail(await board.show(project, number), manager.store.getPlan(project.name, number)));
+  });
 
   /** The ticket's local site, and its public address when the project has a tunnel for worktrees. */
   app.get("/projects/:name/tickets/:n/site", async (c) => {

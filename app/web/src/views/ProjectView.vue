@@ -404,10 +404,10 @@ async function updateKit() {
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
                   <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
                 </label>
-                <div v-else class="flex gap-3 px-3 pt-2.5">
+                <RouterLink v-else :to="`/projects/${encodeURIComponent(name)}/tickets/${ticket.number}`" class="flex gap-3 px-3 pt-2.5">
                   <span class="sign text-[1.3rem]">#{{ ticket.number }}</span>
-                  <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug">{{ ticket.title }}</span>
-                </div>
+                  <span class="min-w-0 flex-1 pt-0.5 font-bold leading-snug underline decoration-1 underline-offset-4">{{ ticket.title }}</span>
+                </RouterLink>
                 <p v-if="inPilot(ticket.number)" class="flex items-center gap-1.5 px-3 pb-2.5 pt-1 text-[0.86rem] font-bold">
                   <SignIcon sign="safe" :size="16" /> {{ t("pilot.inRun") }}
                 </p>
