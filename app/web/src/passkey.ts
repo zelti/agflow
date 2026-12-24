@@ -4,6 +4,14 @@
 import { ref } from "vue";
 import { api } from "./api.ts";
 
+/** What /api/terminal/state answers: whether the terminal (and the files) can open from this phone. */
+export interface TerminalState {
+  enabled: boolean;
+  pairing: boolean;
+  passkeys: number;
+  unlocked: boolean;
+}
+
 /** Whether the terminal is on (agflow terminal enable), read once: the top bar shows its button only then. */
 export const terminalOn = ref(false);
 let checked = false;

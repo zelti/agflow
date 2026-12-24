@@ -7,7 +7,9 @@ import { extname, join, normalize } from "node:path";
 import { Hono, type Context, type Next } from "hono";
 import { z } from "zod";
 import type { Auth, Push } from "../shared/contracts.ts";
+import type { Project } from "../shared/types";
 import { verifyCsrf } from "./auth.ts";
+import { fileRoutes } from "./files.ts";
 import { terminalRoutes, type Herdr, type TerminalAccess } from "./terminal.ts";
 
 z.config({ jitless: true });
@@ -27,6 +29,8 @@ export interface WebDeps {
   staticDir: string | undefined;
   /** The phone's terminal over herdr (off until `agflow terminal enable`). */
   terminal?: { access: TerminalAccess; herdr: Herdr };
+  /** Finds a project, for the file editor (needs `terminal`: it opens with the same passkey). */
+  findProject?: (name: string) => Promise<Project | undefined>;
   /** Set on the listener behind the user's own reverse proxy: the only names it answers to. */
   proxyHosts?: string[];
 }
@@ -158,6 +162,7 @@ export function createWebApp(deps: WebDeps): Hono {
   });
 
   if (deps.terminal) app.route("/api/terminal", terminalRoutes(deps.terminal.access, deps.terminal.herdr, (c) => readCookie(c) ?? ""));
+  if (deps.terminal && deps.findProject) app.route("/api/files", fileRoutes(deps.terminal.access, deps.findProject, (c) => readCookie(c) ?? ""));
   app.route("/api", deps.api);
 
   // ── The built web app; unknown paths get index.html (client-side routes) ──

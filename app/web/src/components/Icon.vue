@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Interface icons: one 2.4 stroke, square caps, drawn on a 24 grid. */
-export type IconName = "back" | "settings" | "send" | "stop" | "check" | "x" | "chat" | "plan" | "run" | "bell" | "logout" | "release" | "chevron" | "terminal" | "sync";
+export type IconName = "back" | "settings" | "send" | "stop" | "check" | "x" | "chat" | "plan" | "run" | "bell" | "logout" | "release" | "chevron" | "terminal" | "sync" | "folder" | "file";
 withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 22 });
 </script>
 
@@ -25,6 +25,8 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 22 });
     <path v-else-if="name === 'logout'" d="M14 4H5v16h9M10 12h10M16 8l4 4-4 4" />
     <path v-else-if="name === 'release'" d="M10 4H4v16h16v-6M13 4h7v7M20 4l-9 9" />
     <path v-else-if="name === 'terminal'" d="M3 4h18v16H3ZM7 9l3 3-3 3M12 15h5" />
+    <path v-else-if="name === 'folder'" d="M3 5h7l2 3h9v11H3Z" />
+    <path v-else-if="name === 'file'" d="M6 3h8l4 4v14H6ZM13 3v5h5" />
     <path v-else-if="name === 'sync'" d="M19 9A7.5 7.5 0 0 0 5.5 7.5M5 4v4h4M5 15a7.5 7.5 0 0 0 13.5 1.5M19 20v-4h-4" />
   </svg>
 </template>

@@ -179,9 +179,10 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   const push = new FilePush();
   // First reading once the push service exists (checkSignIns may notify).
   void readQuota();
+  const projects = new FileProjectRegistry();
   const app = createApp({
     manager,
-    projects: new FileProjectRegistry(),
+    projects,
     board: new FlowBoard(),
     quota: () => [...quota.values()],
     signedOut: () => [...signedOut],
@@ -212,7 +213,7 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
 
   const port = options.port ?? 7777;
   const staticDir = webDir();
-  const webDeps = { api: app, auth, push, staticDir, terminal };
+  const webDeps = { api: app, auth, push, staticDir, terminal, findProject: (name: string) => projects.get(name) };
   const web = Bun.serve({ hostname: "127.0.0.1", port, fetch: createWebApp(webDeps).fetch, idleTimeout: 0 });
   console.log(`web app on http://127.0.0.1:${port}${staticDir ? "" : " (not built yet: pnpm --dir app/web build)"}`);
   // The user's reverse proxy gets its own folder to share: the CLI socket next to it needs no password.

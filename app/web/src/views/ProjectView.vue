@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
 import ModelOptions from "../components/ModelOptions.vue";
@@ -276,6 +276,7 @@ async function updateKit() {
               </ul>
             </details>
           </div>
+          <RouterLink :to="`/projects/${encodeURIComponent(name)}/files`" class="btn btn-line"><Icon name="folder" /> {{ t("files.title") }}</RouterLink>
           <button
             v-if="projectKitInfo?.needsUpdate || armingKit || updatingKit"
             type="button"

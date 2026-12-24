@@ -8,10 +8,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import TopBar from "../components/TopBar.vue";
 import Icon from "../components/Icon.vue";
+import TerminalGate from "../components/TerminalGate.vue";
 import SignIcon from "../components/SignIcon.vue";
 import { api, ApiError } from "../api.ts";
 import { ansiToHtml } from "../ansi.ts";
-import { passkeysSupported, unlockWithPasskey } from "../passkey.ts";
+import type { TerminalState } from "../passkey.ts";
 import { t } from "../i18n.ts";
 
 interface Pane {
@@ -37,23 +38,16 @@ interface Workspace {
   tabs: Tab[];
   panes: Pane[];
 }
-interface State {
-  enabled: boolean;
-  pairing: boolean;
-  passkeys: number;
-  unlocked: boolean;
-}
 
 const route = useRoute();
 const router = useRouter();
-const state = ref<State>();
+const state = ref<TerminalState>();
 const workspaces = ref<Workspace[]>([]);
 const paneId = ref<string>(typeof route.query.pane === "string" ? route.query.pane : (localStorage.getItem("agflow.terminal.pane") ?? ""));
 const screen = ref("");
 const hash = ref("");
 const error = ref("");
 const drawer = ref(false);
-const unlocking = ref(false);
 const confirmBusy = ref(false);
 const focused = ref(false);
 const output = ref<HTMLElement>();
@@ -216,7 +210,7 @@ function fail(e: unknown) {
 }
 
 async function loadState() {
-  state.value = await api.get<State>("/terminal/state");
+  state.value = await api.get<TerminalState>("/terminal/state");
 }
 
 async function loadWorkspaces() {
@@ -747,18 +741,14 @@ function choose(id: string) {
   drawer.value = false;
 }
 
-async function unlock() {
-  unlocking.value = true;
+async function unlocked() {
   error.value = "";
   try {
-    await unlockWithPasskey();
     await loadState();
     await loadWorkspaces();
     await read();
   } catch (e) {
-    error.value = e instanceof Error && e.name === "NotAllowedError" ? t("terminal.cancelled") : t("error.generic", { message: e instanceof Error ? e.message : String(e) });
-  } finally {
-    unlocking.value = false;
+    fail(e);
   }
 }
 
@@ -916,25 +906,7 @@ const statusText = (p: Pane) => {
 
     <!-- Not available, or locked: say why and what to do -->
     <main v-if="!state || !state.enabled || locked" class="mx-auto w-full max-w-xl flex-1 overflow-auto px-4 pt-6">
-      <p v-if="!state" class="text-ink-2">{{ t("terminal.loading") }}</p>
-      <div v-else-if="!state.enabled" class="flex flex-col gap-3 border-2 border-ink bg-white p-4">
-        <p class="font-bold">{{ t("terminal.off") }}</p>
-        <p class="text-ink-2">{{ t("terminal.offHint") }}</p>
-        <code class="bg-plate-2 px-2 py-1 font-mono">agflow terminal enable</code>
-      </div>
-      <div v-else-if="!state.passkeys" class="flex flex-col gap-3 border-2 border-ink bg-white p-4">
-        <p class="font-bold">{{ t("terminal.noPasskey") }}</p>
-        <p class="text-ink-2">{{ t("terminal.noPasskeyHint") }}</p>
-        <RouterLink to="/settings" class="btn btn-ink self-start"><Icon name="settings" /> {{ t("nav.settings") }}</RouterLink>
-      </div>
-      <div v-else class="flex flex-col gap-3 border-2 border-ink bg-white p-4">
-        <p class="flex items-center gap-2.5 font-bold"><SignIcon sign="must" :size="24" /> {{ t("terminal.locked") }}</p>
-        <p class="text-ink-2">{{ t("terminal.lockedHint") }}</p>
-        <button class="btn btn-ink self-start" :disabled="unlocking || !passkeysSupported()" @click="unlock">
-          <Icon name="check" /> {{ unlocking ? t("terminal.unlocking") : t("terminal.unlock") }}
-        </button>
-        <p v-if="!passkeysSupported()" class="text-[0.9rem] text-stop">{{ t("terminal.unsupported") }}</p>
-      </div>
+      <TerminalGate :state="state" :title="t('terminal.locked')" @unlocked="unlocked" />
       <p v-if="error" role="alert" class="mt-3 font-bold text-stop">{{ error }}</p>
     </main>
 

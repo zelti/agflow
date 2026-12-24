@@ -8,6 +8,7 @@ export const router = createRouter({
     { path: "/login", component: () => import("./views/LoginView.vue"), meta: { public: true } },
     { path: "/projects/:name", component: () => import("./views/ProjectView.vue"), props: true },
     { path: "/projects/:name/tickets/:n(\\d+)", component: () => import("./views/TicketView.vue"), props: true },
+    { path: "/projects/:name/files", component: () => import("./views/FilesView.vue"), props: true },
     { path: "/sessions/:id", component: () => import("./views/SessionView.vue"), props: true },
     { path: "/quota", component: () => import("./views/QuotaView.vue") },
     { path: "/settings", component: () => import("./views/SettingsView.vue") },
