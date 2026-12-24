@@ -11,9 +11,12 @@ export const STACKS: Record<string, (conf: KitConf, env: NodeJS.ProcessEnv) => S
   "go-phpdevforge": (conf, env) => new GoDevForgeStack(conf, env),
 };
 
+/** Adapters that changed name, old → new: a conf with the old name still works, and the kit update rewrites it. */
+export const RENAMED_ADAPTERS: Record<string, string> = { go: "go-phpdevforge" };
+
 /** The project's stack adapter (ADAPTER in .agflow.conf). */
 export function stackFor(conf: KitConf, env: NodeJS.ProcessEnv = process.env): Stack {
-  const name = conf.get("ADAPTER");
+  const name = RENAMED_ADAPTERS[conf.get("ADAPTER")] ?? conf.get("ADAPTER");
   const make = STACKS[name];
   if (!make) throw new KitError(`agflow: adapter '${name}' not found (adapters: ${Object.keys(STACKS).join(", ")}).`);
   const overrides = conf.functions.filter((f) => f.startsWith("af_"));
