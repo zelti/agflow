@@ -426,7 +426,8 @@ function pct(fraction: number): string {
 
 function sessionLine(s: SessionInfo): string {
   const ticket = s.ticket ? ` #${s.ticket}` : "";
-  return `${bold(s.id)}  ${s.project}${ticket}  ${s.role}  ${s.choice.agent}/${s.choice.model}  ${s.state}`;
+  const title = s.title ? `  ${dim(s.title)}` : "";
+  return `${bold(s.id)}  ${s.project}${ticket}  ${s.role}  ${s.choice.agent}/${s.choice.model}  ${s.state}${title}`;
 }
 
 function announce(info: SessionInfo): void {
