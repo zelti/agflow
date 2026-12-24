@@ -77,8 +77,6 @@ export interface SessionInfo {
   kitSession?: { agent: string; id: string };
   /** Absolute path the agent runs in: the main checkout or a ticket worktree. */
   cwd: string;
-  /** The first line of the first message the user sent it (sessionTitle), to tell sessions apart. */
-  title?: string;
   choice: ModelChoice;
   state: SessionState;
   createdAt: string;
