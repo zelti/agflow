@@ -611,6 +611,8 @@ async function suggest() {
   const crew = q.length >= 2 ? CREW.filter((c) => c.startsWith(q) && c !== q) : [];
   suggestions.value = [...new Set([...crew, ...got.commands])].slice(0, 8);
 }
+/** Two rows that scroll as one; the best matches (the first ones) start both. */
+const suggestionRows = computed(() => [0, 1].map((row) => suggestions.value.filter((_, i) => i % 2 === row)).filter((r) => r.length));
 function takeSuggestion(s: string) {
   line.value = s;
   suggestions.value = [];
@@ -727,18 +729,28 @@ onBeforeUnmount(() => {
   clearInterval(listTimer);
 });
 
-const KEYS: { key: string; label: string }[] = [
+type BarKey = { key: string; label: string } | { mod: "ctrl" | "alt"; label: string } | { paste: true };
+/** Two rows of six, all in sight: the right half is the arrows as on a keyboard, with Inicio and Fin in its corners. */
+const KEYS: BarKey[] = [
   { key: "esc", label: "Esc" },
   { key: "tab", label: "Tab" },
+  { key: "ctrl+c", label: "Ctrl+C" },
   // Ctrl+A and Ctrl+E: start and end of the line in fish, bash, zsh and the agents' input boxes.
   { key: "ctrl+a", label: "Inicio" },
-  { key: "ctrl+e", label: "Fin" },
   { key: "up", label: "↑" },
-  { key: "down", label: "↓" },
+  { key: "ctrl+e", label: "Fin" },
+  { mod: "ctrl", label: "Ctrl" },
+  { mod: "alt", label: "Alt" },
+  { paste: true },
   { key: "left", label: "←" },
+  { key: "down", label: "↓" },
   { key: "right", label: "→" },
-  { key: "ctrl+c", label: "⌃C" },
 ];
+function tapKey(k: BarKey) {
+  if ("key" in k) key(k.key);
+  else if ("mod" in k) toggle(k.mod);
+  else void paste();
+}
 
 const STATUS: Record<string, string> = { working: "terminal.working", blocked: "terminal.waiting", idle: "terminal.ready", done: "terminal.ready" };
 const statusText = (p: Pane) => {
@@ -887,42 +899,38 @@ const statusText = (p: Pane) => {
         </div>
         <p v-else-if="pane?.status === 'blocked'" class="px-3 pt-1.5 text-[0.85rem] font-bold text-[#f38ba8]">{{ t("terminal.blocked") }}</p>
         <!-- Suggestions: tap one to put it in the line -->
-        <div v-if="suggestions.length && lineFocused" class="no-bar flex gap-1 overflow-x-auto px-1.5 pt-1.5" :aria-label="t('terminal.suggestions')">
-          <button
-            v-for="sug in suggestions"
-            :key="sug"
-            type="button"
-            class="max-w-[16rem] shrink-0 truncate border border-[#313244] bg-[#181825] px-2 py-1.5 font-mono text-[0.8rem] text-[#cdd6f4]"
-            @pointerdown.prevent
-            @click="takeSuggestion(sug)"
-          >
-            {{ sug }}
-          </button>
+        <div v-if="suggestions.length && lineFocused" class="no-bar overflow-x-auto px-1.5 pt-1.5" role="group" :aria-label="t('terminal.suggestions')">
+          <div class="flex w-max flex-col gap-1">
+            <div v-for="(row, i) in suggestionRows" :key="i" class="flex gap-1">
+              <button
+                v-for="sug in row"
+                :key="sug"
+                type="button"
+                class="min-h-8 max-w-[15rem] shrink-0 truncate border border-[#313244] bg-[#181825] px-2 font-mono text-[0.72rem] text-[#cdd6f4]"
+                @pointerdown.prevent
+                @click="takeSuggestion(sug)"
+              >
+                {{ sug }}
+              </button>
+            </div>
+          </div>
         </div>
-        <div class="no-bar flex gap-1 overflow-x-auto p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
+        <div class="grid max-w-xl grid-cols-6 gap-1 p-1.5" role="toolbar" :aria-label="t('terminal.keys')">
           <button
-            v-for="m in (['ctrl', 'alt'] as const)"
-            :key="m"
+            v-for="(k, i) in KEYS"
+            :key="i"
             type="button"
-            class="min-h-10 shrink-0 border px-2.5 font-mono text-[0.85rem] font-bold"
-            :class="modifier === m ? 'border-[#c4a7e7] bg-[#c4a7e7] text-[#11111b]' : 'border-[#45475a] bg-[#1e1e2e] text-[#cdd6f4]'"
-            :aria-pressed="modifier === m"
+            class="min-h-9 min-w-0 border font-bold active:bg-[#c4a7e7] active:text-[#11111b]"
+            :class="[
+              'mod' in k && modifier === k.mod ? 'border-[#c4a7e7] bg-[#c4a7e7] text-[#11111b]' : 'border-[#45475a] bg-[#1e1e2e] text-[#cdd6f4]',
+              'label' in k && k.label.length === 1 ? 'font-sans text-[1.1rem] leading-none' : 'font-mono text-[0.78rem]',
+            ]"
+            :aria-pressed="'mod' in k ? modifier === k.mod : undefined"
             @pointerdown.prevent
-            @click="toggle(m)"
+            @click="tapKey(k)"
           >
-            {{ m === "ctrl" ? "Ctrl" : "Alt" }}
+            {{ "paste" in k ? t("terminal.paste") : k.label }}
           </button>
-          <button
-            v-for="k in KEYS"
-            :key="k.key"
-            type="button"
-            class="min-h-10 min-w-10 shrink-0 border border-[#45475a] bg-[#1e1e2e] px-2 font-mono text-[0.85rem] font-bold text-[#cdd6f4] active:bg-[#c4a7e7] active:text-[#11111b]"
-            @pointerdown.prevent
-            @click="key(k.key)"
-          >
-            {{ k.label }}
-          </button>
-          <button type="button" class="min-h-10 shrink-0 border border-[#45475a] bg-[#1e1e2e] px-2 text-[0.85rem] font-bold text-[#cdd6f4]" @pointerdown.prevent @click="paste">{{ t("terminal.paste") }}</button>
         </div>
       </div>
     </template>
