@@ -1,7 +1,7 @@
 // Syncs agflow's managed files into a project. Replaces installer/sync.sh (zero python3).
 
 import { CONF_JSON, renderConfJson } from "../../shared/conf-json.ts";
-import { STACKS, stackFor, unknownAdapter } from "../stacks/index.ts";
+import { STACKS, stackFor } from "../stacks/index.ts";
 import { boardFor, BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -232,7 +232,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     .filter(Boolean);
 
   if (!(adapter in STACKS)) {
-    throw new Error(unknownAdapter(adapter).replace(/^agflow: /, ""));
+    throw new Error(`Unknown adapter '${adapter}' (adapters: ${Object.keys(STACKS).join(", ")}).`);
   }
   if (!(board in BOARDS)) {
     throw new Error(`Unknown board '${board}' (boards: ${Object.keys(BOARDS).join(", ")}).`);
