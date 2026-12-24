@@ -239,6 +239,7 @@ async function read() {
     if (p.id !== paneId.value) return;
     atPrompt.value = !!got.prompt;
     if (got.unchanged || got.screen === undefined) return;
+    if (screenSelection()) return; // redrawing would drop what the user is selecting to copy; the next read brings it
     hash.value = got.hash;
     screen.value = got.screen.replace(/(\r?\n[ \t]*)+$/, "");
     if (stuckToBottom) {
@@ -275,8 +276,12 @@ const allowBusy = new Set<string>();
 
 /** Ctrl or Alt tapped on the key bar: the next letter goes with it (then it lets go), as in Termux. */
 const modifier = ref<"ctrl" | "alt" | undefined>();
+/** The text selected when it was tapped, for Ctrl then C: opening the keyboard clears the selection. */
+let picked = "";
 function toggle(mod: "ctrl" | "alt") {
   modifier.value = modifier.value === mod ? undefined : mod;
+  picked = modifier.value ? touched : "";
+  touched = "";
   if (lineMode.value) focusLine(false);
   else kb.value?.focus();
 }
@@ -286,7 +291,10 @@ const sent = ref<{ label: string; id: number }>();
 let sentTimer: ReturnType<typeof setTimeout> | undefined;
 function showSent(name: string) {
   const [mod, letter] = name.split("+") as [string, string];
-  sent.value = { label: `${mod === "ctrl" ? "Ctrl" : "Alt"} + ${letter.toUpperCase()}`, id: (sent.value?.id ?? 0) + 1 };
+  showNote(`${mod === "ctrl" ? "Ctrl" : "Alt"} + ${letter.toUpperCase()}`);
+}
+function showNote(label: string) {
+  sent.value = { label, id: (sent.value?.id ?? 0) + 1 };
   clearTimeout(sentTimer);
   sentTimer = setTimeout(() => (sent.value = undefined), 1000);
 }
@@ -301,7 +309,8 @@ function push(op: Op): boolean {
     const combined = `${modifier.value}+${first}`;
     modifier.value = undefined;
     if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) {
-      if (combined === "ctrl+v") void paste(true);
+      if (combined === "ctrl+c" && picked) void copy(picked);
+      else if (combined === "ctrl+v") void paste(true);
       else if (push({ key: combined })) showSent(combined);
       if (rest) push({ text: rest });
       return true;
@@ -534,7 +543,7 @@ function onLineKey(e: KeyboardEvent) {
 }
 
 /** The line as it was before a letter meant for Ctrl or Alt that the keyboard would not let us stop. */
-let beforeLetter: { value: string; at: number } | undefined;
+let beforeLetter: { value: string; start: number; end: number } | undefined;
 function onLineBefore(e: InputEvent) {
   beforeLetter = undefined;
   if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
@@ -546,17 +555,20 @@ function onLineBefore(e: InputEvent) {
     lineCombined(e.data[0]!);
   } else if (modifier.value && e.inputType === "insertCompositionText" && lineEl.value) {
     // Android's keyboards write letters as part of a word being composed, which cannot be prevented: onLineInput undoes it.
-    beforeLetter = { value: lineEl.value.value, at: lineEl.value.selectionEnd };
+    beforeLetter = { value: lineEl.value.value, start: lineEl.value.selectionStart, end: lineEl.value.selectionEnd };
   }
 }
 function onLineInput() {
   const el = lineEl.value;
   const was = beforeLetter;
   beforeLetter = undefined;
-  if (!el || !was || el.value.length <= was.value.length) return;
-  const letter = el.value[was.at]!;
+  if (!el || !was) return;
+  // The keyboard may rewrite the whole word it is composing: the letter is the last one before what follows it.
+  const end = el.value.length - (was.value.length - was.end);
+  if (end <= was.start) return;
+  const letter = el.value[end - 1]!;
   el.value = was.value;
-  el.setSelectionRange(was.at, was.at);
+  el.setSelectionRange(was.end, was.end);
   line.value = was.value;
   lineCombined(letter);
 }
@@ -564,7 +576,8 @@ function lineCombined(letter: string) {
   const first = letter.toLowerCase();
   const combined = `${modifier.value}+${first}`;
   modifier.value = undefined;
-  if (combined === "ctrl+c") {
+  if (combined === "ctrl+c" && picked) void copy(picked);
+  else if (combined === "ctrl+c") {
     line.value = "";
     if (lineEl.value) lineEl.value.value = ""; // v-model skips the field while a word is being composed
     if (direct("ctrl+c")) showSent(combined);
@@ -590,7 +603,38 @@ function moveCaret(name: string) {
   el.setSelectionRange(to, to);
 }
 
+/** The text selected on the terminal's screen (not in the phone's line). */
+function screenSelection(): string {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !output.value?.contains(sel.anchorNode)) return "";
+  if (document.activeElement === lineEl.value) return "";
+  return sel.toString();
+}
+function lineSelection(): string {
+  const el = lineEl.value;
+  return el && document.activeElement === el ? el.value.slice(el.selectionStart, el.selectionEnd) : "";
+}
+/** What was selected when the finger touched the bar: the tap itself may clear the selection. */
+let touched = "";
+const noteSelection = () => (touched = screenSelection() || lineSelection());
+
+/** Ctrl+C with text selected copies it to the phone instead of stopping what runs, as Windows' terminal does. */
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text.replace(/\u00a0/g, " ").replace(/[ \t]+$/gm, ""));
+    showNote(t("terminal.copied"));
+    const el = lineEl.value;
+    if (el && document.activeElement === el) el.setSelectionRange(el.selectionEnd, el.selectionEnd);
+    else window.getSelection()?.removeAllRanges();
+  } catch {
+    error.value = t("terminal.copyDenied");
+  }
+}
+
 function key(name: string) {
+  const selected = touched || screenSelection() || lineSelection();
+  touched = "";
+  if (name === "ctrl+c" && selected) return void copy(selected);
   if (!lineMode.value) {
     if (push({ key: name }) && name === "ctrl+c") showSent(name);
     kb.value?.focus();
@@ -1002,7 +1046,7 @@ const statusText = (p: Pane) => {
               'label' in k && k.label.length === 1 ? 'font-sans text-[1.1rem] leading-none' : 'font-mono text-[0.78rem]',
             ]"
             :aria-pressed="'mod' in k ? modifier === k.mod : undefined"
-            @pointerdown.prevent
+            @pointerdown.prevent="noteSelection"
             @click="tapKey(k)"
           >
             {{ "paste" in k ? t("terminal.paste") : k.label }}
