@@ -281,29 +281,42 @@ function toggle(mod: "ctrl" | "alt") {
   else kb.value?.focus();
 }
 
-function push(op: Op) {
+/** The combination just sent, shown over the screen for a moment ("Ctrl + R"). */
+const sent = ref<{ label: string; id: number }>();
+let sentTimer: ReturnType<typeof setTimeout> | undefined;
+function showSent(name: string) {
+  const [mod, letter] = name.split("+") as [string, string];
+  sent.value = { label: `${mod === "ctrl" ? "Ctrl" : "Alt"} + ${letter.toUpperCase()}`, id: (sent.value?.id ?? 0) + 1 };
+  clearTimeout(sentTimer);
+  sentTimer = setTimeout(() => (sent.value = undefined), 1000);
+}
+
+/** Queues it for the terminal; false when it was not sent. */
+function push(op: Op): boolean {
   const p = pane.value;
-  if (!p) return;
+  if (!p) return false;
   if (modifier.value && "text" in op && op.text.length) {
     const first = op.text[0]!.toLowerCase();
     const rest = op.text.slice(1);
     const combined = `${modifier.value}+${first}`;
     modifier.value = undefined;
     if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) {
-      push({ key: combined });
+      if (combined === "ctrl+v") void paste(true);
+      else if (push({ key: combined })) showSent(combined);
       if (rest) push({ text: rest });
-      return;
+      return true;
     }
   }
   // A working agent would get the keys in the middle of its turn: ask once per pane.
   if (p.agent && p.status === "working" && !allowBusy.has(p.id)) {
     confirmBusy.value = true;
-    return;
+    return false;
   }
   queue.push(op);
   clearTimeout(flushTimer);
   flushTimer = setTimeout(flush, 25);
   if (searching.value && "key" in op && ["enter", "esc", "ctrl+c", "ctrl+g"].includes(op.key)) endSearch(p.id);
+  return true;
 }
 
 /** The search closed: the phone's line comes back with the command it left in the terminal's. */
@@ -393,7 +406,7 @@ function onKeyDown(e: KeyboardEvent) {
   const ctrl = e.ctrlKey && /^[a-z]$/i.test(e.key) ? `ctrl+${e.key.toLowerCase()}` : undefined;
   if (named || (ctrl && ["c", "d", "l", "z", "r", "a", "e", "u", "w"].includes(e.key.toLowerCase()))) {
     e.preventDefault();
-    push({ key: named ?? ctrl! });
+    if (push({ key: named ?? ctrl! }) && !named) showSent(ctrl!);
   }
 }
 
@@ -512,9 +525,11 @@ function onLineKey(e: KeyboardEvent) {
   else if (e.key === "Escape") direct("esc");
   else if (e.ctrlKey && e.key.toLowerCase() === "c" && !(lineEl.value && lineEl.value.selectionStart !== lineEl.value.selectionEnd)) {
     line.value = "";
-    direct("ctrl+c");
-  } else if (e.ctrlKey && /^[a-z]$/i.test(e.key) && !["a", "c", "v", "x", "z", "y"].includes(e.key.toLowerCase())) lineKey(`ctrl+${e.key.toLowerCase()}`);
-  else return;
+    if (direct("ctrl+c")) showSent("ctrl+c");
+  } else if (e.ctrlKey && /^[a-z]$/i.test(e.key) && !["a", "c", "v", "x", "z", "y"].includes(e.key.toLowerCase())) {
+    lineKey(`ctrl+${e.key.toLowerCase()}`);
+    showSent(`ctrl+${e.key.toLowerCase()}`);
+  } else return;
   e.preventDefault();
 }
 
@@ -552,13 +567,17 @@ function lineCombined(letter: string) {
   if (combined === "ctrl+c") {
     line.value = "";
     if (lineEl.value) lineEl.value.value = ""; // v-model skips the field while a word is being composed
-    direct("ctrl+c");
-  } else if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) lineKey(combined);
+    if (direct("ctrl+c")) showSent(combined);
+  } else if (combined === "ctrl+v") void paste(true);
+  else if (/^[a-z]$/.test(first) || (combined.startsWith("alt+") && /^[0-9.,;/-]$/.test(first))) {
+    lineKey(combined);
+    showSent(combined);
+  }
 }
 
 /** A key straight to the terminal, the phone's line left as it is. */
-function direct(name: string) {
-  push({ key: name });
+function direct(name: string): boolean {
+  return push({ key: name });
 }
 
 function moveCaret(name: string) {
@@ -573,7 +592,7 @@ function moveCaret(name: string) {
 
 function key(name: string) {
   if (!lineMode.value) {
-    push({ key: name });
+    if (push({ key: name }) && name === "ctrl+c") showSent(name);
     kb.value?.focus();
     return;
   }
@@ -581,15 +600,17 @@ function key(name: string) {
   else if (name === "tab" || name === "up" || name === "down") lineKey(name);
   else if (name === "ctrl+c") {
     line.value = "";
-    direct(name);
+    if (direct(name)) showSent(name);
   } else direct(name);
   focusLine(false);
 }
 
-async function paste() {
+/** What the phone copied, not the PC. Ctrl+V does it too: sent as a key, the terminal would not paste the phone's text. */
+async function paste(combo = false) {
   try {
     const text = await navigator.clipboard.readText();
     if (!text) return;
+    if (combo) showSent("ctrl+v");
     const el = lineEl.value;
     if (lineMode.value && el) {
       el.setRangeText(text, el.selectionStart, el.selectionEnd, "end");
@@ -775,6 +796,7 @@ onBeforeUnmount(() => {
   document.documentElement.style.background = "";
   clearInterval(readTimer);
   clearInterval(listTimer);
+  clearTimeout(sentTimer);
 });
 
 type BarKey = { key: string; label: string } | { mod: "ctrl" | "alt"; label: string } | { paste: true };
@@ -931,6 +953,11 @@ const statusText = (p: Pane) => {
             @focus="focused = true"
             @blur="focused = false"
           />
+          <Transition name="sent">
+            <div v-if="sent" :key="sent.id" role="status" class="pointer-events-none absolute inset-x-0 top-[22%] z-20 flex justify-center">
+              <span class="border-2 border-black bg-[#313244] p-1"><span class="block border-2 border-white px-5 py-2 font-mono text-[1.6rem] font-bold leading-none text-white">{{ sent.label }}</span></span>
+            </div>
+          </Transition>
           <button v-if="pane && !focused && !lineMode" type="button" class="absolute inset-x-0 bottom-0 bg-[#c4a7e7]/90 py-2 text-center text-[0.88rem] font-bold text-[#11111b]" @click="startTyping">
             {{ t("terminal.tapToType") }}
           </button>
@@ -1088,6 +1115,12 @@ const statusText = (p: Pane) => {
 .st-unknown {
   color: #a6adc8;
 }
+.sent-leave-active {
+  transition: opacity 0.2s ease;
+}
+.sent-leave-to {
+  opacity: 0;
+}
 .drawer-enter-active,
 .drawer-leave-active {
   transition: opacity 0.18s ease;
@@ -1105,6 +1138,7 @@ const statusText = (p: Pane) => {
   transform: translateX(-100%);
 }
 @media (prefers-reduced-motion: reduce) {
+  .sent-leave-active,
   .drawer-enter-active,
   .drawer-leave-active,
   .drawer-enter-active nav,
