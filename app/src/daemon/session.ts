@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { AgentConnection, isObject, str, type Json, type JsonObject } from "./acp.ts";
 import { driverFor, type AgentDriver } from "./agents/index.ts";
 import { gateWithGuard } from "./gate.ts";
+import { DEFAULT_WORKER_ALLOW, loadConfig } from "./config.ts";
 import type { Store } from "./store.ts";
 import { AGENTS } from "../shared/agents.ts";
 import { policy } from "../shared/roles.ts";
@@ -66,28 +67,38 @@ export function agflowLaunch(command: string): boolean {
   return !!match && (match[1] === "agflow" || match[1] === AGFLOW || match[1]?.endsWith("/agflow") === true);
 }
 
-/** Go commands that only build, test or format the worktree's code, for `crew wt run` without a card. */
-const GO_SAFE = /^(go (version|build|vet|test)\b|gofmt (-[ldse]+ )*)/;
-
 /**
- * Kit commands a ticket's worker runs without a permission card: they work only on its own ticket and
- * worktree (tests, rebuild, smoke check, the pre-PR check), plus `wt run` with a Go command that only
- * builds, tests or formats. Anything else (another command under `wt run`, another ticket) still asks.
- * `root` is the project's main folder; `ticket` the worker's ticket.
+ * Whether a worker's command matches one of the allow rules (config.json "allow.worker"; see
+ * DEFAULT_WORKER_ALLOW). `root` is the project's main folder, `ticket` the worker's ticket. Shell
+ * operators, quotes, globs and options that run another program never pass.
  */
-export function kitStep(command: string, root: string, ticket: number): boolean {
-  const line = command.trim();
-  if (/[;&|<>`$()\\\n'"*?~]/.test(line)) return false;
-  const [crew, ...args] = line.split(/\s+/);
-  if (crew !== `${root}/.agflow/crew` && crew !== ".agflow/crew") return false;
-  const [a, b, c, ...rest] = args;
-  const mine = (n: string | undefined) => n === String(ticket);
-  if (a === "ticket" && b === "show") return /^\d+$/.test(c ?? "") && rest.length === 0;
-  if (a === "check") return mine(b) && c === undefined;
-  if (a !== "wt") return false;
-  if ((b === "test" || b === "setup" || b === "smoke" || b === "url") && mine(c)) return b === "test" ? rest.every((r) => /^[\w./=-]+$/.test(r) && !/^--?(exec|toolexec)\b/.test(r)) : rest.length <= 1 && (rest[0] === undefined || rest[0] === "--json");
-  if (b === "run" && mine(c)) return GO_SAFE.test(rest.join(" ")) && !rest.includes("-exec") && !rest.some((r) => r.startsWith("-toolexec"));
-  return false;
+export function kitStep(command: string, root: string, ticket: number, rules: readonly string[] = DEFAULT_WORKER_ALLOW): boolean {
+  const words = command.trim().split(/\s+/);
+  if (!words.every((w) => /^[\w./=:,@+-]+$/.test(w))) return false;
+  if (words.some((w) => /^--?(exec|toolexec)\b/.test(w))) return false;
+  const fits = (rule: string, word: string | undefined): boolean => {
+    if (word === undefined) return false;
+    if (rule === "{crew}") return word === `${root}/.agflow/crew` || word === ".agflow/crew";
+    if (rule === "{n}") return word === String(ticket);
+    if (rule === "{num}") return /^\d+$/.test(word);
+    return rule === word;
+  };
+  return rules.some((line) => {
+    const rule = line.trim().split(/\s+/);
+    const rest = rule.at(-1) === "*";
+    if (rest) rule.pop();
+    if (rest ? words.length < rule.length : words.length !== rule.length) return false;
+    return rule.every((r, k) => fits(r, words[k]));
+  });
+}
+
+/** The worker allow rules from config.json, or the defaults; none when the file cannot be read (then everything asks). */
+function workerRules(): readonly string[] {
+  try {
+    return loadConfig().allow?.worker ?? DEFAULT_WORKER_ALLOW;
+  } catch {
+    return [];
+  }
 }
 
 function coordinatorNote(info: SessionInfo): string {
@@ -395,7 +406,7 @@ export class Session {
     const asked = command ?? (kind === "execute" ? title : undefined);
     if (this.info.role === "worker" && this.info.ticket && asked) {
       const root = this.info.cwd.replace(/\/\.worktrees\/t\d+\/?$/, "");
-      if (root !== this.info.cwd && kitStep(asked, root, this.info.ticket)) {
+      if (root !== this.info.cwd && kitStep(asked, root, this.info.ticket, workerRules())) {
         const allow = pick(["allow_once"]);
         if (allow) return selected(allow);
       }

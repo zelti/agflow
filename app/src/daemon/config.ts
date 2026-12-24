@@ -43,7 +43,29 @@ const Config = z.object({
   /** How many times a stuck worker gets a planner's help before the user is told (default 2; 0 turns it off). */
   escalations: z.number().int().min(0).optional(),
   brake: z.object({ toolCalls: z.number().int().positive().optional(), quotaShare: z.number().positive().max(1).optional() }).optional(),
+  /**
+   * Commands agflow allows without a permission card. worker: for a ticket's worker, one rule per line,
+   * word by word: {crew} is the project's .agflow/crew, {n} the worker's own ticket, {num} any number, and a
+   * last * any further words. Unset, DEFAULT_WORKER_ALLOW applies; set, it replaces it. Shell operators and
+   * options that run another program (-exec, -toolexec) always ask, whatever the rules say.
+   */
+  allow: z.object({ worker: z.array(z.string().min(1)).optional() }).optional(),
 });
+
+/** The kit steps a worker runs on its own ticket and worktree, and Go commands that only build, test or format. */
+export const DEFAULT_WORKER_ALLOW = [
+  "{crew} wt test {n} *",
+  "{crew} wt setup {n}",
+  "{crew} wt smoke {n}",
+  "{crew} wt url {n} *",
+  "{crew} check {n}",
+  "{crew} ticket show {num}",
+  "{crew} wt run {n} go version",
+  "{crew} wt run {n} go build *",
+  "{crew} wt run {n} go vet *",
+  "{crew} wt run {n} go test *",
+  "{crew} wt run {n} gofmt *",
+];
 export type AgflowConfig = z.infer<typeof Config>;
 
 /** Defaults agreed with the user (notes/diseno-panel.md, section 4). */

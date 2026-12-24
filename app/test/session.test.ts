@@ -258,3 +258,12 @@ test("kitStep: a worker's own kit steps pass, anything else still asks", () => {
   for (const c of yes) expect([c, kitStep(c, root, 1)]).toEqual([c, true]);
   for (const c of no) expect([c, kitStep(c, root, 1)]).toEqual([c, false]);
 });
+
+test("kitStep: rules from config.json replace the defaults, and never open shell operators", () => {
+  const rules = ["{crew} wt run {n} go mod tidy", "{crew} wt run {n} go get *"];
+  expect(kitStep("/p/shop/.agflow/crew wt run 1 go mod tidy", "/p/shop", 1, rules)).toBe(true);
+  expect(kitStep("/p/shop/.agflow/crew wt run 1 go get example.com/x@v1.2.0", "/p/shop", 1, rules)).toBe(true);
+  expect(kitStep("/p/shop/.agflow/crew wt smoke 1", "/p/shop", 1, rules)).toBe(false); // not in these rules
+  expect(kitStep("/p/shop/.agflow/crew wt run 1 go get x; rm -rf ~", "/p/shop", 1, rules)).toBe(false);
+  expect(kitStep("/p/shop/.agflow/crew wt run 1 go mod tidy", "/p/shop", 1, [])).toBe(false);
+});
