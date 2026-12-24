@@ -1,7 +1,7 @@
 // Syncs agflow's managed files into a project. Replaces installer/sync.sh (zero python3).
 
 import { CONF_JSON, renderConfJson } from "../../shared/conf-json.ts";
-import { STACKS, stackFor } from "../stacks/index.ts";
+import { RENAMED_ADAPTERS, STACKS, stackFor } from "../stacks/index.ts";
 import { boardFor, BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -222,7 +222,14 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     if (!dryRun) confPath = join(projectPath, CONF_JSON);
     note(`agflow 2.8 keeps the project's conf as JSON: .agflow.conf is now ${CONF_JSON}, with the same values. Edit that file from now on.`);
   }
-  const adapter = conf.get("ADAPTER");
+  // An adapter that was renamed: the conf gets the new name (the adapter is the same).
+  let adapter = conf.get("ADAPTER");
+  const renamed = RENAMED_ADAPTERS[adapter];
+  if (renamed && confPath === join(projectPath, CONF_JSON)) {
+    put(CONF_JSON, renderConfJson({ ...conf.own, ADAPTER: renamed }), { generated: true });
+    note(`The adapter '${adapter}' is now called '${renamed}': ${CONF_JSON} says so from now on.`);
+    adapter = renamed;
+  }
   const board = conf.get("BOARD");
   const agentSetup = conf.get("AGENT_SETUP");
   const agentNames = conf
