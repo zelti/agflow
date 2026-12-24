@@ -1,18 +1,24 @@
-// Go modules run by PHP DevForge's Go container (godev, DevForge 0.5.5+), no database. Go is not needed
+// Go modules run by PHP DevForge's Go container (godev, DevForge 0.6.0+), no database. Go is not needed
 // on the host: every command runs as `forge run --go -C <worktree> …`. The container sees one folder,
 // forge's GO_PROJECTS_DIR (`forge go on <folder>`), at the same absolute path, so the project must live
 // inside it; forge refuses a worktree outside it, and says so when Go is off.
 //
 // Each worktree gets its own port, GO_BASE_PORT + <n> (8100 + n by default), as PORT in the environment
-// of every command run in it (and in the worktree's .env when the project has a git-ignored one). The
-// container publishes no ports yet, so the program is not reachable from the browser until DevForge
-// ships `forge app` and `forge proxy`.
+// of every command run in it (and in the worktree's .env when the project has a git-ignored one).
 //
-// Conf keys: GO_BASE_PORT=8100, and the step commands (base.ts).
+// setup starts the worktree's program as a forge app, `<SITE_NAME>-t<n>`, served at
+// https://<SITE_NAME>-t<n>.<FORGE_DOMAIN>: `forge app start <name> --type go --port <port> -C <worktree>
+// [--main <GO_MAIN>]`. forge keeps those options with the app, so a later `forge app start <name>`
+// rebuilds and restarts it after a code change (and leaves the old one serving when the build fails).
+// A project that is not a server (or has several cmd/ and no GO_MAIN) only gets a warning: the
+// worktree is still made. teardown removes the app (`forge app rm`, exit 0 when there is none).
+//
+// Conf keys: GO_BASE_PORT=8100, GO_MAIN (the main package, e.g. ./cmd/app; forge's default is ., or
+// the only ./cmd/*), FORGE_DOMAIN=phpforge.dev, and the step commands (base.ts).
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { CheckKind, Output } from "../stack.ts";
 import { BaseStack, exec, type Io, type Step } from "./base.ts";
 
@@ -26,6 +32,17 @@ export class GoDevForgeStack extends BaseStack {
   port(n: string): string {
     const base = Number(this.conf.values.GO_BASE_PORT || "8100");
     return /^\d+$/.test(n) ? String(base + Number(n)) : `<${base}+n>`;
+  }
+
+  /** The worktree's forge app, which is also its site's name. */
+  app(n: string): string {
+    return `${this.conf.values.SITE_NAME || basename(this.conf.root)}-t${n}`;
+  }
+
+  /** `forge app start` for the worktree, with every option, so it can be rerun as is. */
+  appStart(n: string, dir: string): string[] {
+    const main = this.conf.values.GO_MAIN?.trim();
+    return ["forge", "app", "start", this.app(n), "--type", "go", "--port", this.port(n), "-C", dir, ...(main ? ["--main", main] : [])];
   }
 
   protected defaultCommand(step: Step, dir: string): string | undefined {
@@ -62,7 +79,13 @@ export class GoDevForgeStack extends BaseStack {
       writeFileSync(join(dir, ".env"), `${[...lines, `PORT=${this.port(n)}`].join("\n")}\n`);
     }
     if (this.step("install", n, dir, [], "inherit") !== 0) return false;
-    return this.step("build", n, dir, [], "quiet") === 0;
+    if (this.step("build", n, dir, [], "quiet") !== 0) return false;
+    if (exec(this.appStart(n, dir), { cwd: this.conf.root, env: this.env, io: "inherit" }) !== 0) {
+      process.stderr.write(
+        `agflow: the worktree's program did not start as a forge app, so it has no site (a program that is not a server, or several cmd/ and no "goMain" in .agflow.json?). Start it by hand: ${this.appStart(n, dir).join(" ")}\n`,
+      );
+    }
+    return true;
   }
 
   override test(n: string, dir: string, args: string[], out: Output = "inherit"): number {
@@ -74,17 +97,18 @@ export class GoDevForgeStack extends BaseStack {
     return super.test(n, dir, args, out);
   }
 
-  teardown(): boolean {
-    return true; // nothing outside the worktree folder
+  teardown(n: string): boolean {
+    return exec(["forge", "app", "rm", this.app(n)], { cwd: this.conf.root, env: this.env, io: "inherit" }) === 0;
   }
 
   siteUrl(n: string): string {
-    return `http://localhost:${this.port(n)}`;
+    return `https://${this.app(n)}.${this.conf.values.FORGE_DOMAIN || "phpforge.dev"}`;
   }
 
-  describe(n: string): void {
+  describe(n: string, dir: string): void {
     console.log(`Port:    ${this.port(n)} (PORT in the environment of .agflow/crew wt run ${n} …, which runs in DevForge's Go container)`);
-    console.log("Browser: not yet: DevForge's Go container publishes no ports until forge app/proxy ship");
+    console.log(`App:     ${this.app(n)} (forge app; after changing code: .agflow/crew wt setup ${n}, or ${this.appStart(n, dir).join(" ")})`);
+    console.log(`Logs:    forge app logs ${this.app(n)}`);
   }
 
   checkPlanOf(file: string): CheckKind[] {

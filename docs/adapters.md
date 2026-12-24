@@ -8,7 +8,7 @@ Shipped adapters:
 |---|---|
 | `laravel-phpdevforge` | Laravel on PHP DevForge: per-worktree site via `forge link`, Postgres copy of the local DB + empty test DB, Pint, Vite |
 | `node` | Node.js with pnpm/npm/yarn: per-worktree port (`3000 + n`), no database |
-| `go-phpdevforge` | Go modules in PHP DevForge's Go container (`forge run --go`, DevForge 0.5.5+): per-worktree port (`8100 + n`, as `PORT`), `go vet` + `go test`, `gofmt`, no database. No browser check yet: the container publishes no ports until DevForge ships `forge app`/`forge proxy` |
+| `go-phpdevforge` | Go modules in PHP DevForge's Go container (`forge run --go`, DevForge 0.6.0+): per-worktree port (`8100 + n`, as `PORT`), `go vet` + `go test`, `gofmt`, no database; each worktree's program runs as a forge app at `https://<siteName>-t<n>.phpforge.dev` (`goMain` picks the main package) |
 
 ## Commands are data
 
