@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { loadConf } from "../src/kit/conf.ts";
 import { stackFor } from "../src/kit/stacks/index.ts";
 import type { GoDevForgeStack } from "../src/kit/stacks/go-phpdevforge.ts";
@@ -56,13 +56,14 @@ describe("node", () => {
   });
 });
 
-// Fake forge: `forge run --go -C <dir> <cmd…>` runs the command in <dir> and logs its argv.
-function fakeForge(root: string): string {
+// Fake forge: logs its argv; `forge run --go -C <dir> <cmd…>` runs the command in <dir>; `forge app …`
+// exits with appExit.
+function fakeForge(root: string, appExit = 0): string {
   const bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(
     join(bin, "forge"),
-    `#!/bin/sh\necho "$*" >>"${join(root, "forge.log")}"\n[ "$1 $2 $3" = "run --go -C" ] || exit 9\ncd "$4" || exit 8\nshift 4\nexec "$@"\n`,
+    `#!/bin/sh\necho "$*" >>"${join(root, "forge.log")}"\n[ "$1" = app ] && exit ${appExit}\n[ "$1 $2 $3" = "run --go -C" ] || exit 9\ncd "$4" || exit 8\nshift 4\nexec "$@"\n`,
   );
   chmodSync(join(bin, "forge"), 0o755);
   process.env.PATH = `${bin}:${PATH}`;
@@ -79,13 +80,13 @@ describe("go-phpdevforge", () => {
     expect(stack.command("build", root)).toBe("go build ./...");
     expect(stack.command("test", root)).toBe("go vet ./... && go test ./...");
     expect(stack.formatFix).toBe("gofmt -w .");
-    expect(stack.siteUrl("4")).toBe("http://localhost:8104");
-    expect(stack.siteUrl("<n>")).toBe("http://localhost:<8100+n>");
+    expect(stack.siteUrl("4")).toBe(`https://${basename(root)}-t4.phpforge.dev`);
+    expect(stack.siteUrl("<n>")).toBe(`https://${basename(root)}-t<n>.phpforge.dev`);
 
     const custom = stackFor(loadConf(project('ADAPTER=go-phpdevforge\nGO_BASE_PORT=9000\nTEST_CMD="make test"\nBUILD_CMD=\n'))) as GoDevForgeStack;
     expect(custom.command("test", root)).toBe("make test");
     expect(custom.command("build", root)).toBeUndefined();
-    expect(custom.siteUrl("2")).toBe("http://localhost:9002");
+    expect(custom.port("2")).toBe("9002");
   });
 
   test("tests run through forge run --go in the worktree, with its PORT and the extra args", () => {
@@ -96,6 +97,22 @@ describe("go-phpdevforge", () => {
     expect(readFileSync(join(root, "out.txt"), "utf8")).toBe("8105\n");
     expect(readFileSync(join(root, "log"), "utf8")).toBe("-run X\n");
     expect(readFileSync(join(root, "forge.log"), "utf8")).toStartWith(`run --go -C ${root} env PORT=8105 sh -c `);
+  });
+
+  test("setup starts the worktree's forge app, a failed start only warns, and teardown removes it", () => {
+    const root = project('ADAPTER=go-phpdevforge\nSITE_NAME=shop\nGO_MAIN=./cmd/web\nINSTALL_CMD=true\nBUILD_CMD=true\n');
+    fakeForge(root);
+    const stack = stackFor(loadConf(root), process.env);
+    expect(stack.setup("3", root)).toBe(true);
+    expect(stack.teardown("3", root)).toBe(true);
+    const calls = readFileSync(join(root, "forge.log"), "utf8").split("\n").filter((l) => l.startsWith("app "));
+    expect(calls).toEqual([`app start shop-t3 --type go --port 8103 -C ${root} --main ./cmd/web`, "app rm shop-t3"]);
+    expect(stack.siteUrl!("3")).toBe("https://shop-t3.phpforge.dev");
+
+    const failing = project("ADAPTER=go-phpdevforge\nINSTALL_CMD=true\nBUILD_CMD=true\n");
+    fakeForge(failing, 1);
+    expect(stackFor(loadConf(failing), process.env).setup("1", failing)).toBe(true);
+    expect(readFileSync(join(failing, "forge.log"), "utf8")).toContain(`app start ${basename(failing)}-t1 --type go --port 8101 -C ${failing}\n`);
   });
 
   test("the format check fails only on files gofmt lists", () => {
