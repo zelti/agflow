@@ -13,13 +13,18 @@
 // A project that is not a server (or has several cmd/ and no GO_MAIN) only gets a warning: the
 // worktree is still made. teardown removes the app (`forge app rm`, exit 0 when there is none).
 //
-// Conf keys: GO_BASE_PORT=8100, GO_MAIN (the main package, e.g. ./cmd/app; forge's default is ., or
+// The main folder (develop) gets its own app too, `<SITE_NAME>` on GO_BASE_PORT + 0, served at
+// https://<SITE_NAME>.<FORGE_DOMAIN>: `crew sync` starts or rebuilds it after pulling (afterSync), unless
+// the conf sets DEVELOP_SITE=false ("developSite": false, for a project that is not a server).
+//
+// Conf keys: GO_BASE_PORT=8100, DEVELOP_SITE, GO_MAIN (the main package, e.g. ./cmd/app; forge's default is ., or
 // the only ./cmd/*), FORGE_DOMAIN=phpforge.dev, and the step commands (base.ts).
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { CheckKind, Output } from "../stack.ts";
+import type { AfterSync } from "../../shared/sync.ts";
 import { BaseStack, exec, type Io, type Step } from "./base.ts";
 
 // gofmt -l lists the files that need formatting but exits 0, so the check fails when it lists any.
@@ -28,6 +33,7 @@ const GOFMT_CHECK = `sh -c 'out=$(gofmt -l "$@") || exit 1; [ -z "$out" ] || { p
 
 export class GoDevForgeStack extends BaseStack {
   readonly name = "go-phpdevforge";
+  protected readonly depFiles = /(^|\/)go\.(mod|sum)$/;
 
   port(n: string): string {
     const base = Number(this.conf.values.GO_BASE_PORT || "8100");
@@ -39,10 +45,35 @@ export class GoDevForgeStack extends BaseStack {
     return `${this.conf.values.SITE_NAME || basename(this.conf.root)}-t${n}`;
   }
 
-  /** `forge app start` for the worktree, with every option, so it can be rerun as is. */
+  /** `forge app start` for the worktree (or, as n "0", the main folder), with every option, so it can be rerun as is. */
   appStart(n: string, dir: string): string[] {
     const main = this.conf.values.GO_MAIN?.trim();
-    return ["forge", "app", "start", this.app(n), "--type", "go", "--port", this.port(n), "-C", dir, ...(main ? ["--main", main] : [])];
+    const name = n === BaseStack.MAIN ? this.developApp() : this.app(n);
+    return ["forge", "app", "start", name, "--type", "go", "--port", this.port(n), "-C", dir, ...(main ? ["--main", main] : [])];
+  }
+
+  /** The main folder's forge app: the develop site. */
+  developApp(): string {
+    return this.conf.values.SITE_NAME || basename(this.conf.root);
+  }
+
+  /** Whether the project keeps a develop site (DEVELOP_SITE not false). */
+  hasDevelopSite(): boolean {
+    return !/^(false|0|no|off)$/i.test(this.conf.values.DEVELOP_SITE?.trim() ?? "");
+  }
+
+  /** Install and build, then rebuild and restart the develop site. */
+  override afterSync(dir: string, changed: string[], rebuild: boolean): AfterSync {
+    const built = super.afterSync(dir, changed, rebuild);
+    if (!built.ok || !this.hasDevelopSite()) return built;
+    const site = `https://${this.developApp()}.${this.conf.values.FORGE_DOMAIN || "phpforge.dev"}`;
+    if (exec(this.appStart(BaseStack.MAIN, dir), { cwd: this.conf.root, env: this.env, io: "inherit" }) !== 0) {
+      process.stderr.write(
+        `agflow: the develop site (forge app ${this.developApp()}) did not start. A project that is not a server can turn it off with "developSite": false in .agflow.json.\n`,
+      );
+      return { ok: false, stop: "site", site };
+    }
+    return { ok: true, site };
   }
 
   protected defaultCommand(step: Step, dir: string): string | undefined {

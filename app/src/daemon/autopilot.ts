@@ -38,6 +38,8 @@ export interface AutopilotOps {
   accept(session: string): Promise<void>;
   close(session: string): Promise<void>;
   notify(notice: AutopilotNotice): void;
+  /** The run ended with merges: bring the main folder (and the develop site) up to date. */
+  sync?(project: string): void;
   save(run: AutopilotRun): void;
   load(): AutopilotRun[];
 }
@@ -324,6 +326,7 @@ export class Autopilot {
         const merged = run.items.filter((i) => i.state === "merged").length;
         const look = run.items.filter((i) => i.lookLater && !i.looked).length;
         this.ops.notify({ kind: "done", project: run.project, run: run.id, merged, total: run.items.length, toLook: look });
+        if (merged) this.ops.sync?.(run.project);
       }
       return;
     }

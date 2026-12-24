@@ -103,6 +103,7 @@ Normalmente **nadie lo llama a mano**: el hook al terminar lo ejecuta cada vez q
 
 | Comando | Qué hace |
 |---|---|
+| `crew sync [--rebuild]` | pone la carpeta principal al día con `origin/develop` después de los merges. Solo avanza, nunca mezcla: se niega si la carpeta está en otra rama, tiene cambios sin commitear o tiene commits locales. Después el adaptador instala y compila. **Go:** reinicia el sitio de develop, `https://<sitio>.phpforge.dev`. **Laravel:** dice cuántas migraciones nuevas llegaron y no las corre. `--rebuild` hace la parte del adaptador aunque no haya nada nuevo. Lo corre el botón **Sincronizar** del panel, y el piloto automático al terminar |
 | `crew version` | versión instalada |
 | `crew help`, `crew ticket help`, `crew wt help` | ayuda |
 

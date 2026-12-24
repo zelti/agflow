@@ -26,10 +26,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { CheckKind } from "../stack.ts";
+import type { AfterSync } from "../../shared/sync.ts";
 import { BaseStack, exec, type Io, type Step } from "./base.ts";
 
 export class LaravelDevForgeStack extends BaseStack {
   readonly name = "laravel-phpdevforge";
+  protected readonly depFiles = /(^|\/)(composer\.(json|lock)|package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/;
   private projectsDirCache?: string;
 
   private get pgContainer(): string {
@@ -160,6 +162,16 @@ export class LaravelDevForgeStack extends BaseStack {
       if (this.pg(["dropdb", "-U", user, "--if-exists", this.testDb(n)]) !== 0) return false;
     }
     return true;
+  }
+
+  /**
+   * Install and build in the main folder. Migrations are never run here (they change the database):
+   * only counted, so the panel can say there are new ones.
+   */
+  override afterSync(dir: string, changed: string[], rebuild: boolean): AfterSync {
+    const built = super.afterSync(dir, changed, rebuild);
+    const migrations = changed.filter((f) => /^database\/migrations\/.+\.php$/.test(f)).length;
+    return { ...built, ...(migrations ? { migrations } : {}), site: `https://${this.conf.values.SITE_NAME || basename(this.conf.root)}.${this.domain}` };
   }
 
   siteUrl(n: string): string {

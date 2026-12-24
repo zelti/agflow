@@ -83,6 +83,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `tunnelHost` | `TUNNEL_HOST` | — | `laravel-phpdevforge`: public address of a worktree's site, `<n>` is the ticket, e.g. `shop-t<n>.example.com`. Turns on `crew wt publish` and the panel's "Publish for the phone" (PHP DevForge 0.5.3+, behind the password of `forge tunnel auth set --basic`) |
 | `nodeBasePort`, `nodePm`, `nodeTestScript`, `nodeBuildScript` | `NODE_*` | `3000`, from lockfile, `test`, `build` | `node` |
 | `goBasePort` | `GO_BASE_PORT` | `8100` | `go-phpdevforge`: worktree `<n>` gets `PORT=8100+n` |
+| `developSite` | `DEVELOP_SITE` | `true` | `go-phpdevforge`: `crew sync` keeps the main folder's code running as the forge app `<siteName>` on `goBasePort`+0 (`https://<siteName>.phpforge.dev`); `false` for a project that is not a server |
 | `goMain` | `GO_MAIN` | forge's: `.`, or the only `./cmd/*` | `go-phpdevforge`: the main package each worktree's forge app runs, e.g. `./cmd/app` |
 
 ## Contracts

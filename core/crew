@@ -4,6 +4,7 @@
 #   .agflow/crew ticket <command> …   tickets on the board        (crew ticket help)
 #   .agflow/crew wt <command> …       one worktree per ticket     (crew wt help)
 #   .agflow/crew check <n> [--force]  checks what ticket <n> changed
+#   .agflow/crew sync [--rebuild]     brings the main folder up to date and rebuilds develop
 #   .agflow/crew version
 #
 # Run it from the main repository folder or from any worktree. Since kit 2.4 the commands run in
@@ -13,7 +14,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "${1:-}" in
-    ticket | wt | worktree | check)
+    ticket | wt | worktree | check | sync)
         # shellcheck source=agflow-bin.sh
         source "$here/agflow-bin.sh"
         bin="$(agflow_bin)"
@@ -26,7 +27,7 @@ case "${1:-}" in
         ;;
     version | --version) cat "$here/VERSION" 2>/dev/null || cat "$here/../VERSION" 2>/dev/null || echo unknown ;;
     *)
-        sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
         [[ "${1:-}" == help || "${1:-}" == -h || "${1:-}" == --help ]] || exit 1
         ;;
 esac

@@ -13,7 +13,7 @@ import { api } from "../api.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { presetBody } from "../models.ts";
-import { AGENTS, modelLabel, policy, type AutopilotRun, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type Suggestion, type Ticket } from "../types.ts";
+import { AGENTS, modelLabel, policy, type AutopilotRun, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type SyncResult, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -37,6 +37,35 @@ const MODES: { value: Mode; label: Key; hint: Key; action: Key }[] = [
 const current = computed(() => MODES.find((m) => m.value === mode.value) ?? MODES[0]!);
 const folder = ref<FolderState>();
 const folderOff = computed(() => !!folder.value && folder.value.branch !== folder.value.expected);
+/** The sync started from here, while it runs, and what it answered (until the folder is read again). */
+const syncing = ref(false);
+const synced = ref<SyncResult>();
+/** Whether the sync made here was a rebuild (a retry after a failed build). */
+const rebuilt = ref(false);
+const syncRunning = computed(() => syncing.value || !!folder.value?.sync?.running);
+/** What to show about the last sync: the one just made here, or a failed one kept by the daemon. */
+const syncShown = computed(() => {
+  if (syncRunning.value) return undefined;
+  const last = synced.value ?? folder.value?.sync?.last;
+  return last && (synced.value || !last.ok || last.migrations) ? last : undefined;
+});
+/** After the code came in, a failed install, build or site is retried as a rebuild. */
+const syncRebuild = computed(() => ["install", "build", "site"].includes(syncShown.value?.stop ?? ""));
+const showFolder = computed(() => !!folder.value && (folderOff.value || !!folder.value.changed || !!folder.value.behind || syncRunning.value || !!syncShown.value));
+
+async function syncFolder(rebuild = false) {
+  syncing.value = true;
+  synced.value = undefined;
+  rebuilt.value = rebuild;
+  try {
+    synced.value = await api.post<SyncResult>(`/projects/${encodeURIComponent(props.name)}/sync`, rebuild ? { rebuild } : {});
+  } catch (e) {
+    synced.value = { ok: false, stop: "kit", pulled: 0, detail: e instanceof Error ? e.message : String(e) };
+  } finally {
+    syncing.value = false;
+  }
+  await loadFolder();
+}
 const preset = ref("");
 const busy = ref(false);
 const error = ref("");
@@ -107,7 +136,11 @@ function pilotStarted(run: AutopilotRun) {
 onUnmounted(() => clearInterval(pilotTimer));
 
 onMounted(async () => {
-  pilotTimer = setInterval(() => void (pilotLive.value || picking.value || pilot.value ? loadPilot() : undefined), 5000);
+  pilotTimer = setInterval(() => {
+    if (pilotLive.value || picking.value || pilot.value) void loadPilot();
+    // A sync the autopilot started: follow it until it ends.
+    if (folder.value?.sync?.running && !syncing.value) void loadFolder();
+  }, 5000);
   await Promise.all([loadTickets(), loadFolder(), panel.refreshKit(), loadPilot()]);
   // ?run=<n> (from a planner whose plan is ready): open that ticket's Run confirmation.
   const run = Number(route.query.run);
@@ -120,6 +153,7 @@ onMounted(async () => {
 watch(() => props.name, () => {
   armingKit.value = false;
   kitResult.value = undefined;
+  synced.value = undefined;
   void Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]);
 });
 
@@ -279,12 +313,34 @@ async function updateKit() {
 
       <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
         <div>
-          <div v-if="folder && (folderOff || folder.changed || folder.behind)" role="status" class="mb-3 flex items-start gap-2.5 border-2 border-ink bg-white p-3 text-[0.9rem]">
-            <SignIcon sign="warn" :size="24" />
-            <span>
+          <div v-if="folder && showFolder" role="status" class="mb-3 flex items-start gap-2.5 border-2 bg-white p-3 text-[0.9rem]" :class="syncShown && !syncShown.ok ? 'border-stop' : 'border-ink'">
+            <SignIcon :sign="syncShown?.ok ? 'ok' : syncShown ? 'stop' : 'warn'" :size="24" />
+            <span class="min-w-0 flex-1">
               <span v-if="folderOff" class="block">{{ t("project.folderOff", { branch: folder.branch, expected: folder.expected }) }}</span>
               <span v-if="folder.changed" class="block">{{ t("project.folderDirty", { n: folder.changed }) }}</span>
-              <span v-if="folder.behind" class="block">{{ t("project.folderBehind", { n: folder.behind, expected: folder.expected }) }}</span>
+              <span v-if="folder.behind && !syncRunning" class="block">{{ t("project.folderBehind", { n: folder.behind, expected: folder.expected }) }}</span>
+              <span v-if="syncRunning" class="block font-bold">{{ t("project.syncing", { expected: folder.expected }) }}</span>
+              <template v-else-if="syncShown">
+                <span v-if="syncShown.ok" class="block font-bold">{{ syncShown.pulled ? t("project.synced", { n: syncShown.pulled }) : rebuilt && synced ? t("project.rebuilt") : t("project.syncedNone") }}</span>
+                <span v-else class="block font-bold">{{
+                  t(`project.syncStop.${syncShown.stop ?? "kit"}` as Key, {
+                    branch: syncShown.branch ?? folder.branch,
+                    expected: syncShown.expected ?? folder.expected,
+                    files: (syncShown.files ?? []).join(", "),
+                  })
+                }}</span>
+                <span v-if="syncShown.migrations" class="block">{{ t("project.syncMigrations", { n: syncShown.migrations }) }}</span>
+                <a v-if="syncShown.site" :href="syncShown.site" target="_blank" rel="noopener" class="block font-bold underline">{{ t("project.developSite") }}</a>
+                <details v-if="syncShown.detail" class="mt-1">
+                  <summary class="cursor-pointer">{{ t("project.syncDetail") }}</summary>
+                  <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words bg-plate p-2 text-[0.78rem]">{{ syncShown.detail }}</pre>
+                </details>
+              </template>
+              <span v-if="(folder.behind || (syncShown && !syncShown.ok)) && !syncRunning" class="mt-2 flex flex-wrap gap-2">
+                <button type="button" class="btn btn-ink" @click="syncFolder(syncRebuild)">
+                  <Icon name="sync" /> {{ syncShown && !syncShown.ok ? t("project.syncRetry") : t("project.sync") }}
+                </button>
+              </span>
             </span>
           </div>
           <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="start(mode)">

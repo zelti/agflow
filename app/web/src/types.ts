@@ -17,6 +17,8 @@ export type { ModelLevel } from "../../src/shared/agents.ts";
 export { ROLE_POLICIES, policy } from "../../src/shared/roles.ts";
 export type { Estimate, Suggestion } from "../../src/shared/balancer.ts";
 
+import type { SyncResult } from "../../src/shared/sync.ts";
+export type { SyncResult, SyncStop } from "../../src/shared/sync.ts";
 import type { Project, QuotaSnapshot, SessionInfo, PermissionRequest } from "../../src/shared/types.ts";
 
 export interface Status {
@@ -71,6 +73,8 @@ export interface FolderState {
   expected: string;
   changed: number;
   behind: number;
+  /** crew sync: running now, and how the last one ended. */
+  sync?: { running: boolean; last?: SyncResult & { at: string } };
 }
 
 export interface Ticket {

@@ -13,6 +13,9 @@ import { type PermissionRequest, type SessionInfo, type StoredEvent } from "../s
 export type EventListener = (event: StoredEvent) => void;
 export type AgentNotificationListener = (session: SessionInfo, method: string, params: JsonObject) => void;
 
+/** A folder lock held by the daemon itself, not a session. */
+const JOB = "job:";
+
 export class SessionManager {
   private readonly live = new Map<string, Session>();
   /** folder → session id. */
@@ -112,9 +115,23 @@ export class SessionManager {
     return session.info;
   }
 
+  /**
+   * Holds a folder for a job of the daemon itself (crew sync): no session can take it meanwhile.
+   * Throws as a session would when one may already change files there. Returns the release.
+   */
+  hold(folder: string, job: string): () => void {
+    this.checkFree(folder);
+    const key = `${JOB}${job}`;
+    this.locks.set(folder, key);
+    return () => {
+      if (this.locks.get(folder) === key) this.locks.delete(folder);
+    };
+  }
+
   private checkFree(folder: string): void {
     const holder = this.locks.get(folder);
     if (!holder) return;
+    if (holder.startsWith(JOB)) throw new Error(`agflow is busy in ${folder} (${holder.slice(JOB.length)}); try again in a moment`);
     const info = this.live.get(holder)?.info ?? this.store.getSession(holder);
     const what = info ? ` (${info.role}, ${info.choice.agent})` : "";
     throw new Error(`session ${holder}${what} may already change files in ${folder}; close it first`);

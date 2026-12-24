@@ -9,6 +9,7 @@
 import { spawnSync, type StdioOptions } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import type { KitConf } from "../conf.ts";
+import type { AfterSync } from "../../shared/sync.ts";
 import type { CheckKind, Output, Stack } from "../stack.ts";
 
 export type Step = "install" | "build" | "test" | "formatCheck" | "formatFix";
@@ -97,6 +98,21 @@ export abstract class BaseStack implements Stack {
 
   build(n: string, dir: string, out: Output): boolean {
     return this.step("build", n, dir, [], out) === 0;
+  }
+
+  /** The files whose change means the dependencies must be installed again (lock files, manifests). */
+  protected abstract readonly depFiles: RegExp;
+
+  /** The main folder's "ticket number" for steps run there: ports and names of the develop copy. */
+  static readonly MAIN = "0";
+
+  /** Install (when a dependency file changed, or on rebuild) and build, in the main folder. */
+  afterSync(dir: string, changed: string[], rebuild: boolean): AfterSync {
+    if ((rebuild || changed.some((f) => this.depFiles.test(f))) && this.step("install", BaseStack.MAIN, dir, [], "inherit") !== 0) {
+      return { ok: false, stop: "install" };
+    }
+    if (this.step("build", BaseStack.MAIN, dir, [], "inherit") !== 0) return { ok: false, stop: "build" };
+    return { ok: true };
   }
 
   checkPlan(files: string[]): Map<string, CheckKind[]> {

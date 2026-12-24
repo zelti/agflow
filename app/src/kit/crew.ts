@@ -5,6 +5,7 @@ import { loadConf, projectRoot } from "./conf.ts";
 import { KitError } from "./session.ts";
 import { runCheck } from "./check.ts";
 import { runTicket } from "./ticket.ts";
+import { runSync } from "./sync.ts";
 import { runWorktree } from "./worktree.ts";
 import { boardDescription } from "./boards/index.ts";
 
@@ -20,11 +21,13 @@ export function runCrew(args: string[], env: NodeJS.ProcessEnv = process.env): n
         return runWorktree(rest, conf, env);
       case "check":
         return runCheck(rest, conf, env);
+      case "sync":
+        return runSync(rest, conf, env);
       case "board-describe":
         console.log(boardDescription(conf));
         return 0;
       default:
-        process.stderr.write("usage: agflow crew ticket|wt|check … | agflow crew board-describe\n");
+        process.stderr.write("usage: agflow crew ticket|wt|check|sync … | agflow crew board-describe\n");
         return 1;
     }
   } catch (error) {

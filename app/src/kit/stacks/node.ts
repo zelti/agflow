@@ -30,6 +30,7 @@ const onPath = (cmd: string) => spawnSync("sh", ["-c", `command -v ${cmd}`], { s
 
 export class NodeStack extends BaseStack {
   readonly name = "node";
+  protected readonly depFiles = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/;
 
   private key(name: string, fallback: string): string {
     return this.conf.values[name] || fallback;

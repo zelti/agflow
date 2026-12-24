@@ -115,6 +115,29 @@ describe("go-phpdevforge", () => {
     expect(readFileSync(join(failing, "forge.log"), "utf8")).toContain(`app start ${basename(failing)}-t1 --type go --port 8101 -C ${failing}\n`);
   });
 
+  test("after a sync: install only when go.mod or go.sum changed, build, then the develop site", () => {
+    const root = project("ADAPTER=go-phpdevforge\nSITE_NAME=shop\nINSTALL_CMD='echo i >>steps'\nBUILD_CMD='echo b >>steps'\n");
+    fakeForge(root);
+    const stack = stackFor(loadConf(root), process.env);
+    expect(stack.afterSync!(root, ["main.go"], false)).toEqual({ ok: true, site: "https://shop.phpforge.dev" });
+    expect(stack.afterSync!(root, ["go.sum"], false).ok).toBe(true);
+    expect(readFileSync(join(root, "steps"), "utf8")).toBe("b\ni\nb\n");
+    const apps = readFileSync(join(root, "forge.log"), "utf8").split("\n").filter((l) => l.startsWith("app "));
+    expect(apps).toEqual([`app start shop --type go --port 8100 -C ${root}`, `app start shop --type go --port 8100 -C ${root}`]);
+
+    const failing = project("ADAPTER=go-phpdevforge\nSITE_NAME=shop\nINSTALL_CMD=true\nBUILD_CMD=true\n");
+    fakeForge(failing, 1);
+    expect(stackFor(loadConf(failing), process.env).afterSync!(failing, [], true)).toEqual({ ok: false, stop: "site", site: "https://shop.phpforge.dev" });
+    // A failed build stops before the site; a project that is not a server has no develop site.
+    const broken = project("ADAPTER=go-phpdevforge\nINSTALL_CMD=true\nBUILD_CMD=false\n");
+    fakeForge(broken);
+    expect(stackFor(loadConf(broken), process.env).afterSync!(broken, [], true)).toEqual({ ok: false, stop: "build" });
+    const off = project("ADAPTER=go-phpdevforge\nDEVELOP_SITE=false\nINSTALL_CMD=true\nBUILD_CMD=true\n");
+    fakeForge(off);
+    expect(stackFor(loadConf(off), process.env).afterSync!(off, [], true)).toEqual({ ok: true });
+    expect(readFileSync(join(broken, "forge.log"), "utf8") + readFileSync(join(off, "forge.log"), "utf8")).not.toContain("app start");
+  });
+
   test("the format check fails only on files gofmt lists", () => {
     const root = project("ADAPTER=go-phpdevforge\n");
     const bin = fakeForge(root);

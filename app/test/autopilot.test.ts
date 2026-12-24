@@ -40,6 +40,7 @@ function fake(tickets: Record<number, { body?: string; state?: string; estimate?
     waitsForLook: (id) => look.has(id),
     accept: async (id) => void calls.push(`accept ${id}`),
     close: async (id) => void calls.push(`close ${id}`),
+    sync: (p) => void calls.push(`sync ${p}`),
     notify: (m) => void notices.push(m.kind === "done" ? `done ${m.merged}/${m.total}` : m.kind === "paused-quota" ? "paused-quota" : `${m.kind} #${m.ticket}`),
     save: (run) => {
       saved = [...saved.filter((r) => r.id !== run.id), structuredClone(run)];
@@ -95,6 +96,8 @@ describe("autopilot", () => {
     await pilot.sessionEvent(item(run, 2).session!, "turn-end");
     expect(run.state).toBe("done");
     expect(f.notices.at(-1)).toBe("done 3/3");
+    // The run ended with merges: the main folder is brought up to date.
+    expect(f.calls.at(-1)).toBe("sync p");
   });
 
   test("a stuck ticket waits for the user; tickets that need it wait, the others go on", async () => {

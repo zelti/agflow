@@ -103,6 +103,7 @@ Normally **nobody calls it by hand**: the stop hook runs it every time the agent
 
 | Command | What it does |
 |---|---|
+| `crew sync [--rebuild]` | brings the main folder up to date with `origin/develop` after merges (fast-forward only: it refuses on another branch, with uncommitted changes or with local commits), then lets the adapter install and build. **Go:** restarts the develop site, `https://<site>.phpforge.dev`. **Laravel:** says how many new migrations came in and does not run them. `--rebuild` does the adapter's part even with nothing new. The panel's **Sync** button runs it, and so does the autopilot when a run ends |
 | `crew version` | installed version |
 | `crew help`, `crew ticket help`, `crew wt help` | help |
 

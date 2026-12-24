@@ -32,6 +32,7 @@ import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
 import { Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
 import type { AutopilotNotice } from "../shared/autopilot.ts";
+import type { SyncResult } from "../shared/sync.ts";
 import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
 
 z.config({ jitless: true });
@@ -155,7 +156,17 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
-  app.get("/projects/:name/folder", async (c) => c.json(await mainFolderState((await requireProject(projects, c.req.param("name"))).path)));
+  app.get("/projects/:name/folder", async (c) => {
+    const path = (await requireProject(projects, c.req.param("name"))).path;
+    return c.json({ ...(await mainFolderState(path)), sync: syncs.get(path) ?? { running: false } });
+  });
+
+  /** Brings the main folder up to date (crew sync): the panel's Sincronizar button, and Reintentar with rebuild. */
+  app.post("/projects/:name/sync", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const { rebuild } = z.object({ rebuild: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
+    return c.json(await syncFolder(project, manager, !!rebuild));
+  });
 
   /** The board's available tickets, each marked when agflow already has its plan (and the plan's size). */
   app.get("/projects/:name/tickets", async (c) => {
@@ -732,6 +743,11 @@ export function createApp(deps: ServerDeps): Hono {
       await manager.get(id)?.close();
     },
     notify: (notice) => deps.notify?.(notice),
+    sync: (name) => {
+      void requireProject(projects, name)
+        .then((project) => syncFolder(project, manager, false))
+        .catch(() => {});
+    },
     save: (run) => manager.store.saveAutopilot(run),
     load: () => manager.store.loadAutopilot<AutopilotRun>(),
   });
@@ -852,6 +868,58 @@ export interface FolderState {
   changed: number;
   /** Commits on the remote branch the folder does not have yet (after a quick fetch); 0 when unknown. */
   behind: number;
+}
+
+/** Each main folder's crew sync: whether one runs now, and how the last one ended (until the next). */
+export interface SyncState {
+  running: boolean;
+  last?: SyncResult & { at: string };
+}
+const syncs = new Map<string, SyncState>();
+
+/** Last lines of a command's output, without colours, for the panel. */
+const tailOf = (text: string, lines = 12) => text.replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n").slice(-lines).join("\n");
+
+/**
+ * Runs `crew sync --json` in the main folder, holding it so no session starts changing files there
+ * meanwhile, and one sync per folder at a time. A session that may change files there already stops it.
+ */
+async function syncFolder(project: Project, manager: SessionManager, rebuild: boolean): Promise<SyncResult> {
+  const state = syncs.get(project.path) ?? { running: false };
+  if (state.running) return { ok: false, stop: "busy", pulled: 0, detail: "a sync is already running" };
+  let release: () => void;
+  try {
+    release = manager.hold(project.path, "sync");
+  } catch (error) {
+    return { ok: false, stop: "busy", pulled: 0, detail: error instanceof Error ? error.message : String(error) };
+  }
+  state.running = true;
+  syncs.set(project.path, state);
+  try {
+    const result = await new Promise<SyncResult>((done) =>
+      execFile(
+        ".agflow/crew",
+        ["sync", "--json", ...(rebuild ? ["--rebuild"] : [])],
+        { cwd: project.path, encoding: "utf8", timeout: 20 * 60_000, maxBuffer: 16 * 1024 * 1024 },
+        (_error, out, err) => {
+          const lines = String(out ?? "").trim().split("\n");
+          const output = tailOf(`${err ?? ""}\n${lines.slice(0, -1).join("\n")}`);
+          try {
+            const got = JSON.parse(lines.at(-1) ?? "") as SyncResult;
+            if (typeof got.ok === "boolean") return done(got.ok ? got : { ...got, ...(output ? { detail: output } : {}) });
+          } catch {
+            // No result line: a kit before 2.11, or the command broke.
+          }
+          done({ ok: false, stop: "kit", pulled: 0, detail: tailOf(`${err ?? ""}\n${out ?? ""}`) });
+        },
+      ),
+    );
+    state.last = { ...result, at: new Date().toISOString() };
+    return result;
+  } finally {
+    state.running = false;
+    release();
+  }
 }
 
 /** When each main folder last fetched its integration branch: once every few minutes is enough. */

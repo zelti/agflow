@@ -1,6 +1,8 @@
 // The stack adapter: how to set up, test, build and serve one worktree. The adapters are classes
 // in stacks/ (kit 2.7; before, adapters/<ADAPTER>.sh); worktree.ts and check.ts only see Stack.
 
+import type { AfterSync } from "../shared/sync.ts";
+
 /** What a changed file asks for: the worktree's tests, the formatter, the build, bash -n. */
 export type CheckKind = "test" | "format" | "build" | "bash";
 
@@ -27,6 +29,12 @@ export interface Stack {
    * dev server), so the smoke check before a merge is skipped.
    */
   start?(n: string, dir: string): boolean;
+  /**
+   * After `crew sync` brought new commits into the main folder (changed: the files they touched), or
+   * when asked to rebuild: installs what the new code needs, builds it, and restarts the develop site
+   * when the stack keeps one. Undefined when the stack has nothing to do after a pull.
+   */
+  afterSync?(dir: string, changed: string[], rebuild: boolean): AfterSync;
   /** The worktree's public address over a tunnel, when the project set one (tunnelHost); undefined otherwise. */
   publicUrl?(n: string): string | undefined;
   /** Whether the worktree's site is published at publicUrl right now. */
