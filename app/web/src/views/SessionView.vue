@@ -25,6 +25,8 @@ const draft = ref("");
 const sending = ref(false);
 const error = ref("");
 const released = ref("");
+/** The release button was tapped: the strip under the title asks before closing the session. */
+const askRelease = ref(false);
 const ended = ref(false);
 const scroller = ref<HTMLElement>();
 let stop = () => {};
@@ -61,6 +63,7 @@ function connect() {
   Object.assign(timeline, new Timeline());
   ended.value = false;
   released.value = "";
+  askRelease.value = false;
   void loadLive().then(() => toBottom(true));
   stop = followEvents(
     props.id,
@@ -274,6 +277,7 @@ async function cancel() {
 }
 
 async function release() {
+  askRelease.value = false;
   try {
     const result = await api.post<{ agent: AgentKind; acpSessionId?: string; cwd: string }>(`/sessions/${encodeURIComponent(props.id)}/release`);
     released.value = t("session.released", { agent: AGENTS[result.agent]?.label ?? result.agent, id: result.acpSessionId ?? "?", cwd: result.cwd });
@@ -311,7 +315,7 @@ function toolSign(status?: string) {
 
 <template>
   <TopBar :back="info ? `/projects/${encodeURIComponent(info.project)}` : '/'" :title="info ? where(info) : id" :sub="info ? `${info.id} · ${t(`role.${info.role}`)} · ${AGENTS[info.choice.agent].shortLabel} ${modelLabel(info.choice.model)}` : undefined">
-    <button v-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" @click="release">
+    <button v-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" :aria-expanded="askRelease" @click="askRelease = !askRelease">
       <Icon name="release" />
     </button>
   </TopBar>
@@ -337,6 +341,16 @@ function toolSign(status?: string) {
       <a v-if="site" :href="site" target="_blank" rel="noopener" class="ml-auto flex min-h-11 items-center gap-1.5 font-bold underline underline-offset-4" :title="site">
         {{ t("session.site") }} <span aria-hidden="true">↗</span>
       </a>
+    </div>
+    <div v-if="askRelease && open" class="border-t-2 border-ink bg-white text-ink" role="alert">
+      <div class="mx-auto max-w-3xl px-3 py-3 text-[0.95rem]">
+        <p class="font-bold">{{ t("session.releaseAsk") }}</p>
+        <p class="mt-1">{{ t(info?.autopilot ? "session.releasePilot" : working ? "session.releaseWorking" : "session.releaseIdle") }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button type="button" class="btn btn-line" @click="askRelease = false">{{ t("session.releaseKeep") }}</button>
+          <button type="button" class="btn border-stop bg-stop text-white" @click="release">{{ t("session.releaseGo") }}</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -502,8 +516,8 @@ function toolSign(status?: string) {
     </section>
 
     <p v-if="released" class="mt-4 border-2 border-ink bg-white p-3 text-[0.95rem]">{{ released }}</p>
-    <div v-else-if="!open" class="mt-4 flex flex-wrap items-center gap-3 text-ink-2">
-      <p class="flex items-center gap-2.5"><SignIcon sign="off" :size="22" /> {{ t("session.ended") }}</p>
+    <div v-if="!open" class="mt-4 flex flex-wrap items-center gap-3 text-ink-2">
+      <p v-if="!released" class="flex items-center gap-2.5"><SignIcon sign="off" :size="22" /> {{ t("session.ended") }}</p>
       <button v-if="info?.acpSessionId" class="btn btn-ink" type="button" :disabled="resuming" @click="resume">
         <Icon name="run" /> {{ resuming ? t("session.resuming") : t("session.resume") }}
       </button>
