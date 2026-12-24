@@ -148,7 +148,15 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
   const push = new FilePush();
   // First reading once the push service exists (checkSignIns may notify).
   void readQuota();
-  const app = createApp({ manager, projects: new FileProjectRegistry(), board: new FlowBoard(), quota: () => [...quota.values()], signedOut: () => [...signedOut] });
+  const app = createApp({
+    manager,
+    projects: new FileProjectRegistry(),
+    board: new FlowBoard(),
+    quota: () => [...quota.values()],
+    signedOut: () => [...signedOut],
+    notify: (message) => void push.notify(message).catch(() => {}),
+    autopilotClock: true,
+  });
 
   // Only the CLI (same user, socket mode 0600) may set the password; the web cannot.
   app.post("/password", async (c) => {

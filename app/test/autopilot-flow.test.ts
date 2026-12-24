@@ -1,0 +1,89 @@
+// The autopilot through the daemon's HTTP API, with fake agents and a fake board: picked tickets are built one
+// after another, and a ticket in the run cannot be started by hand.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../src/daemon/server.ts";
+import { SessionManager } from "../src/daemon/manager.ts";
+import { Store } from "../src/daemon/store.ts";
+import type { Board, ProjectRegistry, Ticket } from "../src/shared/contracts.ts";
+import type { Project, QuotaSnapshot } from "../src/shared/types.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "agflow-autopilot-"));
+const projectPath = join(dir, "proj");
+const project: Project = { name: "proj", path: projectPath } as Project;
+let manager: SessionManager;
+
+beforeAll(() => {
+  process.env.AGFLOW_AGY_ACP = join(import.meta.dir, "fake-agent.ts");
+  process.env.FAKE_AGENT_LOG = join(dir, "agent.log");
+  process.env.FAKE_AGENT_ANY_MODEL = "1";
+  process.env.AGFLOW_HOME = join(dir, "home");
+  mkdirSync(join(projectPath, ".agflow"), { recursive: true });
+  writeFileSync(join(projectPath, ".agflow", "VERSION"), "2.8.1\n");
+  mkdirSync(join(dir, "home", "config"), { recursive: true });
+  writeFileSync(join(dir, "home", "config", "config.json"), JSON.stringify({ excluded: ["claude-code"], review: { auto: false, user: "never" } }));
+});
+afterAll(async () => {
+  await manager?.closeAll();
+  for (const key of ["AGFLOW_AGY_ACP", "FAKE_AGENT_LOG", "FAKE_AGENT_ANY_MODEL", "AGFLOW_HOME"]) delete process.env[key];
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const until = async (what: () => boolean | Promise<boolean>, ms = 20000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) if (await what()) return;
+  throw new Error("timed out");
+};
+
+test("picked tickets are built in order, and a ticket in the run is not for a hand-started run", async () => {
+  const merged: number[] = [];
+  const taken: number[] = [];
+  const bodies: Record<number, string> = { 1: "Qué: base", 2: "Qué: más\n\nDepende de #1" };
+  const board: Board = {
+    available: async () => [],
+    show: async (_p, n): Promise<Ticket> => ({ number: n, title: `Ticket ${n}`, state: "todo", body: bodies[n] }) as Ticket,
+    take: async (_p, n) => {
+      taken.push(n);
+      const wt = join(projectPath, ".worktrees", `t${n}`);
+      mkdirSync(wt, { recursive: true });
+      // The fake worker "finishes" its ticket: the board shows it merged once its turn ends.
+      setTimeout(() => merged.push(n), 10);
+      return wt;
+    },
+    release: async () => {},
+    comment: async () => {},
+    summary: async () => ({ blocked: [], ready: [...merged] }),
+  };
+  const projects: ProjectRegistry = {
+    list: async () => [project],
+    get: async (name) => (name === project.name ? project : undefined),
+    add: async () => project,
+    remove: async () => {},
+  };
+  const full = (pool: QuotaSnapshot["pool"]) =>
+    ({ pool, fiveHourRemaining: 0.9, weeklyRemaining: 0.9, source: "agy-usage", readAt: new Date().toISOString() }) as QuotaSnapshot;
+  manager = new SessionManager(new Store(":memory:"));
+  // Both tickets are planned already, so the run goes straight to building.
+  manager.store.savePlan("proj", 1, "plan 1");
+  manager.store.savePlan("proj", 2, "plan 2");
+  const app = createApp({ manager, projects, board, quota: () => [full("agy:gemini"), full("agy:claude"), full("claude-code")] });
+  const post = (path: string, body: unknown) => app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  const check = await (await post("/projects/proj/autopilot/check", { tickets: [2] })).json();
+  expect(check).toEqual({ order: [2], missing: { 2: [1] } });
+
+  const res = await post("/projects/proj/autopilot", { tickets: [2, 1], screens: "end", reserve: { "agy:gemini": 0.15, "agy:claude": 0.15, "claude-code": 0.15 } });
+  expect(res.status).toBe(200);
+  const started = await res.json();
+
+  // #2 is the run's: starting it by hand is refused.
+  const byHand = await post("/sessions", { project: "proj", role: "worker", ticket: 2, agent: "agy", model: "gemini-4-hydrogen-medium" });
+  expect(byHand.status).toBe(400);
+  expect((await byHand.json()).error).toContain(`#2 is in the autopilot (run ${started.id})`);
+
+  // Done, with nothing left to look at: the project has no current run any more.
+  await until(async () => taken.length === 2 && (await (await app.request("/projects/proj/autopilot")).json()) === null);
+  expect(taken).toEqual([1, 2]);
+  expect(manager.list().filter((x) => x.role === "worker").map((x) => x.state)).toEqual(["closed", "closed"]);
+}, 30000);

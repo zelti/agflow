@@ -71,6 +71,8 @@ export interface BalanceInput {
   minLevel?: Level;
   /** A planner already wrote the ticket's plan: the builder only follows it, so it can be one level cheaper. */
   hasPlan?: boolean;
+  /** Per pool, the quota left (0–1) under which it is kept in reserve, in place of the 15% band (an autopilot run's stop line). */
+  reserve?: Partial<Record<Pool, number>>;
   now?: Date;
 }
 
@@ -245,9 +247,13 @@ export function suggest(input: BalanceInput): Suggestion | undefined {
 
   // Rule: never what the user excluded.
   candidates = candidates.filter((c) => !excluded.has(c.model) && !excluded.has(c.pool));
-  // Rule: a pool under 15% is a reserve: only by hand.
-  const reserved = candidates.filter((c) => c.standing.band === "reserve").map((c) => c.pool);
-  candidates = candidates.filter((c) => c.standing.band !== "reserve");
+  // Rule: a pool under 15% (or under the reserve given for it) is a reserve: only by hand.
+  const inReserve = (c: (typeof candidates)[number]) => {
+    const line = input.reserve?.[c.pool];
+    return line === undefined ? c.standing.band === "reserve" : c.standing.available !== undefined && c.standing.available < line;
+  };
+  const reserved = candidates.filter(inReserve).map((c) => c.pool);
+  candidates = candidates.filter((c) => !inReserve(c));
   if (reserved.length) reasons.push(`${reserved.join(", ")} kept in reserve`);
   if (!candidates.length) return undefined;
 

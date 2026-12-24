@@ -29,6 +29,7 @@ export interface SessionSpec {
   ticket?: number;
   parent?: string;
   kitSession?: { agent: string; id: string };
+  autopilot?: string;
   /** A session reopened after it closed keeps when it began. */
   createdAt?: string;
 }
