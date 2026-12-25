@@ -32,6 +32,11 @@ export interface AutopilotOps {
   plan(project: string, ticket: number, reserve: AutopilotOptions["reserve"], done: (plan: string | undefined) => void): Promise<string>;
   /** Takes the ticket and starts its worker (which opens the PR, gets the model review and merges). Returns the session id. */
   build(project: string, ticket: number, opts: { userLook: boolean; reserve: AutopilotOptions["reserve"]; run: string }): Promise<string>;
+  /**
+   * Has the open PR of an earlier worker reviewed again, with nothing built again. False when it cannot be
+   * (no open PR, or its session does not reopen): then a new worker goes on with the ticket.
+   */
+  review(project: string, ticket: number, session: string, opts: { userLook: boolean }): Promise<boolean>;
   /** Whether that worker's PR waits for the user's look now. */
   waitsForLook(session: string): boolean;
   /** The user's look, done from the run's list: the worker merges. */
@@ -244,9 +249,9 @@ export class Autopilot {
       item.approved = true;
     } else if (action === "retry") {
       if (item.state !== "waiting") throw new Error(`#${ticket} is not waiting for you`);
-      // Closed first: its folder is free for the worker that goes on with it.
-      if (item.session) await this.ops.close(item.session).catch(() => {});
-      delete item.session;
+      // Only the review failed, not the work: the same worker's PR is reviewed again. A review that asked for changes needs a worker.
+      if (item.reason === "no-review" && item.session) item.reviewAgain = true;
+      else await this.letGo(item);
       this.set(item, "queued");
     } else if (action === "later") {
       if (item.state !== "your-look" || !item.session) throw new Error(`#${ticket} is not waiting for your look`);
@@ -356,6 +361,16 @@ export class Autopilot {
       }
       this.set(next, "building");
       this.save(run);
+      if (next.reviewAgain && next.session) {
+        delete next.reviewAgain;
+        if (await this.ops.review(run.project, next.ticket, next.session, { userLook: run.options.screens === "each" && !next.lookLater })) {
+          this.save(run);
+          // It may wait for the user again already (no model could review it): go on with the others.
+          await this.step(run);
+          return;
+        }
+        await this.letGo(next);
+      }
       next.session = await this.ops.build(run.project, next.ticket, { userLook: run.options.screens === "each", reserve: run.options.reserve, run: run.id });
       if (run.options.screens === "end" && touchesScreens(estimate)) next.lookLater = true;
       this.save(run);
@@ -399,6 +414,13 @@ export class Autopilot {
       if (item) return { run, item };
     }
     return undefined;
+  }
+
+  /** Closes a ticket's session, so its folder is free for the worker that goes on with it. */
+  private async letGo(item: AutopilotItem): Promise<void> {
+    const session = item.session;
+    delete item.session;
+    if (session) await this.ops.close(session).catch(() => {});
   }
 
   private set(item: AutopilotItem, state: ItemState, reason?: WaitReason, note?: string): void {

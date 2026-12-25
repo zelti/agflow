@@ -24,6 +24,8 @@ export interface AutopilotItem {
   /** Why it waits for the user (the panel says it in the user's language); `note` has the details, in English. */
   reason?: WaitReason;
   note?: string;
+  /** Retried after a review that gave no result: its PR goes straight to review, with no new worker. */
+  reviewAgain?: boolean;
   /** The user gave the OK to build it (a sensitive or high-risk ticket). */
   approved?: boolean;
   /** Its screens are looked at after the run (the user chose "at the end", or "leave it for the end" on its card). */

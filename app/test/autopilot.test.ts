@@ -15,6 +15,7 @@ function fake(tickets: Record<number, { body?: string; state?: string; estimate?
   let quota: QuotaSnapshot[] = [];
   let look = new Set<string>();
   let n = 0;
+  let canReview = true;
   const ops: AutopilotOps = {
     show: async (_p, t) => {
       const ticket = tickets[t];
@@ -37,6 +38,10 @@ function fake(tickets: Record<number, { body?: string; state?: string; estimate?
       calls.push(`build #${t}${opts.userLook ? " (look)" : ""}`);
       return `s${++n}`;
     },
+    review: async (_p, t, id) => {
+      calls.push(`review #${t} ${id}`);
+      return canReview;
+    },
     waitsForLook: (id) => look.has(id),
     accept: async (id) => void calls.push(`accept ${id}`),
     close: async (id) => void calls.push(`close ${id}`),
@@ -56,6 +61,7 @@ function fake(tickets: Record<number, { body?: string; state?: string; estimate?
     setQuota: (q: QuotaSnapshot[]) => (quota = q),
     setLook: (ids: string[]) => (look = new Set(ids)),
     saved: () => saved,
+    noReview: () => (canReview = false),
   };
 }
 
@@ -116,6 +122,30 @@ describe("autopilot", () => {
     expect(run.state).toBe("running"); // #1 waits for the user, #2 for #1
     await pilot.act(run.id, 1, "retry");
     expect(f.calls.at(-1)).toBe("build #1");
+  });
+
+  test("retry after a review with no result only reviews again; one that asked for changes builds", async () => {
+    const f = fake({ 1: { plan: true } });
+    const pilot = new Autopilot(f.ops);
+    const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
+    const first = item(run, 1).session!;
+    await pilot.sessionEvent(first, "turn-end", " Its PR (x) was reviewed by y, but the review has no verdict (see the PR). Tell the user.");
+    expect(item(run, 1).reason).toBe("no-review");
+    await pilot.act(run.id, 1, "retry");
+    expect(f.calls).toEqual(["build #1", `review #1 ${first}`]);
+    expect(item(run, 1)).toMatchObject({ state: "building", session: first });
+
+    await pilot.sessionEvent(first, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    expect(item(run, 1).reason).toBe("review");
+    await pilot.act(run.id, 1, "retry");
+    expect(f.calls.slice(2)).toEqual([`close ${first}`, "build #1"]);
+
+    // The PR cannot be reviewed again (none is open): a worker goes on with the ticket.
+    f.noReview();
+    const second = item(run, 1).session!;
+    await pilot.sessionEvent(second, "turn-end", " Its PR is open (x), but the review by y gave no answer. Tell the user.");
+    await pilot.act(run.id, 1, "retry");
+    expect(f.calls.slice(4)).toEqual([`review #1 ${second}`, `close ${second}`, "build #1"]);
   });
 
   test("sensitive or high risk: planned, then waits for the user's OK to build", async () => {

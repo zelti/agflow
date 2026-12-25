@@ -747,6 +747,25 @@ export function createApp(deps: ServerDeps): Hono {
       const own = before ? { cwd: before.cwd, kitSession: before.kitSession ?? { agent: driverFor(before.choice.agent).sessionPrefix, id: before.id } } : {};
       return (await startSession({ project: name, role: "worker", ticket: n, userReview: opts.userLook, autopilot: opts.run, reserve: opts.reserve, ...own })).id;
     },
+    review: async (name, n, id, opts) => {
+      const stored = manager.store.getSession(id);
+      if (stored?.role !== "worker" || !existsSync(stored.cwd)) return false;
+      const project = await requireProject(projects, name);
+      const pr = await openPrOf(stored.cwd, projectRepo(project.path));
+      if (!pr) return false;
+      try {
+        // Closed by a restart: the same conversation is reopened, and hears the verdict.
+        if ((await manager.resume(id)).state !== "idle") return false;
+        reviews.set(id, { rounds: 0 });
+        // The restart forgot that the user looks at it before the merge.
+        if (opts.userLook && !userGate.has(id)) userGate.set(id, { waiting: false });
+        await startReview(manager.require(id), project, n, pr);
+        return true;
+      } catch (error) {
+        console.error(`agflow: could not review #${n} of ${name} again: ${error instanceof Error ? error.message : String(error)}`);
+        return false;
+      }
+    },
     waitsForLook: (id) => !!userGate.get(id)?.waiting,
     accept: async (id) => {
       const session = manager.require(id);

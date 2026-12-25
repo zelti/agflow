@@ -81,6 +81,7 @@ export class SessionManager {
         ...(stored.ticket ? { ticket: stored.ticket } : {}),
         ...(stored.parent && this.live.has(stored.parent) ? { parent: stored.parent } : {}),
         ...(stored.kitSession ? { kitSession: stored.kitSession } : {}),
+        ...(stored.autopilot ? { autopilot: stored.autopilot } : {}),
       },
       this.store,
       {
