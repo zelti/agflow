@@ -321,8 +321,15 @@ async function release() {
   }
 }
 
+/** With two models the plan is on the ticket only when they are done, and the user has settled what they ask. */
+const planSaved = computed(() => {
+  const plans = timeline.items.flatMap((item) => (item.kind === "duet" && item.plan ? [item] : []));
+  const last = plans.at(-1);
+  return !last || (last.state !== "thinking" && last.state !== "decide" && plans.some((p) => p.saved));
+});
+const needsDecision = computed(() => state.value === "idle" && timeline.items.some((item) => item.kind === "duet" && item.state === "decide"));
 /** A planner whose turn ended has saved its plan: the next step is to run the ticket. */
-const planReady = computed(() => info.value?.role === "planner" && !!info.value.ticket && state.value === "idle" && open.value);
+const planReady = computed(() => planSaved.value && info.value?.role === "planner" && !!info.value.ticket && state.value === "idle" && open.value);
 async function runPlanned() {
   const session = info.value;
   if (!session?.ticket) return;
@@ -367,7 +374,7 @@ function toolSign(status?: string) {
     <div v-if="shownState === 'failed'" class="hazard h-1.5" aria-hidden="true" />
     <div class="mx-auto flex h-11 max-w-3xl items-center gap-2.5 px-3" role="status" aria-live="polite">
       <span :class="{ 'bg-white p-0.5': shownState === 'running' || shownState === 'waiting-permission' || shownState === 'failed' }"><SignIcon :sign="SIGN_OF[shownState!]" :size="22" /></span>
-      <span class="sign text-[1.15rem]">{{ stateLabel(shownState!, info?.role) }}</span>
+      <span class="sign text-[1.15rem]">{{ needsDecision ? t("duet.decideState") : stateLabel(shownState!, info?.role) }}</span>
       <span v-if="shownState === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
         <span v-for="n in 3" :key="n" class="pulse size-1.5 bg-white" :style="{ animationDelay: `${n * 160}ms` }" />
       </span>
@@ -529,7 +536,7 @@ function toolSign(status?: string) {
 
     <div v-if="canGoAgain" class="mt-4">
       <button type="button" class="btn btn-line" :disabled="goingAgain" @click="again"><Icon name="sync" /> {{ t("duet.again") }}</button>
-      <p class="mt-1 text-[0.88rem] text-ink-2">{{ t("duet.againHint") }}</p>
+      <p class="mt-1 text-[0.88rem] text-ink-2">{{ t(info?.role === "planner" ? "duet.againPlanHint" : "duet.againHint") }}</p>
     </div>
 
     <section v-if="canReview" class="mt-4 border-2 border-ink bg-white p-3">

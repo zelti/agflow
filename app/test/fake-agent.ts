@@ -117,6 +117,25 @@ async function handle(m: Msg): Promise<void> {
       if (text === "duet no-second" && !JSON.stringify(p.prompt).includes("[agflow:")) {
         return send({ id: m.id, error: { code: -32000, message: "RESOURCE_EXHAUSTED: quota" } });
       }
+      // A ticket's plan for two models: the ticket's number says how it goes (see duet.test.ts).
+      const planSay = (said: string) => {
+        update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: said } });
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      };
+      const block = "## Estimate\n\n```yaml\nsize: M\nrisk: low\nareas: [backend]\nfiles: 2\nsensitive: false\n```";
+      if (process.env.FAKE_PLANS) {
+        const raw = JSON.stringify(p.prompt);
+        const asked = /Plan ticket #(\d+)/.exec(raw)?.[1];
+        if (asked) return planSay(`Plan one of ${asked}.\n\n${block}`);
+        const reviewed = /Another model wrote the plan of ticket #(\d+)/.exec(raw)?.[1];
+        // Like Antigravity after a refused command: the turn ends with nothing said.
+        if (reviewed === "24") return void send({ id: m.id, result: { stopReason: "end_turn" } });
+        if (raw.includes("ended without an answer")) return planSay("Fix 24.\nVERDICT: changes");
+        if (reviewed === "23") return void (cancelTurn = () => send({ id: m.id, result: { stopReason: "cancelled" } }));
+        if (reviewed) return planSay(reviewed === "21" ? "Nothing.\nVERDICT: approve" : `Fix ${reviewed}.\nVERDICT: changes`);
+        if (raw.includes("this is the user's decision")) return planSay(`Plan decided.\n\n${block}\n\n## Para ti\n\nListo.`);
+        if (raw.includes("reviewed your plan")) return planSay(raw.includes("Fix 22.") ? "Plan two.\n\n## Para ti\n\nDECISIÓN: ¿A o B?" : "Plan two.\n\n## Para ti\n\nOne prefers X.");
+      }
       if (text === "slow") {
         await new Promise<void>((resolve) => (cancelTurn = resolve));
         return send({ id: m.id, result: { stopReason: "cancelled" } });

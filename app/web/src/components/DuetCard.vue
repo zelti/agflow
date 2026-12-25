@@ -20,13 +20,21 @@ const step = computed(() => {
   return last?.kind === "tool" ? toolTitle(last.title, last.toolKind) : "";
 });
 /** The only answer there is must be in sight. */
-const unfolded = computed(() => state.value === "alone-a" || state.value === "alone-b" || state.value === "stopped");
+const unfolded = computed(() => (props.duet.plan && state.value === "agreed") || state.value === "alone-a" || state.value === "alone-b" || state.value === "stopped");
 const title = computed(() => {
-  const { a, b, round } = props.duet;
+  const { a, b, round, plan, mineDone, saved } = props.duet;
+  if (plan) {
+    if (state.value === "thinking") return mineDone ? t("duet.planReviewing", { b }) : t("duet.planWriting", { a });
+    if (state.value === "alone-a") return t("duet.planAlone", { a, b });
+    if (state.value === "stopped") return saved ? t("duet.planKept", { a }) : t("duet.planStopped");
+    if (state.value === "agreed") return t("duet.planAgreed", { b });
+    if (state.value === "final") return t("duet.planFinal", { a, b });
+  }
+  if (state.value === "decide") return t("duet.decide");
   if (state.value === "thinking") return round > 1 ? t("duet.reviewing", { b }) : t("duet.thinking");
   if (state.value === "alone-a") return t(round > 1 ? "duet.noReview" : "duet.alone", { who: a, other: b });
   if (state.value === "alone-b") return t("duet.alone", { who: b, other: a });
-  return t(`duet.${state.value}`, { a, b });
+  return t(state.value === "final" ? "duet.final" : state.value === "agreed" ? "duet.agreed" : "duet.stopped", { a, b });
 });
 </script>
 
@@ -38,9 +46,9 @@ const title = computed(() => {
     </div>
     <ul v-if="thinking" class="border-t-2 border-ink px-3 py-2">
       <li v-for="who in duet.round > 1 ? (['b'] as const) : (['a', 'b'] as const)" :key="who" class="flex items-center gap-2.5 py-1">
-        <span class="size-2.5 shrink-0" :class="(who === 'a' ? duet.mineDone : duet.theirs !== undefined) ? 'bg-safe' : 'animate-pulse bg-ink'" aria-hidden="true" />
+        <span class="size-2.5 shrink-0" :class="(who === 'a' ? duet.mineDone : duet.theirs !== undefined) ? 'bg-safe' : who === 'b' && duet.plan && !duet.mineDone ? 'border-2 border-ink-2' : 'animate-pulse bg-ink'" aria-hidden="true" />
         <span class="min-w-0 flex-1">
-          {{ duet[who] }}: <span class="text-ink-2">{{ (who === "a" ? duet.mineDone : duet.theirs !== undefined) ? t("duet.answered") : t("duet.working") }}</span>
+          {{ duet[who] }}: <span class="text-ink-2">{{ (who === "a" ? duet.mineDone : duet.theirs !== undefined) ? t("duet.answered") : who === "b" && duet.plan && !duet.mineDone ? t("duet.waits") : t("duet.working") }}</span>
           <span v-if="who === 'a' && !duet.mineDone && step" class="block truncate font-mono text-[0.78rem] text-ink-2">{{ step }}</span>
         </span>
       </li>

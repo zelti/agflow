@@ -116,12 +116,14 @@ export type SessionEvent =
    * A question with a second opinion. start: both models are on it (round 1: they answer without seeing each other;
    * later: the second reviews the answer). other: what the second said. final: the first writes the final answer
    * from here on. agreed: the second had nothing to fix. alone: only one of them (who) could answer.
+   * A plan goes in turns: the first writes it, the second reviews it. decide: it needs the user's decision before it
+   * is saved. saved: the plan is on the ticket.
    */
   | ({ type: "duet" } & (
-      | { what: "start"; a: string; b: string; second: ModelChoice; round: number }
+      | { what: "start"; a: string; b: string; second: ModelChoice; round: number; plan?: true }
       | { what: "other"; text: string }
       | { what: "alone"; who: "a" | "b" }
-      | { what: "final" | "agreed" | "stopped" }
+      | { what: "final" | "agreed" | "stopped" | "decide" | "saved" }
     ))
   | { type: "agent-text"; text: string }
   | { type: "agent-thought"; text: string }

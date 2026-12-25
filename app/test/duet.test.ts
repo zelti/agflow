@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { finishedPlan, planInReview } from "../src/daemon/duet.ts";
 import { createApp } from "../src/daemon/server.ts";
 import { SessionManager } from "../src/daemon/manager.ts";
 import { Store } from "../src/daemon/store.ts";
@@ -13,13 +14,19 @@ import type { Project, QuotaSnapshot, SessionInfo } from "../src/shared/types.ts
 const dir = mkdtempSync(join(tmpdir(), "agflow-duet-"));
 const log = join(dir, "agent.log");
 const project = { name: "proj", path: join(dir, "proj") } as Project;
-const KEYS = ["AGFLOW_AGY_ACP", "FAKE_AGENT_LOG", "FAKE_AGENT_ANY_MODEL", "AGFLOW_HOME"];
+const KEYS = ["AGFLOW_AGY_ACP", "FAKE_AGENT_LOG", "FAKE_AGENT_ANY_MODEL", "FAKE_PLANS", "AGFLOW_HOME"];
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 let manager: SessionManager;
+/** Comments put on tickets, as "<n>: <text>". */
+const comments: string[] = [];
+const board = {
+  show: async (_p: Project, n: number) => ({ number: n, title: "A thing", state: "todo" }),
+  comment: async (_p: Project, n: number, text: string) => void comments.push(`${n}: ${text}`),
+} as unknown as Board;
 let app: ReturnType<typeof createApp>;
 
 beforeAll(() => {
-  Object.assign(process.env, { AGFLOW_AGY_ACP: join(import.meta.dir, "fake-agent.ts"), FAKE_AGENT_LOG: log, FAKE_AGENT_ANY_MODEL: "1", AGFLOW_HOME: join(dir, "home") });
+  Object.assign(process.env, { AGFLOW_AGY_ACP: join(import.meta.dir, "fake-agent.ts"), FAKE_AGENT_LOG: log, FAKE_AGENT_ANY_MODEL: "1", FAKE_PLANS: "1", AGFLOW_HOME: join(dir, "home") });
   mkdirSync(join(project.path, ".agflow"), { recursive: true });
   writeFileSync(join(project.path, ".agflow", "VERSION"), "2.8.1\n");
   mkdirSync(join(dir, "home", "config"), { recursive: true });
@@ -27,7 +34,7 @@ beforeAll(() => {
   manager = new SessionManager(new Store(":memory:"));
   const projects = { list: async () => [project], get: async () => project } as unknown as ProjectRegistry;
   const full = (pool: QuotaSnapshot["pool"]) => ({ pool, fiveHourRemaining: 0.9, weeklyRemaining: 0.9, source: "agy-usage", readAt: new Date().toISOString() }) as QuotaSnapshot;
-  app = createApp({ manager, projects, board: {} as Board, quota: () => [full("agy:gemini"), full("agy:claude")] });
+  app = createApp({ manager, projects, board, quota: () => [full("agy:gemini"), full("agy:claude")] });
 });
 afterAll(async () => {
   await manager.closeAll();
@@ -47,6 +54,7 @@ const ask = async (prompt: string, more: object = {}) => {
 };
 const duet = (id: string) => manager.history(id).flatMap((e) => (e.event.type === "duet" ? [e.event] : []));
 const steps = (id: string) => duet(id).map((e) => e.what).join(" ");
+const sentBy = (id: string) => manager.history(id).flatMap((e) => (e.event.type === "user" ? [e.event.text] : [])).at(-1);
 const helpers = (id: string) => manager.list().filter((s) => s.helps === id);
 const until = async (what: () => boolean) => {
   for (const end = Date.now() + 10000; Date.now() < end; await Bun.sleep(20)) if (what()) return;
@@ -107,7 +115,80 @@ test("cut short by a restart, it says so when reopened", async () => {
   expect(steps(id)).toBe("start stopped");
 }, 20000);
 
-test("two different models, and only for questions", async () => {
+const plan = async (ticket: number, more: object = {}) => {
+  const res = await post("/sessions", { project: "proj", role: "planner", ticket, agent: "agy", model: "gemini-4-hydrogen-medium", second: {}, ...more });
+  const info = (await res.json()) as SessionInfo & { error?: string };
+  if (res.status !== 200) throw new Error(info.error);
+  return info.id;
+};
+const planOf = (n: number) => manager.store.getPlan("proj", n);
+const onTicket = (n: number) => comments.filter((c) => c.startsWith(`${n}: `));
+
+test("a plan is reviewed and corrected; only the last one goes on the ticket, without the user's part and with its estimate", async () => {
+  const id = await plan(20, { focus: "the database" });
+  await done(id, "start other final saved");
+  expect(planOf(20)).toStartWith("Plan two.");
+  expect(planOf(20)).toContain("size: M");
+  expect(planOf(20)).not.toContain("Para ti");
+  expect(onTicket(20)).toEqual([`20: ${planOf(20)}`]);
+  expect(readFileSync(log, "utf8")).toContain("look above all at this: the database");
+  // Another round goes over the saved plan and saves the new one.
+  await post(`/sessions/${id}/again`);
+  await done(id, "start other final saved start other final saved");
+  expect(onTicket(20)).toHaveLength(2);
+}, 20000);
+
+test("a plan with nothing to fix is saved as it was", async () => {
+  const id = await plan(21);
+  await done(id, "start other agreed saved");
+  expect(planOf(21)).toStartWith("Plan one of 21.");
+  expect(onTicket(21)).toHaveLength(1);
+}, 20000);
+
+test("a plan that needs the user's decision waits for it before going on the ticket", async () => {
+  const id = await plan(22);
+  await done(id, "start other final decide");
+  expect(planInReview(manager.history(id))).toBe(true);
+  expect(onTicket(22)).toEqual([]);
+  await post(`/sessions/${id}/prompt`, { text: "A" });
+  await done(id, "start other final decide saved");
+  expect(planInReview(manager.history(id))).toBe(false);
+  expect(planOf(22)).toStartWith("Plan decided.");
+  expect(sentBy(id)).toBe("A");
+}, 20000);
+
+test("a second model that ends its turn with nothing said is asked once more", async () => {
+  const id = await plan(24);
+  await done(id, "start other final saved");
+  expect(readFileSync(log, "utf8")).toContain("#24 A thing");
+}, 20000);
+
+test("a review cut short keeps the first plan: stopped by the user, or by a restart", async () => {
+  const inReview = (id: string) => until(() => manager.require(id).info.state === "idle" && helpers(id).some((s) => s.state === "running"));
+  const id = await plan(23);
+  await inReview(id);
+  await post(`/sessions/${id}/cancel`);
+  await done(id, "start stopped saved");
+  expect(planOf(23)).toStartWith("Plan one of 23.");
+
+  comments.length = 0;
+  const again = await plan(23);
+  await inReview(again);
+  await manager.require(again).close();
+  expect(onTicket(23)).toEqual([]);
+  await post(`/sessions/${again}/resume`);
+  await done(again, "start stopped saved");
+  expect(onTicket(23)).toHaveLength(1);
+}, 20000);
+
+test("two different models, and only for questions and plans", async () => {
   await expect(ask("x", { second: { agent: "agy", model: "gemini-4-hydrogen-medium" } })).rejects.toThrow("two different models");
   await expect(ask("x", { role: "free" })).rejects.toThrow("read-only conversation");
+});
+
+test("the plan for the ticket: estimate kept wherever it was, the user's part apart", () => {
+  const estimate = "## Estimate\n\n```yaml\nsize: L\nrisk: high\n```";
+  expect(finishedPlan(`Do it.\n\n${estimate}\n\n## Para ti\n\nSe hará X.`)).toEqual({ plan: `Do it.\n\n${estimate}`, decision: false });
+  expect(finishedPlan(`Do it.\n\n## For you\n\n- DECISION: A or B?\n\n${estimate}`)).toEqual({ plan: `Do it.\n\n${estimate}`, decision: true });
+  expect(finishedPlan("Do it.", `Old.\n\n${estimate}`).plan).toBe(`Do it.\n\n${estimate}`);
 });

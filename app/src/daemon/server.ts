@@ -28,7 +28,7 @@ import {
   userReviewsByDefault,
   type ReviewerPick,
 } from "./review.ts";
-import { Duets } from "./duet.ts";
+import { answered, Duets } from "./duet.ts";
 import { ImagesBody, readImage, saveImages } from "./images.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
@@ -72,6 +72,8 @@ const StartBody = z.object({
   userReview: z.boolean().optional(),
   /** A question for two models: who gives the second opinion (empty: suggested, from the other company). */
   second: PickBody.optional(),
+  /** What the user wants the second model to look at in a plan. */
+  focus: z.string().trim().max(500).optional(),
 });
 const HandoffBody = z.object({ agent: z.enum(AGENT_KINDS), model: z.string().min(1), effort: z.string().optional() });
 const PromptBody = z.object({ text: z.string().min(1) });
@@ -439,7 +441,7 @@ export function createApp(deps: ServerDeps): Hono {
           ...(body.model ? { model: body.model } : {}),
           ...(body.effort ? { effort: body.effort } : {}),
         });
-    const second = body.second ? secondChoice(body.role, choice, body.second) : undefined;
+    const second = body.second ? secondChoice(body.role, choice, body.second, body.ticket ? await ticketEstimate(project, body.ticket) : undefined) : undefined;
     const driver = driverFor(choice.agent);
     if (driver.readOnlyNeedsGuard && !rules.writes) requireReadOnlyGuard(project);
     // Checked before the ticket is taken, so a missing login leaves the ticket free on the board.
@@ -480,17 +482,22 @@ export function createApp(deps: ServerDeps): Hono {
     if (prompt && body.role === "worker" && ticket) {
       driveWorker(session, project, ticket, prompt);
     } else if (second) {
-      duets.begin(session, second, prompt ?? "", keepImages(session, body.images));
+      if (body.role === "planner") duets.beginPlan(session, second, prompt ?? "", body.focus);
+      else duets.begin(session, second, prompt ?? "", keepImages(session, body.images));
     } else if (prompt || body.images?.length) {
       void session
         .prompt(prompt ?? "", undefined, keepImages(session, body.images))
         .then(async () => {
-          // The planner is read-only, so agflow saves its plan to the ticket (and keeps it: boards may not show comments).
-          const reply = session.lastReply();
+          // The planner is read-only, so agflow saves its plan to the ticket.
+          let reply = session.lastReply();
+          if (body.helps && !reply && answered(manager, session.info.id)) {
+            // Antigravity ends its turn when a command is refused, with nothing said: once more, without commands.
+            await session.prompt("[agflow: your turn ended without an answer, maybe because a command was refused. Do not run commands: read files with your other tools if you need to, and write your full answer now, in the format asked.]");
+            reply = session.lastReply();
+          }
           if (rules.savesPlan && ticket && reply) {
-            await board.comment(project, ticket, reply);
             // A planner that says only the user can unblock the ticket wrote no plan to build from: keep the last one.
-            if (!(body.onPlanSaved && needsUser(reply))) manager.store.savePlan(project.name, ticket, reply);
+            await savePlan(project, ticket, reply, !(body.onPlanSaved && needsUser(reply)));
             session.emit({ type: "agent-text", text: `\n\n[agflow: plan saved as a comment on ticket #${ticket}]` });
             if (body.onPlanSaved) {
               body.onPlanSaved(reply);
@@ -524,15 +531,33 @@ export function createApp(deps: ServerDeps): Hono {
           ...(images.length ? { images: images.map(({ data }) => ({ data })) } : {}),
         })
       ).id,
+    language: () => loadConfig().language ?? "es",
+    ticketText: async ({ info }) => {
+      if (!info.ticket) return "";
+      const project = await requireProject(projects, info.project);
+      return board.show(project, info.ticket).then((t) => [`#${t.number} ${t.title}`, t.body ?? ""].join("\n").trim(), () => "");
+    },
+    savePlan: async (session, plan) => {
+      const { project: name, ticket } = session.info;
+      if (!ticket) return;
+      await savePlan(await requireProject(projects, name), ticket, plan);
+      tellParent(session.info, "plan-saved");
+    },
   });
 
+  /** A plan goes on the ticket, and agflow keeps it too: boards may not show comments. */
+  const savePlan = async (project: Project, ticket: number, plan: string, keep = true) => {
+    await board.comment(project, ticket, plan);
+    if (keep) manager.store.savePlan(project.name, ticket, plan);
+  };
+
   /** Who gives the second opinion: the user's pick, or the balancer's from the other company when its quota allows. */
-  const secondChoice = (role: string, first: ModelChoice, pick: z.infer<typeof PickBody>): ModelChoice => {
-    if (role !== "chat") throw new Error("a second opinion is for questions: the read-only conversation");
+  const secondChoice = (role: string, first: ModelChoice, pick: z.infer<typeof PickBody>, estimate?: Estimate): ModelChoice => {
+    if (role !== "chat" && role !== "planner") throw new Error("a second opinion is for questions (the read-only conversation) and plans");
     const config = loadConfig();
     const choice = pick.agent || pick.model
       ? chooseModel("chat", config, { ...(pick.agent ? { agent: pick.agent } : {}), ...(pick.model ? { model: pick.model } : {}), ...(pick.effort ? { effort: pick.effort } : {}) })
-      : reviewerFor(first, undefined, deps.quota(), config.excluded ?? [])?.choice;
+      : reviewerFor(first, estimate, deps.quota(), config.excluded ?? [])?.choice;
     if (!choice) throw new Error("no model can give a second opinion now: every quota is in reserve");
     if (choice.model === first.model) throw new Error("pick two different models");
     return choice;
@@ -629,7 +654,9 @@ export function createApp(deps: ServerDeps): Hono {
     // A message while two models are on a question stops them: the user comes first.
     if (duets.stop(session.info.id)) await session.settled();
     if (session.busy) throw new Error(`session ${session.info.id} is busy; wait for the turn to end or cancel it`);
-    void session.prompt(text, undefined, keepImages(session, images)).catch(() => {});
+    const pictures = keepImages(session, images);
+    if (duets.awaitsDecision(session)) duets.decide(session, text, pictures);
+    else void session.prompt(text, undefined, pictures).catch(() => {});
     return c.json({ ok: true });
   });
 

@@ -331,23 +331,8 @@ export class Session {
 
   /** The agent's text since the last user prompt. */
   lastReply(): string {
-    const events = this.store.events(this.info.id);
-    let start = 0;
-    events.forEach((e, i) => {
-      if (e.event.type === "user" || (e.event.type === "duet" && e.event.what === "final")) start = i + 1;
-    });
-    const tools = new Set<string>();
-    return events
-      .slice(start)
-      .map(({ event }) => {
-        if (event.type === "agent-text") return event.text;
-        // What it says before and after a tool call are separate messages (a call's later updates split nothing).
-        if (event.type !== "tool" || tools.has(event.toolCallId)) return "";
-        tools.add(event.toolCallId);
-        return "\n\n";
-      })
-      .join("")
-      .trim();
+    const events = this.store.events(this.info.id).map((e) => e.event);
+    return textOf(events.slice(events.findLastIndex((e) => e.type === "user" || (e.type === "duet" && e.what === "final")) + 1));
   }
 
   /** Asks the agent to stop the current turn. Pending permission requests are cancelled. */
@@ -523,6 +508,21 @@ export class Session {
   emit(event: SessionEvent): void {
     this.hooks.onEvent(this.store.appendEvent(this.info.id, event));
   }
+}
+
+/** What the agent says in these events. */
+export function textOf(events: SessionEvent[]): string {
+  const tools = new Set<string>();
+  return events
+    .map((event) => {
+      if (event.type === "agent-text") return event.text;
+      // What it says before and after a tool call are separate messages (a call's later updates split nothing).
+      if (event.type !== "tool" || tools.has(event.toolCallId)) return "";
+      tools.add(event.toolCallId);
+      return "\n\n";
+    })
+    .join("")
+    .trim();
 }
 
 function parseOptions(value: Json | undefined): PermissionOption[] {

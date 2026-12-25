@@ -22,7 +22,11 @@ export interface Duet {
   b: string;
   /** 1: both answer without seeing each other; later: b reviews a's answer. */
   round: number;
-  state: "thinking" | "final" | "agreed" | "alone-a" | "alone-b" | "stopped";
+  /** A ticket's plan: a writes it, b reviews it, and a corrects it. */
+  plan: boolean;
+  /** The plan went on the ticket. */
+  saved: boolean;
+  state: "thinking" | "final" | "agreed" | "alone-a" | "alone-b" | "stopped" | "decide";
   /** What the first one did before the final answer (its text and steps). */
   mine: Item[];
   mineDone: boolean;
@@ -112,13 +116,17 @@ export class Timeline {
 
   private addDuet(event: Extract<SessionEvent, { type: "duet" }>, key: string): void {
     if (event.what === "start") {
-      this.items.push({ kind: "duet", key, a: event.a, b: event.b, round: event.round, state: "thinking", mine: [], mineDone: event.round > 1 });
+      this.items.push({ kind: "duet", key, a: event.a, b: event.b, round: event.round, plan: !!event.plan, saved: false, state: "thinking", mine: [], mineDone: event.round > 1 });
       // Read back from the list, so later changes are seen by the page.
       this.duet = this.items.at(-1) as Duet;
       return;
     }
     if (!this.duet) return;
     if (event.what === "other") this.duet.theirs = event.text;
+    else if (event.what === "saved") {
+      this.duet.saved = true;
+      if (this.duet.state === "decide") this.duet.state = "final";
+    }
     else this.duet.state = event.what === "alone" ? `alone-${event.who}` : event.what;
   }
 }

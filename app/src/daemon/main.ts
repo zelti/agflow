@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { socketPath } from "../cli/client.ts";
 import { dataDir } from "../shared/paths.ts";
 import { policy } from "../shared/roles.ts";
+import { planInReview } from "./duet.ts";
 import { POOLS, type Pool, type QuotaSnapshot } from "../shared/types.ts";
 import { allDrivers, driverFor } from "./agents/index.ts";
 import { Bus } from "./bus.ts";
@@ -33,6 +34,7 @@ const PUSH_TEXT = {
   es: {
     permission: "permiso pendiente",
     planReady: "plan listo",
+    planDecision: "el plan espera una decisión tuya",
     yourReview: "listo para que lo revises",
     turnEnded: "turno terminado",
     pausedQuota: "sin cuota, en pausa",
@@ -50,6 +52,7 @@ const PUSH_TEXT = {
   en: {
     permission: "permission waiting",
     planReady: "plan ready",
+    planDecision: "the plan waits for your decision",
     yourReview: "ready for your review",
     turnEnded: "turn ended",
     pausedQuota: "out of quota, paused",
@@ -248,7 +251,10 @@ export async function serve(options: ServeOptions = {}): Promise<void> {
     let message: { title: string; body: string } | undefined;
     const say = PUSH_TEXT[pushLanguage];
     if (event.type === "permission") message = { title: `${where}: ${say.permission}`, body: event.title.slice(0, 120) };
-    else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd) {
+    else if (event.type === "duet") {
+      if (event.what === "saved") message = { title: `${where}: ${say.planReady}`, body: session.choice.model };
+      else if (event.what === "decide") message = { title: `${where}: ${say.planDecision}`, body: session.choice.model };
+    } else if (event.type === "turn-end" && policy(session.role).reportsTurnEnd && !planInReview(store.events(session.id))) {
       message = { title: `${where}: ${policy(session.role).savesPlan ? say.planReady : say.turnEnded}`, body: event.stopReason };
     } else if (event.type === "your-review") {
       message = { title: `${where}: ${say.yourReview}`, body: event.site ?? event.pr };

@@ -196,3 +196,9 @@ En **Preguntar**, con **Solo consultar**, marca **Con segunda opinión** y elige
 - **Otra ronda:** el segundo revisa la respuesta final y, si encuentra algo, el primero la corrige.
 - Si escribes mientras trabajan, se detienen y te atiende el primero. Si uno no puede responder, queda la respuesta del otro.
 - Ninguno cambia archivos. Son tres turnos en vez de uno, así que gasta más cuota.
+
+**El plan de un ticket:** toca **Planificar** y marca **Con segunda opinión**. El primer modelo escribe el plan, el segundo lo revisa contra los archivos del proyecto y el primero lo corrige. Puedes decir en qué quieres que se fije el segundo.
+
+- Al ticket llega solo el plan final. Si el segundo no encuentra nada que corregir o no puede responder, o si detienes la revisión, se guarda el primer plan.
+- La conversación termina con una parte escrita para ti, en palabras simples, que no va al ticket: qué se va a hacer y en qué no coincidieron.
+- Si el plan necesita una decisión tuya, no se guarda hasta que la respondas en esa conversación. El teléfono te avisa.

@@ -122,6 +122,11 @@ export function parseEstimate(text: string): Estimate | undefined {
   };
 }
 
+/** The text of the last estimate section, heading and YAML block, to carry it over to a plan that lost it. */
+export function estimateBlock(text: string): string | undefined {
+  return [...text.matchAll(/^#{2,3}\s*(?:estimate|estimaci[oó]n)\s*$\s*```(?:ya?ml)?\s*\n[\s\S]*?```/gim)].at(-1)?.[0];
+}
+
 /** "agy:claude/claude-opus-5-5-medium", "claude-code/sonnet:high" or "claude/opus": agent (or pool) / model[:effort]. */
 export function parsePick(value: string | undefined): ManualPick | undefined {
   const match = /^([a-z:-]+)\/([\w.-]+)(?::(\w+))?$/i.exec(value?.trim() ?? "");

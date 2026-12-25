@@ -196,3 +196,9 @@ In the question box, with the read-only mode, tick **With a second opinion** and
 - **Another round:** the second model reviews the final answer and, if it finds something, the first one fixes it.
 - Writing while they work stops them, and the first one answers you. If one cannot answer, the other's answer stands.
 - Neither changes files. It takes three turns instead of one, so it uses more quota.
+
+**A ticket's plan:** tap **Plan** and tick **With a second opinion**. The first model writes the plan, the second reviews it against the project's files, and the first corrects it. You may say what the second one should look at.
+
+- Only the final plan goes on the ticket. If the second model finds nothing to fix or cannot answer, or you stop the review, the first plan is saved.
+- The conversation ends with a part written for you, in plain words, which does not go on the ticket: what will be done and what they did not agree on.
+- If the plan needs a decision from you, it is not saved until you answer in that conversation. The phone tells you.

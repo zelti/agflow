@@ -33,6 +33,10 @@ const pictures = imageDraft();
 /** A question for two models: who gives the second opinion ("" = the other company, as agflow suggests). */
 const withSecond = ref(false);
 const secondPreset = ref("");
+/** The same for a ticket's plan, and what the user wants the second model to look at. */
+const planSecond = ref(false);
+const planSecondPreset = ref("");
+const planFocus = ref("");
 /** The question box has something to send. */
 const canAsk = computed(() => !busy.value && !pictures.busy && (!!question.value.trim() || pictures.items.length > 0));
 /** chat: read-only question; free: a normal conversation that may change files; coordinator: tickets, plans, workers. */
@@ -194,6 +198,7 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
       ...(ticket ? { ticket } : {}),
       ...(talking ? { prompt: question.value, ...pictures.body() } : {}),
       ...(second ? { second: presetBody(secondPreset.value) } : {}),
+      ...(role === "planner" && planSecond.value ? { second: presetBody(planSecondPreset.value), focus: planFocus.value } : {}),
       ...presetBody(ticket ? ticketPreset.value : preset.value),
       ...(role === "worker" && ticket ? { userReview: userReview.value } : {}),
     });
@@ -233,6 +238,9 @@ function open(ticket: number, role: "planner" | "worker") {
   if (opening.value?.ticket === ticket && opening.value.role === role) return void (opening.value = undefined);
   opening.value = { ticket, role };
   ticketPreset.value = "";
+  planSecond.value = false;
+  planSecondPreset.value = "";
+  planFocus.value = "";
   // Reloaded each time: the quota may have moved since the last look.
   void loadSuggestion(ticket);
 }
@@ -484,6 +492,24 @@ async function updateKit() {
                     <p v-else-if="!suggestionOf(ticket.number)!.estimate" class="mt-2 flex items-start gap-2 border-2 border-ink bg-plate p-2">
                       <SignIcon sign="warn" :size="20" class="mt-0.5 shrink-0" /> <span>{{ t("suggest.noPlan") }}</span>
                     </p>
+                    <template v-if="opening.role === 'planner'">
+                      <label class="mt-3 flex min-h-11 cursor-pointer items-start gap-3">
+                        <input v-model="planSecond" type="checkbox" class="mt-1 size-5 shrink-0 accent-ink" />
+                        <span>
+                          <span class="block font-bold">{{ t("duet.ask") }}</span>
+                          <span class="block text-[0.82rem] text-ink-2">{{ t("duet.planHint") }}</span>
+                        </span>
+                      </label>
+                      <template v-if="planSecond">
+                        <label :for="`second-${ticket.number}`" class="mt-2 block font-bold">{{ t("duet.planWho") }}</label>
+                        <select :id="`second-${ticket.number}`" v-model="planSecondPreset" class="field mt-1 min-h-11 w-full py-1.5 text-[0.92rem]">
+                          <option value="">{{ t("duet.planSuggested") }}</option>
+                          <ModelOptions />
+                        </select>
+                        <label :for="`focus-${ticket.number}`" class="mt-2 block font-bold">{{ t("duet.focus") }}</label>
+                        <input :id="`focus-${ticket.number}`" v-model="planFocus" type="text" maxlength="500" class="field mt-1" />
+                      </template>
+                    </template>
                     <label v-if="opening.role === 'worker'" class="mt-3 flex min-h-11 cursor-pointer items-start gap-3">
                       <input v-model="userReview" type="checkbox" class="mt-1 size-5 shrink-0 accent-ink" />
                       <span>
