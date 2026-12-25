@@ -7,8 +7,12 @@ import Prose from "../components/Prose.vue";
 import CommandText from "../components/CommandText.vue";
 import SignIcon from "../components/SignIcon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
+import ImagePick from "../components/ImagePick.vue";
+import ImageTray from "../components/ImageTray.vue";
+import ImageView from "../components/ImageView.vue";
 import { api, ApiError, followEvents } from "../api.ts";
 import { t, kindLabel, ago } from "../i18n.ts";
+import { imageDraft } from "../images.ts";
 import { useRouter } from "vue-router";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
@@ -22,6 +26,10 @@ const panel = usePanel();
 const live = ref<LiveSession>();
 const timeline = reactive(new Timeline());
 const draft = ref("");
+const pictures = imageDraft();
+/** The picture open large, by its address. */
+const viewing = ref("");
+const imageUrl = (name: string) => `/api/sessions/${encodeURIComponent(props.id)}/images/${name}`;
 const sending = ref(false);
 const error = ref("");
 const released = ref("");
@@ -156,12 +164,13 @@ async function retry() {
 
 async function send() {
   const text = draft.value.trim();
-  if (!text || sending.value) return;
+  if ((!text && !pictures.items.length) || sending.value || pictures.busy) return;
   sending.value = true;
   error.value = "";
   try {
-    await api.post(`/sessions/${encodeURIComponent(props.id)}/prompt`, { text });
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/prompt`, { text, ...pictures.body() });
     draft.value = "";
+    pictures.clear();
     void toBottom(true);
   } catch (e) {
     error.value = e instanceof Error && /busy/.test(e.message) ? t("session.busy") : t("error.generic", { message: e instanceof Error ? e.message : String(e) });
@@ -385,7 +394,12 @@ function toolSign(status?: string) {
         <!-- You -->
         <div v-if="item.kind === 'user'" class="ml-auto max-w-[88%] border-2 border-ink bg-ink px-3 py-2 text-plate sm:max-w-[75%]">
           <span class="sr-only">{{ t("session.you") }}: </span>
-          <p class="whitespace-pre-wrap break-words">{{ item.text }}</p>
+          <p v-if="item.text" class="whitespace-pre-wrap break-words">{{ item.text }}</p>
+          <div v-if="item.images" class="flex flex-wrap gap-2 py-1">
+            <button v-for="(name, i) in item.images" :key="name" type="button" class="border-2 border-plate" :aria-label="t('images.open', { n: i + 1 })" @click="viewing = imageUrl(name)">
+              <img :src="imageUrl(name)" alt="" loading="lazy" class="block size-28 bg-white object-cover" />
+            </button>
+          </div>
         </div>
 
         <!-- Agent -->
@@ -559,24 +573,28 @@ function toolSign(status?: string) {
       </button>
       <span v-if="allowArmed" class="min-w-0 flex-1 text-[0.82rem] text-ink-2">{{ t("session.allowChangesHint") }}</span>
     </div>
+    <ImageTray :draft="pictures" :sending="sending" class="mx-auto max-w-3xl px-2 pt-2" />
     <div class="mx-auto flex max-w-3xl items-end gap-2 p-2">
+      <ImagePick :draft="pictures" />
       <label for="draft" class="sr-only">{{ t("session.placeholder") }}</label>
       <textarea
         id="draft"
         v-model="draft"
         rows="1"
         :placeholder="t('session.placeholder')"
-        class="field max-h-40 min-h-12 flex-1 resize-none [field-sizing:content]"
+        class="field max-h-40 min-h-12 min-w-0 flex-1 resize-none [field-sizing:content]"
+        @paste="pictures.paste($event)"
         @keydown.enter.exact="enterToSend"
       />
       <button v-if="working" type="button" class="btn border-stop bg-stop text-white hover:bg-[#a50d26]" @click="cancel">
         <Icon name="stop" /> <span class="max-sm:sr-only">{{ t("session.stop") }}</span>
       </button>
-      <button v-else type="submit" class="btn btn-ink" :disabled="sending || !draft.trim()">
+      <button v-else type="submit" class="btn btn-ink" :disabled="sending || pictures.busy > 0 || (!draft.trim() && !pictures.items.length)">
         <Icon name="send" /> <span class="max-sm:sr-only">{{ t("session.send") }}</span>
       </button>
     </div>
   </form>
+  <ImageView v-if="viewing" :src="viewing" @close="viewing = ''" />
 </template>
 
 <style scoped>

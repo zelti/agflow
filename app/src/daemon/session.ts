@@ -6,6 +6,7 @@ import { AgentConnection, isObject, str, type Json, type JsonObject } from "./ac
 import { driverFor, type AgentDriver } from "./agents/index.ts";
 import { gateWithGuard } from "./gate.ts";
 import { DEFAULT_WORKER_ALLOW, loadConfig } from "./config.ts";
+import type { SentImage } from "./images.ts";
 import type { Store } from "./store.ts";
 import { AGENTS } from "../shared/agents.ts";
 import { policy } from "../shared/roles.ts";
@@ -149,6 +150,8 @@ export class Session {
   private replaying = false;
   /** The agent can reopen a session with session/load (from initialize). */
   private canLoad = false;
+  /** The agent reads images in a prompt (from initialize). */
+  canSee = false;
   /** A note for the agent, sent before the next prompt's text and not shown to the user. */
   private note?: string;
   /** agflow messages for the agent that arrived while it was busy, sent when its turn ends. */
@@ -255,6 +258,7 @@ export class Session {
     });
     const capabilities = isObject(init) && isObject(init.agentCapabilities) ? init.agentCapabilities : {};
     this.canLoad = capabilities.loadSession === true;
+    this.canSee = isObject(capabilities.promptCapabilities) && capabilities.promptCapabilities.image === true;
     let created: Json;
     let sessionId: string | undefined;
     if (load) {
@@ -285,20 +289,23 @@ export class Session {
   }
 
   /** Sends a prompt. Resolves when the turn ends. One turn at a time. `shown` replaces the stored user event. */
-  prompt(text: string, shown: SessionEvent = { type: "user", text }): Promise<void> {
+  prompt(text: string, shown?: SessionEvent, images: SentImage[] = []): Promise<void> {
     const connection = this.connection;
     const sessionId = this.info.acpSessionId;
     if (!connection?.alive || !sessionId) return Promise.reject(new Error(`session ${this.info.id} is not running`));
     if (this.turn) return Promise.reject(new Error(`session ${this.info.id} is busy; wait for the turn to end or cancel it`));
     const first = !this.store.events(this.info.id).some((e) => e.event.type === "turn-end");
-    this.emit(shown);
+    this.emit(shown ?? { type: "user", text, ...(images.length ? { images: images.map((i) => i.name) } : {}) });
     this.setState("running");
     const firstNote = FIRST_NOTE[this.info.role];
     if (first && firstNote) this.note ??= firstNote(this.info);
-    const sent = this.note ? `${this.note}\n\n${text}` : text;
+    const sent = [this.note, text].filter(Boolean).join("\n\n");
     this.note = undefined;
     this.turn = connection
-      .request("session/prompt", { sessionId, prompt: [{ type: "text", text: sent }] })
+      .request("session/prompt", {
+        sessionId,
+        prompt: [...(sent ? [{ type: "text", text: sent }] : []), ...images.map(({ mimeType, data }) => ({ type: "image", mimeType, data }))],
+      })
       .then((result) => {
         const stopReason = isObject(result) ? (str(result.stopReason) ?? "end_turn") : "end_turn";
         this.emit({ type: "turn-end", stopReason });

@@ -23,7 +23,7 @@ async function handle(m: Msg): Promise<void> {
   const p = m.params ?? {};
   switch (m.method) {
     case "initialize":
-      return send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+      return send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true } } } });
     case "session/load":
       // Real agents replay the conversation as session/update notifications before answering.
       update(String(p.sessionId), { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "replayed history" } });
@@ -83,6 +83,11 @@ async function handle(m: Msg): Promise<void> {
       }
       if (text === "env") {
         update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `RO=${process.env.AGFLOW_READ_ONLY ?? ""}` } });
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      }
+      const images = (p.prompt as { type: string; mimeType?: string }[]).filter((b) => b.type === "image");
+      if (images.length) {
+        update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `saw ${images.map((i) => i.mimeType).join(", ")}` } });
         return send({ id: m.id, result: { stopReason: "end_turn" } });
       }
       if (text === "plan-mode") {

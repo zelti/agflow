@@ -28,6 +28,7 @@ import {
   userReviewsByDefault,
   type ReviewerPick,
 } from "./review.ts";
+import { ImagesBody, readImage, saveImages } from "./images.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
@@ -60,6 +61,8 @@ const StartBody = z.object({
   model: z.string().optional(),
   effort: z.string().optional(),
   prompt: z.string().optional(),
+  /** Pictures that go with the prompt. */
+  images: ImagesBody.optional(),
   /** The session that asks for this one (agflow plan/run run by a coordinator, from AF_SESSION_ID). */
   parent: z.string().optional(),
   /** A worker: the user looks at its PR before the merge. Unset: by the review setting and the ticket's areas. */
@@ -67,6 +70,10 @@ const StartBody = z.object({
 });
 const HandoffBody = z.object({ agent: z.enum(AGENT_KINDS), model: z.string().min(1), effort: z.string().optional() });
 const PromptBody = z.object({ text: z.string().min(1) });
+/** A message in a conversation: text, pictures, or both. */
+const MessageBody = z
+  .object({ text: z.string().default(""), images: ImagesBody.optional() })
+  .refine((m) => m.text || m.images?.length, "an empty message");
 const ReviewBody = z.object({ agent: z.enum(AGENT_KINDS).optional(), model: z.string().optional(), effort: z.string().optional() });
 const ReviewConfigBody = ReviewBody.extend({
   auto: z.boolean().optional(),
@@ -463,9 +470,9 @@ export function createApp(deps: ServerDeps): Hono {
     if (suggested) session.emit({ type: "agent-text", text: `[agflow: ${suggested.line}. ${suggested.reasons.join("; ")}.]\n\n` });
     if (prompt && body.role === "worker" && ticket) {
       driveWorker(session, project, ticket, prompt);
-    } else if (prompt) {
+    } else if (prompt || body.images?.length) {
       void session
-        .prompt(prompt)
+        .prompt(prompt ?? "", undefined, keepImages(session, body.images))
         .then(async () => {
           // The planner is read-only, so agflow saves its plan to the ticket (and keeps it: boards may not show comments).
           const reply = session.lastReply();
@@ -582,11 +589,18 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.post("/sessions/:id/prompt", async (c) => {
-    const { text } = PromptBody.parse(await c.req.json());
+    const { text, images } = MessageBody.parse(await c.req.json());
     const session = manager.require(c.req.param("id"));
     if (session.busy) throw new Error(`session ${session.info.id} is busy; wait for the turn to end or cancel it`);
-    void session.prompt(text).catch(() => {});
+    void session.prompt(text, undefined, keepImages(session, images)).catch(() => {});
     return c.json({ ok: true });
+  });
+
+  /** A picture the user sent in the conversation. */
+  app.get("/sessions/:id/images/:name", (c) => {
+    const image = readImage(c.req.param("id"), c.req.param("name"));
+    if (!image) return c.json({ error: "no such image" }, 404);
+    return c.body(image.bytes, 200, { "content-type": image.mimeType, "cache-control": "private, max-age=31536000, immutable" });
   });
 
   app.post("/sessions/:id/cancel", (c) => {
@@ -1130,6 +1144,11 @@ function projectRepo(path: string): string {
 }
 
 /** What a new agent needs to go on with a ticket another agent started. */
+function keepImages(session: Session, images: z.infer<typeof ImagesBody> | undefined) {
+  if (images?.length && !session.canSee) throw new Error(`${session.info.choice.agent} cannot read images`);
+  return saveImages(session.info.id, images);
+}
+
 function handoffSummary(info: SessionInfo, lastReply: string, plan: string | undefined): string {
   const git = (args: string[]) => {
     const run = spawnSync("git", ["-C", info.cwd, ...args], { encoding: "utf8" });

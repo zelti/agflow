@@ -108,7 +108,8 @@ export interface PermissionRequest {
 
 /** One normalized event of a session, stored in order and streamed to clients. */
 export type SessionEvent =
-  | { type: "user"; text: string }
+  /** images: file names, served at /sessions/<id>/images/<name>. */
+  | { type: "user"; text: string; images?: string[] }
   | { type: "agent-text"; text: string }
   | { type: "agent-thought"; text: string }
   | { type: "tool"; toolCallId: string; title: string; kind?: string; status?: string }

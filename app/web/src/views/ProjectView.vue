@@ -9,7 +9,10 @@ import SignIcon from "../components/SignIcon.vue";
 import SessionPlate from "../components/SessionPlate.vue";
 import AutopilotStart from "../components/AutopilotStart.vue";
 import AutopilotRunView from "../components/AutopilotRun.vue";
+import ImagePick from "../components/ImagePick.vue";
+import ImageTray from "../components/ImageTray.vue";
 import { api } from "../api.ts";
+import { imageDraft } from "../images.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { presetBody } from "../models.ts";
@@ -26,6 +29,9 @@ const tickets = ref<Ticket[]>([]);
 const ticketsLoaded = ref(false);
 const ticketsError = ref("");
 const question = ref("");
+const pictures = imageDraft();
+/** The question box has something to send. */
+const canAsk = computed(() => !busy.value && !pictures.busy && (!!question.value.trim() || pictures.items.length > 0));
 /** chat: read-only question; free: a normal conversation that may change files; coordinator: tickets, plans, workers. */
 type Mode = "chat" | "free" | "coordinator";
 const mode = ref<Mode>("chat");
@@ -172,19 +178,21 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
         : panel.status.sessions.find((s) => live(s) && policy(s.role).conversation && !policy(s.role).launchesSessions);
     if (open) {
       if (policy(open.role).allowChangesAs === role) await api.post(`/sessions/${open.id}/allow-changes`);
-      await api.post(`/sessions/${open.id}/prompt`, { text: question.value });
+      await api.post(`/sessions/${open.id}/prompt`, { text: question.value, ...pictures.body() });
       question.value = "";
+      pictures.clear();
       return void router.push(`/sessions/${open.id}`);
     }
     const info = await api.post<SessionInfo>("/sessions", {
       project: props.name,
       role,
       ...(ticket ? { ticket } : {}),
-      ...(talking ? { prompt: question.value } : {}),
+      ...(talking ? { prompt: question.value, ...pictures.body() } : {}),
       ...presetBody(ticket ? ticketPreset.value : preset.value),
       ...(role === "worker" && ticket ? { userReview: userReview.value } : {}),
     });
     question.value = "";
+    if (talking) pictures.clear();
     await panel.refresh();
     await router.push(`/sessions/${info.id}`);
   } catch (e) {
@@ -345,7 +353,7 @@ async function updateKit() {
               </span>
             </span>
           </div>
-          <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="start(mode)">
+          <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="canAsk && start(mode)">
             <label for="question" class="sign block px-3 pt-3 text-[1.35rem]">{{ t(current.action) }}</label>
             <div class="grid grid-cols-3 px-3 pb-2 pt-1" role="radiogroup" :aria-label="t('project.ask')">
               <button
@@ -362,14 +370,16 @@ async function updateKit() {
               </button>
             </div>
             <p class="px-3 pb-2 text-[0.88rem] text-ink-2">{{ t(current.hint) }}</p>
-            <textarea id="question" v-model="question" rows="3" class="block w-full resize-y border-y-2 border-ink bg-white px-3 py-2 text-[1rem] focus-visible:outline-offset-[-3px]" @keydown.enter.ctrl.prevent="start(mode)" @keydown.enter.meta.prevent="start(mode)" />
+            <textarea id="question" v-model="question" rows="3" class="block w-full resize-y border-y-2 border-ink bg-white px-3 py-2 text-[1rem] focus-visible:outline-offset-[-3px]" @paste="pictures.paste($event)" @keydown.enter.ctrl.prevent="canAsk && start(mode)" @keydown.enter.meta.prevent="canAsk && start(mode)" />
+            <ImageTray :draft="pictures" :sending="busy" class="px-2 pt-2" />
             <div class="flex flex-wrap items-center gap-2 p-2">
+              <ImagePick :draft="pictures" />
               <label for="model" class="sr-only">{{ t("project.model") }}</label>
               <select id="model" v-model="preset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
                 <option value="">{{ `${t("project.model")}: ${t("project.modelDefault")}` }}</option>
                 <ModelOptions />
               </select>
-              <button type="submit" class="btn btn-ink" :disabled="busy || !question.trim()"><Icon name="chat" /> {{ t(current.action) }}</button>
+              <button type="submit" class="btn btn-ink" :disabled="!canAsk"><Icon name="chat" /> {{ t(current.action) }}</button>
             </div>
           </form>
 

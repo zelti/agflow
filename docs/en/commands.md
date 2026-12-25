@@ -182,3 +182,9 @@ A project's page has **Files**: its folders and text files, hidden ones such as 
 - It opens with the terminal's fingerprint and locks with it, so it needs [the terminal turned on](#turning-it-on). What a file says is never logged, nor kept on the phone.
 - If the file changed on the PC while you were editing, nothing is overwritten: you choose between saving yours over it and seeing the PC's.
 - Only what is inside the project's main folder, never git's own folder (`.git`). Text files up to 512 KB. A new `.env` is readable only by your user.
+
+## Images in a conversation
+
+A project's question box and every conversation have a button to add images (up to 5 per message, with or without text). On a computer they can also be pasted. The panel makes them smaller before sending them (2000 px on the longest side) and drops the photo's data, such as where it was taken.
+
+- They are kept on the PC, in `~/.local/share/agflow/images/`, never in the project. They are sent to that conversation's agent (Claude Code or Antigravity) and use quota.

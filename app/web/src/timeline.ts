@@ -1,7 +1,7 @@
 import type { Pool, Role, SessionEvent, SessionState, StoredEvent } from "./types.ts";
 
 export type Item =
-  | { kind: "user"; key: string; text: string }
+  | { kind: "user"; key: string; text: string; images?: string[] }
   | { kind: "agent"; key: string; text: string }
   | { kind: "thought"; key: string; text: string }
   | { kind: "tool"; key: string; title: string; toolKind?: string; status?: string }
@@ -26,7 +26,7 @@ export class Timeline {
     const last = this.items.at(-1);
     switch (event.type) {
       case "user":
-        this.items.push({ kind: "user", key, text: event.text });
+        this.items.push({ kind: "user", key, text: event.text, ...(event.images ? { images: event.images } : {}) });
         break;
       case "agent-text":
         if (last?.kind === "agent") last.text += event.text;

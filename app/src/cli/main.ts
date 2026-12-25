@@ -477,7 +477,7 @@ function renderer(): ((e: StoredEvent) => void) & { end(): void } {
         line(red(`! ${ev.message}`));
         break;
       case "user":
-        line(bold(`> ${ev.text}`));
+        line(bold(`> ${[ev.text, ...(ev.images ?? []).map(() => "[image]")].filter(Boolean).join(" ")}`));
         break;
       case "turn-end":
         line(dim(`— ${ev.stopReason}`));

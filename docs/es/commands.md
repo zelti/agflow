@@ -182,3 +182,9 @@ La página de un proyecto tiene **Archivos**: sus carpetas y sus archivos de tex
 - Se abre con la misma huella que la terminal y se bloquea con ella, así que necesita [la terminal encendida](#encenderla). Lo que dice un archivo nunca se registra ni se guarda en el teléfono.
 - Si el archivo cambió en el PC mientras lo editabas, no se pisa nada: eliges entre guardar lo tuyo encima o ver el del PC.
 - Solo lo que está dentro de la carpeta principal del proyecto, nunca la carpeta interna de git (`.git`). Archivos de texto de hasta 512 KB. Un `.env` nuevo solo lo puede leer tu usuario.
+
+## Imágenes en una conversación
+
+El cuadro para preguntar de un proyecto y el de cada conversación tienen un botón para adjuntar imágenes (hasta 5 por mensaje, con texto o sin él). En un computador también se pueden pegar. El panel las achica antes de enviarlas (2000 px el lado más largo) y les quita los datos de la foto, como el lugar donde se tomó.
+
+- Se guardan en el PC, en `~/.local/share/agflow/images/`, nunca en el proyecto. Se envían al agente de esa conversación (Claude Code o Antigravity) y gastan cuota.
