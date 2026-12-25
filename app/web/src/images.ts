@@ -1,4 +1,3 @@
-import { reactive } from "vue";
 import { t } from "./i18n.ts";
 
 export const MAX_IMAGES = 5;
@@ -74,5 +73,3 @@ export class ImageDraft {
     return this.items.length ? { images: this.items.map((i) => ({ data: i.url.slice(i.url.indexOf(",") + 1) })) } : {};
   }
 }
-
-export const imageDraft = () => reactive(new ImageDraft());

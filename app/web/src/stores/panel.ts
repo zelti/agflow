@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api, setCsrf } from "../api.ts";
+import { forgetDrafts } from "../drafts.ts";
 import type { KitProjectStatus, KitStatus, Status } from "../types.ts";
 
 /** Login state and the daemon's status, polled while the page is visible. */
@@ -33,6 +34,7 @@ export const usePanel = defineStore("panel", () => {
 
   async function logout(): Promise<void> {
     await api.post("/auth/logout").catch(() => {});
+    forgetDrafts();
     loggedOut();
   }
 

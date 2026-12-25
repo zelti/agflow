@@ -13,7 +13,7 @@ import ImageTray from "../components/ImageTray.vue";
 import ImageView from "../components/ImageView.vue";
 import { api, ApiError, followEvents } from "../api.ts";
 import { t, kindLabel, ago } from "../i18n.ts";
-import { imageDraft } from "../images.ts";
+import { clearDraft, draftOf } from "../drafts.ts";
 import { useRouter } from "vue-router";
 import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
@@ -26,8 +26,10 @@ const panel = usePanel();
 
 const live = ref<LiveSession>();
 const timeline = reactive(new Timeline());
-const draft = ref("");
-const pictures = imageDraft();
+/** The message being written: it stays when the user goes to another screen. */
+const message = computed(() => draftOf(`session:${props.id}`));
+const draft = computed({ get: () => message.value.text, set: (text) => void (message.value.text = text) });
+const pictures = computed(() => message.value.pictures);
 /** The picture open large, by its address. */
 const viewing = ref("");
 const imageUrl = (name: string) => `/api/sessions/${encodeURIComponent(props.id)}/images/${name}`;
@@ -166,14 +168,14 @@ async function retry() {
 }
 
 async function send() {
-  const text = draft.value.trim();
-  if ((!text && !pictures.items.length) || sending.value || pictures.busy) return;
+  const sent = message.value;
+  const text = sent.text.trim();
+  if ((!text && !sent.pictures.items.length) || sending.value || sent.pictures.busy) return;
   sending.value = true;
   error.value = "";
   try {
-    await api.post(`/sessions/${encodeURIComponent(props.id)}/prompt`, { text, ...pictures.body() });
-    draft.value = "";
-    pictures.clear();
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/prompt`, { text, ...sent.pictures.body() });
+    clearDraft(sent);
     void toBottom(true);
   } catch (e) {
     error.value = e instanceof Error && /busy/.test(e.message) ? t("session.busy") : t("error.generic", { message: e instanceof Error ? e.message : String(e) });

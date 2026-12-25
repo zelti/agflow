@@ -12,7 +12,7 @@ import AutopilotRunView from "../components/AutopilotRun.vue";
 import ImagePick from "../components/ImagePick.vue";
 import ImageTray from "../components/ImageTray.vue";
 import { api } from "../api.ts";
-import { imageDraft } from "../images.ts";
+import { clearDraft, draftOf, type Draft } from "../drafts.ts";
 import { t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { presetBody } from "../models.ts";
@@ -28,20 +28,23 @@ const sessions = computed(() => panel.status.sessions.filter((s) => s.project ==
 const tickets = ref<Ticket[]>([]);
 const ticketsLoaded = ref(false);
 const ticketsError = ref("");
-const question = ref("");
-const pictures = imageDraft();
+/** The question box: it keeps what is written when the user goes to another screen. */
+const box = computed(() => draftOf(`project:${props.name}`));
+const inBox = <K extends keyof Draft>(field: K) => computed<Draft[K]>({ get: () => box.value[field], set: (value) => void (box.value[field] = value) });
+const question = inBox("text");
+const pictures = computed(() => box.value.pictures);
 /** A question for two models: who gives the second opinion ("" = the other company, as agflow suggests). */
-const withSecond = ref(false);
-const secondPreset = ref("");
+const withSecond = inBox("withSecond");
+const secondPreset = inBox("second");
 /** The same for a ticket's plan, and what the user wants the second model to look at. */
 const planSecond = ref(false);
 const planSecondPreset = ref("");
 const planFocus = ref("");
 /** The question box has something to send. */
-const canAsk = computed(() => !busy.value && !pictures.busy && (!!question.value.trim() || pictures.items.length > 0));
+const canAsk = computed(() => !busy.value && !pictures.value.busy && (!!question.value.trim() || pictures.value.items.length > 0));
 /** chat: read-only question; free: a normal conversation that may change files; coordinator: tickets, plans, workers. */
-type Mode = "chat" | "free" | "coordinator";
-const mode = ref<Mode>("chat");
+type Mode = Draft["mode"];
+const mode = inBox("mode");
 const MODES: { value: Mode; label: Key; hint: Key; action: Key }[] = [
   { value: "chat", label: "project.modeAsk", hint: "project.askHint", action: "project.ask" },
   { value: "free", label: "project.modeFree", hint: "project.freeHint", action: "project.talk" },
@@ -79,9 +82,11 @@ async function syncFolder(rebuild = false) {
   }
   await loadFolder();
 }
-const preset = ref("");
+const preset = inBox("model");
 const busy = ref(false);
 const error = ref("");
+/** The session the error says is in the way: it can be opened from there. */
+const inTheWay = computed(() => /\bsession ([0-9a-f]{8}) .*close it first/.exec(error.value)?.[1]);
 /** The ticket whose Plan or Run was tapped: it shows who would do it, and asks to confirm. */
 const opening = ref<{ ticket: number; role: "planner" | "worker" }>();
 /** The model picked in that confirmation; "" keeps the balancer's suggestion. */
@@ -173,6 +178,7 @@ watch(() => props.name, () => {
 async function start(role: Mode | "planner" | "worker", ticket?: number) {
   busy.value = true;
   error.value = "";
+  const sent = box.value;
   try {
     // A conversation already open on the main folder takes the new message instead of a second session;
     // asking for changes in an open read-only chat lets it make changes first, keeping its context.
@@ -187,23 +193,21 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
         : panel.status.sessions.find((s) => live(s) && policy(s.role).conversation && !policy(s.role).launchesSessions);
     if (open) {
       if (policy(open.role).allowChangesAs === role) await api.post(`/sessions/${open.id}/allow-changes`);
-      await api.post(`/sessions/${open.id}/prompt`, { text: question.value, ...pictures.body() });
-      question.value = "";
-      pictures.clear();
+      await api.post(`/sessions/${open.id}/prompt`, { text: sent.text, ...sent.pictures.body() });
+      clearDraft(sent);
       return void router.push(`/sessions/${open.id}`);
     }
     const info = await api.post<SessionInfo>("/sessions", {
       project: props.name,
       role,
       ...(ticket ? { ticket } : {}),
-      ...(talking ? { prompt: question.value, ...pictures.body() } : {}),
+      ...(talking ? { prompt: sent.text, ...sent.pictures.body() } : {}),
       ...(second ? { second: presetBody(secondPreset.value) } : {}),
       ...(role === "planner" && planSecond.value ? { second: presetBody(planSecondPreset.value), focus: planFocus.value } : {}),
       ...presetBody(ticket ? ticketPreset.value : preset.value),
       ...(role === "worker" && ticket ? { userReview: userReview.value } : {}),
     });
-    question.value = "";
-    if (talking) pictures.clear();
+    if (talking) clearDraft(sent);
     await panel.refresh();
     await router.push(`/sessions/${info.id}`);
   } catch (e) {
@@ -332,7 +336,13 @@ async function updateKit() {
       </div>
 
       <div v-if="error" role="alert" class="mb-4 flex items-start gap-2.5 border-2 border-stop bg-white p-3">
-        <SignIcon sign="stop" :size="24" /> <span>{{ error }}</span>
+        <SignIcon sign="stop" :size="24" /> <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <p>{{ error }}</p>
+          <template v-if="inTheWay">
+            <RouterLink :to="`/sessions/${inTheWay}`" class="btn btn-line mt-2">{{ t("project.openSession", { id: inTheWay }) }}</RouterLink>
+            <p v-if="question.trim() || pictures.items.length" class="mt-1 text-[0.88rem] text-ink-2">{{ t("project.draftKept") }}</p>
+          </template>
+        </div>
       </div>
 
       <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
