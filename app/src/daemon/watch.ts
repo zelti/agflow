@@ -60,6 +60,10 @@ export function watchRuns(manager: SessionManager, bus: Bus, quota: () => QuotaS
         // A new run: the user (or agflow, for a coordinator) sent a message.
         runs.set(sessionId, fresh(info));
         break;
+      case "duet":
+        // The final answer is a turn of its own.
+        if (event.what === "final") runs.set(sessionId, fresh(info));
+        break;
       case "tool": {
         const run = runOf(info);
         run.tools.add(event.toolCallId);

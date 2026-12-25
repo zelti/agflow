@@ -32,6 +32,7 @@ export interface SessionSpec {
   parent?: string;
   kitSession?: { agent: string; id: string };
   autopilot?: string;
+  helps?: string;
   /** A session reopened after it closed keeps when it began. */
   createdAt?: string;
 }
@@ -180,6 +181,11 @@ export class Session {
     return this.turn !== undefined;
   }
 
+  /** Resolves when no turn is running. */
+  async settled(): Promise<void> {
+    await this.turn;
+  }
+
   pendingPermissions(): PermissionRequest[] {
     return [...this.waiting.values()].map((w) => w.request);
   }
@@ -298,7 +304,7 @@ export class Session {
     this.emit(shown ?? { type: "user", text, ...(images.length ? { images: images.map((i) => i.name) } : {}) });
     this.setState("running");
     const firstNote = FIRST_NOTE[this.info.role];
-    if (first && firstNote) this.note ??= firstNote(this.info);
+    if (first && firstNote && !this.info.helps) this.note ??= firstNote(this.info);
     const sent = [this.note, text].filter(Boolean).join("\n\n");
     this.note = undefined;
     this.turn = connection
@@ -328,7 +334,7 @@ export class Session {
     const events = this.store.events(this.info.id);
     let start = 0;
     events.forEach((e, i) => {
-      if (e.event.type === "user") start = i + 1;
+      if (e.event.type === "user" || (e.event.type === "duet" && e.event.what === "final")) start = i + 1;
     });
     const tools = new Set<string>();
     return events
@@ -417,6 +423,11 @@ export class Session {
       if (decision === "allow") {
         const allow = pick(["allow_once"]);
         if (allow) return selected(allow);
+      }
+      // A second opinion runs out of sight: nobody would see its card, and it can answer without the command.
+      if (this.info.helps) {
+        const reject = pick(["reject_once", "reject_always"]);
+        return reject ? selected(reject) : cancelled();
       }
     }
 

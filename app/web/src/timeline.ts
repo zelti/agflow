@@ -2,6 +2,7 @@ import type { Pool, Role, SessionEvent, SessionState, StoredEvent } from "./type
 
 export type Item =
   | { kind: "user"; key: string; text: string; images?: string[] }
+  | Duet
   | { kind: "agent"; key: string; text: string }
   | { kind: "thought"; key: string; text: string }
   | { kind: "tool"; key: string; title: string; toolKind?: string; status?: string }
@@ -13,28 +14,50 @@ export type Item =
   | { kind: "your-review"; key: string; pr: string; site?: string; review: "approved" | "changes-left" | "none" }
   | { kind: "error"; key: string; message: string };
 
+/** A question for two models: what each one said, folded over the final answer. */
+export interface Duet {
+  kind: "duet";
+  key: string;
+  a: string;
+  b: string;
+  /** 1: both answer without seeing each other; later: b reviews a's answer. */
+  round: number;
+  state: "thinking" | "final" | "agreed" | "alone-a" | "alone-b" | "stopped";
+  /** What the first one did before the final answer (its text and steps). */
+  mine: Item[];
+  mineDone: boolean;
+  theirs?: string;
+}
+
 /** Folds the event stream into what the user reads: streamed chunks joined, tool updates merged. */
 export class Timeline {
   items: Item[] = [];
   state: SessionState | undefined;
+  private duet: Duet | undefined;
   private tools = new Map<string, Extract<Item, { kind: "tool" }>>();
   private permissions = new Map<string, Extract<Item, { kind: "permission" }>>();
 
   add(stored: StoredEvent): void {
     const event: SessionEvent = stored.event;
     const key = String(stored.seq);
-    const last = this.items.at(-1);
+    // While two models are on a question, what the first one says is its draft, not the answer.
+    const drafting = this.duet?.state === "thinking" && !this.duet.mineDone && this.duet.round === 1 ? this.duet : undefined;
+    const into = drafting?.mine ?? this.items;
+    const last = into.at(-1);
     switch (event.type) {
       case "user":
         this.items.push({ kind: "user", key, text: event.text, ...(event.images ? { images: event.images } : {}) });
         break;
+      case "duet":
+        this.addDuet(event, key);
+        break;
       case "agent-text":
         if (last?.kind === "agent") last.text += event.text;
-        else this.items.push({ kind: "agent", key, text: event.text });
+        else into.push({ kind: "agent", key, text: event.text });
         break;
       case "agent-thought":
         if (last?.kind === "thought") last.text += event.text;
-        else this.items.push({ kind: "thought", key, text: event.text });
+        else into.push({ kind: "thought", key, text: event.text });
         break;
       case "tool": {
         const known = this.tools.get(event.toolCallId);
@@ -45,7 +68,7 @@ export class Timeline {
         } else {
           const item: Extract<Item, { kind: "tool" }> = { kind: "tool", key, title: event.title, ...(event.kind ? { toolKind: event.kind } : {}), ...(event.status ? { status: event.status } : {}) };
           this.tools.set(event.toolCallId, item);
-          this.items.push(item);
+          into.push(item);
         }
         break;
       }
@@ -67,13 +90,14 @@ export class Timeline {
         this.items.push({ kind: "role", key, role: event.role });
         break;
       case "turn-end":
-        this.items.push({ kind: "turn", key, stopReason: event.stopReason });
+        if (drafting) drafting.mineDone = true;
+        else this.items.push({ kind: "turn", key, stopReason: event.stopReason });
         break;
       case "state":
         this.state = event.state;
         break;
       case "error":
-        this.items.push({ kind: "error", key, message: event.message });
+        into.push({ kind: "error", key, message: event.message });
         break;
       case "your-review":
         this.items.push({ kind: "your-review", key, pr: event.pr, review: event.review, ...(event.site ? { site: event.site } : {}) });
@@ -84,6 +108,18 @@ export class Timeline {
       case "quota":
         break;
     }
+  }
+
+  private addDuet(event: Extract<SessionEvent, { type: "duet" }>, key: string): void {
+    if (event.what === "start") {
+      this.items.push({ kind: "duet", key, a: event.a, b: event.b, round: event.round, state: "thinking", mine: [], mineDone: event.round > 1 });
+      // Read back from the list, so later changes are seen by the page.
+      this.duet = this.items.at(-1) as Duet;
+      return;
+    }
+    if (!this.duet) return;
+    if (event.what === "other") this.duet.theirs = event.text;
+    else this.duet.state = event.what === "alone" ? `alone-${event.who}` : event.what;
   }
 }
 

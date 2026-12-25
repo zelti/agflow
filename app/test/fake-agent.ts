@@ -104,6 +104,19 @@ async function handle(m: Msg): Promise<void> {
         });
         return send({ id: m.id, result: { stopReason: "cancelled" } });
       }
+      // A question for two models: "duet <n>" is answered by both, "duet slow-second" keeps the second one busy.
+      if (text.includes("Review the answer.")) {
+        const verdict = text.includes("fine already") ? "approve" : "changes";
+        update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Check the port.\nVERDICT: ${verdict}` } });
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      }
+      if (text === "duet slow-second" && !JSON.stringify(p.prompt).includes("[agflow:")) {
+        await new Promise<void>((resolve) => (cancelTurn = resolve));
+        return send({ id: m.id, result: { stopReason: "cancelled" } });
+      }
+      if (text === "duet no-second" && !JSON.stringify(p.prompt).includes("[agflow:")) {
+        return send({ id: m.id, error: { code: -32000, message: "RESOURCE_EXHAUSTED: quota" } });
+      }
       if (text === "slow") {
         await new Promise<void>((resolve) => (cancelTurn = resolve));
         return send({ id: m.id, result: { stopReason: "cancelled" } });

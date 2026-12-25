@@ -29,13 +29,13 @@ export interface ReviewerPick {
  * other company than the worker when its quota allows, else from any.
  */
 export function reviewerFor(
-  worker: SessionInfo,
+  worker: ModelChoice,
   estimate: Estimate | undefined,
   quota: QuotaSnapshot[],
   excluded: readonly string[],
 ): Suggestion | undefined {
   const base = { role: "planner" as const, quota, ...(estimate ? { estimate: { ...estimate, plan: undefined } } : {}) };
-  return suggest({ ...base, excluded: [...excluded, ...sameVendorPools(worker.choice.pool)] }) ?? suggest({ ...base, excluded });
+  return suggest({ ...base, excluded: [...excluded, ...sameVendorPools(worker.pool)] }) ?? suggest({ ...base, excluded });
 }
 
 export function describe(choice: Pick<ModelChoice, "agent" | "model" | "effort">): string {

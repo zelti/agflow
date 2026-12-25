@@ -46,7 +46,8 @@ export const usePanel = defineStore("panel", () => {
     try {
       // /status lists only open sessions; /sessions adds the recently ended ones (failed ones matter).
       const [current, sessions] = await Promise.all([api.get<Status>("/status"), api.get<Status["sessions"]>("/sessions")]);
-      status.value = { ...current, sessions };
+      // A second opinion's own session is not one the user talks to: it shows inside the conversation it helps.
+      status.value = { ...current, sessions: sessions.filter((s) => !s.helps) };
       reachable.value = true;
       loaded.value = true;
     } catch {

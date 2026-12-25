@@ -188,3 +188,11 @@ A project's page has **Files**: its folders and text files, hidden ones such as 
 A project's question box and every conversation have a button to add images (up to 5 per message, with or without text). On a computer they can also be pasted. The panel makes them smaller before sending them (2000 px on the longest side) and drops the photo's data, such as where it was taken.
 
 - They are kept on the PC, in `~/.local/share/agflow/images/`, never in the project. They are sent to that conversation's agent (Claude Code or Antigravity) and use quota.
+
+## Asking two models
+
+In the question box, with the read-only mode, tick **With a second opinion** and pick the two models (or keep the suggested ones: the second comes from the other company when its quota allows). Both answer without seeing each other, and the first one writes the final answer with the best of both and any disagreement that remains. What each one said stays folded above it.
+
+- **Another round:** the second model reviews the final answer and, if it finds something, the first one fixes it.
+- Writing while they work stops them, and the first one answers you. If one cannot answer, the other's answer stands.
+- Neither changes files. It takes three turns instead of one, so it uses more quota.

@@ -28,6 +28,7 @@ import {
   userReviewsByDefault,
   type ReviewerPick,
 } from "./review.ts";
+import { Duets } from "./duet.ts";
 import { ImagesBody, readImage, saveImages } from "./images.ts";
 import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
@@ -53,6 +54,8 @@ export interface ServerDeps {
 }
 
 const FixBody = z.object({ text: z.string().trim().min(1).max(4000) });
+/** A model picked by hand; empty, agflow suggests one. */
+const PickBody = z.object({ agent: z.enum(AGENT_KINDS).optional(), model: z.string().optional(), effort: z.string().optional() });
 const StartBody = z.object({
   project: z.string(),
   role: z.enum(ROLES),
@@ -67,6 +70,8 @@ const StartBody = z.object({
   parent: z.string().optional(),
   /** A worker: the user looks at its PR before the merge. Unset: by the review setting and the ticket's areas. */
   userReview: z.boolean().optional(),
+  /** A question for two models: who gives the second opinion (empty: suggested, from the other company). */
+  second: PickBody.optional(),
 });
 const HandoffBody = z.object({ agent: z.enum(AGENT_KINDS), model: z.string().min(1), effort: z.string().optional() });
 const PromptBody = z.object({ text: z.string().min(1) });
@@ -74,7 +79,7 @@ const PromptBody = z.object({ text: z.string().min(1) });
 const MessageBody = z
   .object({ text: z.string().default(""), images: ImagesBody.optional() })
   .refine((m) => m.text || m.images?.length, "an empty message");
-const ReviewBody = z.object({ agent: z.enum(AGENT_KINDS).optional(), model: z.string().optional(), effort: z.string().optional() });
+const ReviewBody = PickBody;
 const ReviewConfigBody = ReviewBody.extend({
   auto: z.boolean().optional(),
   rounds: z.number().int().min(1).max(5).optional(),
@@ -202,6 +207,8 @@ export function createApp(deps: ServerDeps): Hono {
     onDone?: (reply: string | undefined) => void;
     /** The autopilot run that starts it (it may work on the run's tickets). */
     autopilot?: string;
+    /** The conversation it gives a second opinion to. */
+    helps?: string;
     /** Per pool, the quota left under which the balancer keeps it in reserve (the run's stop line). */
     reserve?: Partial<Record<Pool, number>>;
   };
@@ -248,7 +255,7 @@ export function createApp(deps: ServerDeps): Hono {
         ...(chosen.effort ? { effort: chosen.effort } : {}),
       });
     } else {
-      const suggested = reviewerFor(info, await ticketEstimate(project, ticket), deps.quota(), config.excluded ?? []);
+      const suggested = reviewerFor(info.choice, await ticketEstimate(project, ticket), deps.quota(), config.excluded ?? []);
       if (!suggested) {
         tellParent(info, "turn-end", ` Its PR is open (${pr}), but no model can review it: every pool is in reserve. Tell the user.`);
         return;
@@ -432,6 +439,7 @@ export function createApp(deps: ServerDeps): Hono {
           ...(body.model ? { model: body.model } : {}),
           ...(body.effort ? { effort: body.effort } : {}),
         });
+    const second = body.second ? secondChoice(body.role, choice, body.second) : undefined;
     const driver = driverFor(choice.agent);
     if (driver.readOnlyNeedsGuard && !rules.writes) requireReadOnlyGuard(project);
     // Checked before the ticket is taken, so a missing login leaves the ticket free on the board.
@@ -465,11 +473,14 @@ export function createApp(deps: ServerDeps): Hono {
       ...(parent ? { parent } : {}),
       ...(body.kitSession ? { kitSession: body.kitSession } : {}),
       ...(body.autopilot ? { autopilot: body.autopilot } : {}),
+      ...(body.helps ? { helps: body.helps } : {}),
     });
     const session = manager.require(info.id);
     if (suggested) session.emit({ type: "agent-text", text: `[agflow: ${suggested.line}. ${suggested.reasons.join("; ")}.]\n\n` });
     if (prompt && body.role === "worker" && ticket) {
       driveWorker(session, project, ticket, prompt);
+    } else if (second) {
+      duets.begin(session, second, prompt ?? "", keepImages(session, body.images));
     } else if (prompt || body.images?.length) {
       void session
         .prompt(prompt ?? "", undefined, keepImages(session, body.images))
@@ -501,6 +512,30 @@ export function createApp(deps: ServerDeps): Hono {
         });
     }
     return info;
+  };
+
+  const duets = new Duets({
+    manager,
+    helper: async (first, choice, prompt, images, onDone) =>
+      (
+        await startSession({
+          project: first.info.project, role: "chat", helps: first.info.id, prompt, onDone,
+          agent: choice.agent, model: choice.model, ...(choice.effort ? { effort: choice.effort } : {}),
+          ...(images.length ? { images: images.map(({ data }) => ({ data })) } : {}),
+        })
+      ).id,
+  });
+
+  /** Who gives the second opinion: the user's pick, or the balancer's from the other company when its quota allows. */
+  const secondChoice = (role: string, first: ModelChoice, pick: z.infer<typeof PickBody>): ModelChoice => {
+    if (role !== "chat") throw new Error("a second opinion is for questions: the read-only conversation");
+    const config = loadConfig();
+    const choice = pick.agent || pick.model
+      ? chooseModel("chat", config, { ...(pick.agent ? { agent: pick.agent } : {}), ...(pick.model ? { model: pick.model } : {}), ...(pick.effort ? { effort: pick.effort } : {}) })
+      : reviewerFor(first, undefined, deps.quota(), config.excluded ?? [])?.choice;
+    if (!choice) throw new Error("no model can give a second opinion now: every quota is in reserve");
+    if (choice.model === first.model) throw new Error("pick two different models");
+    return choice;
   };
 
   /** The ticket's estimate: from the ticket itself (it wins: the user may edit it), else from the plan agflow saved. */
@@ -591,8 +626,16 @@ export function createApp(deps: ServerDeps): Hono {
   app.post("/sessions/:id/prompt", async (c) => {
     const { text, images } = MessageBody.parse(await c.req.json());
     const session = manager.require(c.req.param("id"));
+    // A message while two models are on a question stops them: the user comes first.
+    if (duets.stop(session.info.id)) await session.settled();
     if (session.busy) throw new Error(`session ${session.info.id} is busy; wait for the turn to end or cancel it`);
     void session.prompt(text, undefined, keepImages(session, images)).catch(() => {});
+    return c.json({ ok: true });
+  });
+
+  /** Another round on an answer two models gave: the second reviews it, and the first writes it again if needed. */
+  app.post("/sessions/:id/again", (c) => {
+    duets.again(manager.require(c.req.param("id")));
     return c.json({ ok: true });
   });
 
@@ -604,13 +647,15 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.post("/sessions/:id/cancel", (c) => {
-    manager.require(c.req.param("id")).cancel();
+    const session = manager.require(c.req.param("id"));
+    if (!duets.stop(session.info.id)) session.cancel();
     return c.json({ ok: true });
   });
 
   /** Closes the session, so the conversation can be opened in the agent's own app. */
   /** A read-only chat may make changes from now on; the conversation goes on in the same session. */
   app.post("/sessions/:id/allow-changes", async (c) => {
+    if (duets.stop(c.req.param("id"))) await manager.require(c.req.param("id")).settled();
     return c.json(await manager.allowChanges(c.req.param("id")));
   });
 
@@ -716,7 +761,11 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   /** Reopens a closed session where it was: same conversation, same folder. */
-  app.post("/sessions/:id/resume", async (c) => c.json(await manager.resume(c.req.param("id"))));
+  app.post("/sessions/:id/resume", async (c) => {
+    const info = await manager.resume(c.req.param("id"));
+    duets.tidy(manager.require(info.id));
+    return c.json(info);
+  });
 
   app.post("/sessions/:id/release", async (c) => {
     const session = manager.require(c.req.param("id"));

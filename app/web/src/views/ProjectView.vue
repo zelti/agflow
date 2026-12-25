@@ -30,6 +30,9 @@ const ticketsLoaded = ref(false);
 const ticketsError = ref("");
 const question = ref("");
 const pictures = imageDraft();
+/** A question for two models: who gives the second opinion ("" = the other company, as agflow suggests). */
+const withSecond = ref(false);
+const secondPreset = ref("");
 /** The question box has something to send. */
 const canAsk = computed(() => !busy.value && !pictures.busy && (!!question.value.trim() || pictures.items.length > 0));
 /** chat: read-only question; free: a normal conversation that may change files; coordinator: tickets, plans, workers. */
@@ -170,8 +173,10 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
     // A conversation already open on the main folder takes the new message instead of a second session;
     // asking for changes in an open read-only chat lets it make changes first, keeping its context.
     const talking = policy(role).conversation;
-    const live = (s: SessionInfo) => s.project === props.name && !s.ticket && (s.state === "idle" || s.state === "running");
-    const open = !talking
+    const live = (s: SessionInfo) => s.project === props.name && !s.ticket && !s.helps && (s.state === "idle" || s.state === "running");
+    const second = role === "chat" && withSecond.value;
+    // Two models start a conversation of their own.
+    const open = !talking || second
       ? undefined
       : policy(role).launchesSessions
         ? panel.status.sessions.find((s) => live(s) && policy(s.role).launchesSessions)
@@ -188,6 +193,7 @@ async function start(role: Mode | "planner" | "worker", ticket?: number) {
       role,
       ...(ticket ? { ticket } : {}),
       ...(talking ? { prompt: question.value, ...pictures.body() } : {}),
+      ...(second ? { second: presetBody(secondPreset.value) } : {}),
       ...presetBody(ticket ? ticketPreset.value : preset.value),
       ...(role === "worker" && ticket ? { userReview: userReview.value } : {}),
     });
@@ -372,13 +378,24 @@ async function updateKit() {
             <p class="px-3 pb-2 text-[0.88rem] text-ink-2">{{ t(current.hint) }}</p>
             <textarea id="question" v-model="question" rows="3" class="block w-full resize-y border-y-2 border-ink bg-white px-3 py-2 text-[1rem] focus-visible:outline-offset-[-3px]" @paste="pictures.paste($event)" @keydown.enter.ctrl.prevent="canAsk && start(mode)" @keydown.enter.meta.prevent="canAsk && start(mode)" />
             <ImageTray :draft="pictures" :sending="busy" class="px-2 pt-2" />
+            <div v-if="mode === 'chat'" class="px-2 pt-2">
+              <label class="flex min-h-11 items-center gap-2.5 px-1 font-bold"><input v-model="withSecond" type="checkbox" class="size-5 accent-ink" /> {{ t("duet.ask") }}</label>
+              <p v-if="withSecond" class="px-1 text-[0.88rem] text-ink-2">{{ t("duet.askHint") }}</p>
+            </div>
             <div class="flex flex-wrap items-center gap-2 p-2">
               <ImagePick :draft="pictures" />
               <label for="model" class="sr-only">{{ t("project.model") }}</label>
               <select id="model" v-model="preset" class="field min-h-11 w-auto flex-1 py-1.5 text-[0.92rem]">
-                <option value="">{{ `${t("project.model")}: ${t("project.modelDefault")}` }}</option>
+                <option value="">{{ `${withSecond && mode === "chat" ? t("duet.first") : t("project.model")}: ${t("project.modelDefault")}` }}</option>
                 <ModelOptions />
               </select>
+              <template v-if="withSecond && mode === 'chat'">
+                <label for="second-model" class="sr-only">{{ t("duet.second") }}</label>
+                <select id="second-model" v-model="secondPreset" class="field min-h-11 basis-full py-1.5 text-[0.92rem]">
+                  <option value="">{{ `${t("duet.second")}: ${t("duet.suggested")}` }}</option>
+                  <ModelOptions />
+                </select>
+              </template>
               <button type="submit" class="btn btn-ink" :disabled="!canAsk"><Icon name="chat" /> {{ t(current.action) }}</button>
             </div>
           </form>

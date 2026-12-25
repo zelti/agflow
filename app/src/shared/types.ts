@@ -77,6 +77,8 @@ export interface SessionInfo {
   kitSession?: { agent: string; id: string };
   /** The autopilot run that started this session; it hears when the session ends a turn. */
   autopilot?: string;
+  /** The conversation this session gives a second opinion to: it is not one the user talks to. */
+  helps?: string;
   /** Absolute path the agent runs in: the main checkout or a ticket worktree. */
   cwd: string;
   choice: ModelChoice;
@@ -110,6 +112,17 @@ export interface PermissionRequest {
 export type SessionEvent =
   /** images: file names, served at /sessions/<id>/images/<name>. */
   | { type: "user"; text: string; images?: string[] }
+  /**
+   * A question with a second opinion. start: both models are on it (round 1: they answer without seeing each other;
+   * later: the second reviews the answer). other: what the second said. final: the first writes the final answer
+   * from here on. agreed: the second had nothing to fix. alone: only one of them (who) could answer.
+   */
+  | ({ type: "duet" } & (
+      | { what: "start"; a: string; b: string; second: ModelChoice; round: number }
+      | { what: "other"; text: string }
+      | { what: "alone"; who: "a" | "b" }
+      | { what: "final" | "agreed" | "stopped" }
+    ))
   | { type: "agent-text"; text: string }
   | { type: "agent-thought"; text: string }
   | { type: "tool"; toolCallId: string; title: string; kind?: string; status?: string }

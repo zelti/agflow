@@ -188,3 +188,11 @@ La página de un proyecto tiene **Archivos**: sus carpetas y sus archivos de tex
 El cuadro para preguntar de un proyecto y el de cada conversación tienen un botón para adjuntar imágenes (hasta 5 por mensaje, con texto o sin él). En un computador también se pueden pegar. El panel las achica antes de enviarlas (2000 px el lado más largo) y les quita los datos de la foto, como el lugar donde se tomó.
 
 - Se guardan en el PC, en `~/.local/share/agflow/images/`, nunca en el proyecto. Se envían al agente de esa conversación (Claude Code o Antigravity) y gastan cuota.
+
+## Preguntar a dos modelos
+
+En **Preguntar**, con **Solo consultar**, marca **Con segunda opinión** y elige los dos modelos (o deja los sugeridos: el segundo sale de la otra empresa cuando su cuota alcanza). Los dos responden sin verse, y el primero escribe la respuesta final con lo mejor de ambas y con los desacuerdos que queden. Lo que dijo cada uno queda plegado encima.
+
+- **Otra ronda:** el segundo revisa la respuesta final y, si encuentra algo, el primero la corrige.
+- Si escribes mientras trabajan, se detienen y te atiende el primero. Si uno no puede responder, queda la respuesta del otro.
+- Ninguno cambia archivos. Son tres turnos en vez de uno, así que gasta más cuota.

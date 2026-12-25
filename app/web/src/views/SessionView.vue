@@ -7,6 +7,7 @@ import Prose from "../components/Prose.vue";
 import CommandText from "../components/CommandText.vue";
 import SignIcon from "../components/SignIcon.vue";
 import PermissionCard from "../components/PermissionCard.vue";
+import DuetCard from "../components/DuetCard.vue";
 import ImagePick from "../components/ImagePick.vue";
 import ImageTray from "../components/ImageTray.vue";
 import ImageView from "../components/ImageView.vue";
@@ -42,7 +43,9 @@ let stop = () => {};
 const info = computed<SessionInfo | undefined>(() => live.value ?? panel.sessionById(props.id));
 const state = computed<SessionState | undefined>(() => timeline.state ?? info.value?.state);
 const pending = computed(() => live.value?.permissions ?? []);
-const working = computed(() => state.value === "running" || state.value === "waiting-permission" || state.value === "starting");
+/** Two models are on a question: the session may be idle while the second one still answers. */
+const duetOn = computed(() => timeline.items.some((item) => item.kind === "duet" && item.state === "thinking"));
+const working = computed(() => (duetOn.value && open.value) || state.value === "running" || state.value === "waiting-permission" || state.value === "starting");
 const open = computed(() => !ended.value && state.value !== "closed" && state.value !== "failed");
 
 async function loadLive() {
@@ -179,6 +182,27 @@ async function send() {
   }
 }
 
+/** The sign on the strip: at work while either of the two is. */
+const shownState = computed(() => (duetOn.value && open.value && state.value === "idle" ? "running" : state.value));
+/** The last thing said is an answer from two models: another round can go over it. */
+const canGoAgain = computed(() => {
+  if (!open.value || state.value !== "idle" || duetOn.value) return false;
+  const last = timeline.items.filter((item) => item.kind === "duet" || item.kind === "user").at(-1);
+  return last?.kind === "duet" && (last.state === "final" || last.state === "agreed");
+});
+const goingAgain = ref(false);
+async function again() {
+  goingAgain.value = true;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/again`);
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    goingAgain.value = false;
+  }
+}
+
 /** Enter sends on a keyboard; on a touch screen Enter is a new line and the button sends. */
 const touch = matchMedia("(pointer: coarse)").matches;
 function enterToSend(event: KeyboardEvent) {
@@ -190,7 +214,7 @@ function enterToSend(event: KeyboardEvent) {
 /** "Allow changes" on a read-only chat: first tap arms, second tap confirms. */
 const allowArmed = ref(false);
 const allowing = ref(false);
-const canAllow = computed(() => !!info.value && policy(info.value.role).allowChangesAs !== undefined && state.value === "idle" && open.value);
+const canAllow = computed(() => !!info.value && policy(info.value.role).allowChangesAs !== undefined && !duetOn.value && state.value === "idle" && open.value);
 async function allowChanges() {
   if (!allowArmed.value) return void (allowArmed.value = true);
   allowArmed.value = false;
@@ -334,17 +358,17 @@ function toolSign(status?: string) {
     v-if="state"
     class="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 border-b-2 border-ink"
     :class="{
-      'bg-must text-white': state === 'waiting-permission',
-      'bg-safe-ink text-white': state === 'running',
-      'bg-plate-2': state === 'idle' || state === 'starting' || state === 'closed',
-      'bg-stop text-white': state === 'failed',
+      'bg-must text-white': shownState === 'waiting-permission',
+      'bg-safe-ink text-white': shownState === 'running',
+      'bg-plate-2': shownState === 'idle' || shownState === 'starting' || shownState === 'closed',
+      'bg-stop text-white': shownState === 'failed',
     }"
   >
-    <div v-if="state === 'failed'" class="hazard h-1.5" aria-hidden="true" />
+    <div v-if="shownState === 'failed'" class="hazard h-1.5" aria-hidden="true" />
     <div class="mx-auto flex h-11 max-w-3xl items-center gap-2.5 px-3" role="status" aria-live="polite">
-      <span :class="{ 'bg-white p-0.5': state === 'running' || state === 'waiting-permission' || state === 'failed' }"><SignIcon :sign="SIGN_OF[state]" :size="22" /></span>
-      <span class="sign text-[1.15rem]">{{ stateLabel(state, info?.role) }}</span>
-      <span v-if="state === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
+      <span :class="{ 'bg-white p-0.5': shownState === 'running' || shownState === 'waiting-permission' || shownState === 'failed' }"><SignIcon :sign="SIGN_OF[shownState!]" :size="22" /></span>
+      <span class="sign text-[1.15rem]">{{ stateLabel(shownState!, info?.role) }}</span>
+      <span v-if="shownState === 'running'" class="ml-1 flex gap-1" aria-hidden="true">
         <span v-for="n in 3" :key="n" class="pulse size-1.5 bg-white" :style="{ animationDelay: `${n * 160}ms` }" />
       </span>
       <RouterLink v-if="info?.ticket" :to="`/projects/${encodeURIComponent(info.project)}/tickets/${info.ticket}`" class="ml-auto flex min-h-11 items-center font-bold underline underline-offset-4">
@@ -401,6 +425,9 @@ function toolSign(status?: string) {
             </button>
           </div>
         </div>
+
+        <!-- Two models on the question -->
+        <DuetCard v-else-if="item.kind === 'duet'" :duet="item" :open="open" />
 
         <!-- Agent -->
         <Prose v-else-if="item.kind === 'agent'" :text="item.text" />
@@ -500,6 +527,11 @@ function toolSign(status?: string) {
       </li>
     </ol>
 
+    <div v-if="canGoAgain" class="mt-4">
+      <button type="button" class="btn btn-line" :disabled="goingAgain" @click="again"><Icon name="sync" /> {{ t("duet.again") }}</button>
+      <p class="mt-1 text-[0.88rem] text-ink-2">{{ t("duet.againHint") }}</p>
+    </div>
+
     <section v-if="canReview" class="mt-4 border-2 border-ink bg-white p-3">
       <button v-if="!reviewOpen" class="btn btn-line" @click="reviewOpen = true"><Icon name="plan" /> {{ t("session.review") }}</button>
       <template v-else>
@@ -586,7 +618,8 @@ function toolSign(status?: string) {
         @paste="pictures.paste($event)"
         @keydown.enter.exact="enterToSend"
       />
-      <button v-if="working" type="button" class="btn border-stop bg-stop text-white hover:bg-[#a50d26]" @click="cancel">
+      <!-- Two models at work: a message written now stops them and goes first. -->
+      <button v-if="working && !(duetOn && (draft.trim() || pictures.items.length))" type="button" class="btn border-stop bg-stop text-white hover:bg-[#a50d26]" @click="cancel">
         <Icon name="stop" /> <span class="max-sm:sr-only">{{ t("session.stop") }}</span>
       </button>
       <button v-else type="submit" class="btn btn-ink" :disabled="sending || pictures.busy > 0 || (!draft.trim() && !pictures.items.length)">
