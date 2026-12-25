@@ -258,7 +258,8 @@ async function updateKit() {
     <template v-else>
       <div v-if="project" class="mb-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0 flex-1">
+          <!-- On a phone the project's details take the whole width and the buttons go below. -->
+          <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
             <p class="truncate font-mono text-[0.8rem] text-ink-2">{{ project.path }}</p>
             <KitBadge
               :version="project.kitVersion"
@@ -276,11 +277,11 @@ async function updateKit() {
               </ul>
             </details>
           </div>
-          <RouterLink :to="`/projects/${encodeURIComponent(name)}/files`" class="btn btn-line"><Icon name="folder" /> {{ t("files.title") }}</RouterLink>
+          <RouterLink :to="`/projects/${encodeURIComponent(name)}/files`" class="btn btn-line grow sm:grow-0"><Icon name="folder" /> {{ t("files.title") }}</RouterLink>
           <button
             v-if="projectKitInfo?.needsUpdate || armingKit || updatingKit"
             type="button"
-            class="btn"
+            class="btn grow sm:grow-0"
             :class="armingKit ? 'bg-safe-ink text-white border-safe-ink' : 'btn-line'"
             :disabled="updatingKit"
             @click="updateKit"
