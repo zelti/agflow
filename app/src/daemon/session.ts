@@ -399,7 +399,11 @@ export class Session {
     if (this.readOnly) {
       const decision = await gateWithGuard(kind, command, this.info.cwd);
       if (decision === "reject") {
-        this.emit({ type: "error", message: `read-only session: refused "${title}"` });
+        // Claude may hand in its answer (a plan, a review) as the plan to approve instead of writing it: it is still
+        // its reply, and refusing the step ends the turn.
+        const plan = kind === "switch_mode" ? str(rawInput.plan)?.trim() : undefined;
+        if (!plan) this.emit({ type: "error", message: `read-only session: refused "${title}"` });
+        else if (!this.lastReply().includes(plan)) this.emit({ type: "agent-text", text: `\n\n${plan}` });
         const reject = pick(["reject_once", "reject_always"]);
         return reject ? selected(reject) : cancelled();
       }

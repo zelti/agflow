@@ -40,7 +40,8 @@ export type WaitReason =
   | "high-risk"
   | "stuck" // not finished after the escalations
   | "question" // blocked on a question for the user (see the ticket)
-  | "review" // the model review did not approve it, or could not run
+  | "review" // the model review did not approve it
+  | "no-review" // the model review could not run, or ended without a verdict
   | "quota" // no model could take a step: every pool is in reserve
   | "no-plan" // its planner gave no plan
   | "needs-user" // its planner says only the user can unblock it

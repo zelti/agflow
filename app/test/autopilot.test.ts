@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Autopilot, dependencyOrder, parseDeps, type AutopilotOps, type AutopilotRun } from "../src/daemon/autopilot.ts";
+import { Autopilot, dependencyOrder, parseDeps, type AutopilotOps, type AutopilotRun, waitReason } from "../src/daemon/autopilot.ts";
 import type { Estimate } from "../src/shared/balancer.ts";
 import type { QuotaSnapshot } from "../src/shared/types.ts";
 
@@ -212,4 +212,10 @@ describe("autopilot", () => {
     expect(item(loaded, 2).state).toBe("merged");
     expect(f.calls.at(-1)).toBe("build #3");
   });
+});
+
+test("a review without a verdict is not told as a refusal", () => {
+  expect(waitReason("Its PR (x) still has review findings after 2 review round(s) (see the PR)")).toBe("review");
+  expect(waitReason("Its PR (x) was reviewed by y, but the review has no verdict (see the PR)")).toBe("no-review");
+  expect(waitReason("Its PR is open (x), but the review by y gave no answer")).toBe("no-review");
 });

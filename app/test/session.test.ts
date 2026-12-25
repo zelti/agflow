@@ -74,6 +74,15 @@ test("read-only sessions refuse edits without asking the user, and set AGFLOW mo
   expect(manager.require(info.id).lastReply()).toBe("answer: no");
 });
 
+test("an answer handed in as a plan to approve is kept as the reply", async () => {
+  const { manager, events } = setup();
+  const info = await manager.start({ project: "p", role: "reviewer", cwd: dir, choice });
+  await manager.require(info.id).prompt("plan-mode");
+  expect(manager.pendingPermissions()).toHaveLength(0);
+  expect(manager.require(info.id).lastReply()).toBe("Reading the PR.\n\n\n\nOnly nits.\n\nVERDICT: approve");
+  expect(events.some((e) => e.event.type === "error")).toBe(false);
+});
+
 test("worker permissions wait for the user", async () => {
   const { manager, events } = setup();
   const info = await manager.start({ project: "p", role: "worker", cwd: dir, choice });

@@ -85,6 +85,20 @@ async function handle(m: Msg): Promise<void> {
         update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `RO=${process.env.AGFLOW_READ_ONLY ?? ""}` } });
         return send({ id: m.id, result: { stopReason: "end_turn" } });
       }
+      if (text === "plan-mode") {
+        // Claude in plan mode: its answer comes as the plan to approve, and a refusal cancels the turn.
+        update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Reading the PR." } });
+        update(sid, { sessionUpdate: "tool_call", toolCallId: "p1", title: "Approve Plan", kind: "switch_mode", status: "pending" });
+        await ask("session/request_permission", {
+          sessionId: sid,
+          toolCall: { toolCallId: "p1", title: "Approve Plan", kind: "switch_mode", rawInput: { plan: "Only nits.\n\nVERDICT: approve\n" } },
+          options: [
+            { optionId: "yes", name: "Yes", kind: "allow_once" },
+            { optionId: "no", name: "No, keep planning", kind: "reject_once" },
+          ],
+        });
+        return send({ id: m.id, result: { stopReason: "cancelled" } });
+      }
       if (text === "slow") {
         await new Promise<void>((resolve) => (cancelTurn = resolve));
         return send({ id: m.id, result: { stopReason: "cancelled" } });

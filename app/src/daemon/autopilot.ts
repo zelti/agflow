@@ -424,7 +424,8 @@ export class Autopilot {
 export function waitReason(note: string): WaitReason {
   if (/escalation/i.test(note)) return "stuck";
   if (/question for the user|only the user/i.test(note)) return "question";
-  if (/review/i.test(note)) return "review";
+  if (/still has review findings/i.test(note)) return "review";
+  if (/review/i.test(note)) return "no-review";
   if (/in reserve/i.test(note)) return "quota";
   return "stopped";
 }
