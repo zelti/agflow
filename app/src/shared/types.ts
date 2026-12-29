@@ -133,6 +133,8 @@ export type SessionEvent =
   | { type: "turn-end"; stopReason: string }
   /** A session this one started ended its turn, saved its plan, or stopped. */
   | { type: "child"; sessionId: string; role: Role; ticket?: number; what: "plan-saved" | "turn-end" | "closed" | "failed" }
+  /** The session created a ticket on the board; after: the tickets it depends on. */
+  | { type: "ticket-created"; ticket: number; after?: number[] }
   /** The session's role changed, e.g. a read-only chat allowed to make changes. */
   | { type: "role"; role: Role }
   | { type: "state"; state: SessionState }

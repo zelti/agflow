@@ -81,6 +81,20 @@ async function handle(m: Msg): Promise<void> {
         await say(ok ? "\n\nThe 4 tests pass. Ready for review." : "\n\nYou denied the test run, so I stopped here.");
         return send({ id: m.id, result: { stopReason: "end_turn" } });
       }
+      if (text === "new ticket like claude" || text === "new ticket like agy") {
+        // As each agent really reports it: Claude Code does not repeat the command when it ends.
+        const command = '.agflow/crew ticket new --number "Clear errors" "Depends on #84\n\nWhat: x"';
+        if (text.endsWith("claude")) {
+          update(sid, { sessionUpdate: "tool_call", toolCallId: "n1", title: "Terminal", kind: "execute", status: "pending", rawInput: {} });
+          update(sid, { sessionUpdate: "tool_call_update", toolCallId: "n1", title: command, rawInput: { command } });
+          update(sid, { sessionUpdate: "tool_call_update", toolCallId: "n1", status: "completed", rawOutput: "85" });
+        } else {
+          const call = { toolCallId: "n1", title: command, kind: "execute", rawInput: { CommandLine: command } };
+          update(sid, { sessionUpdate: "tool_call", ...call, status: "in_progress" });
+          update(sid, { sessionUpdate: "tool_call_update", ...call, status: "completed", rawOutput: { output: "Command exited with code 0.\n\nCommand output:\n85\r\n", exit_code: 0 } });
+        }
+        return send({ id: m.id, result: { stopReason: "end_turn" } });
+      }
       if (text === "env") {
         update(sid, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `RO=${process.env.AGFLOW_READ_ONLY ?? ""}` } });
         return send({ id: m.id, result: { stopReason: "end_turn" } });

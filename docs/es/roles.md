@@ -49,7 +49,7 @@ Una sesión que **organiza en vez de programar**. Se usa a pedido: abres una ses
 - **Depende de #n**, si corresponde;
 - **Delicado**, si toca lógica sensible: entonces la sesión que programa necesita tu aprobación de su plan, y una revisión cruzada antes del merge.
 
-Revisa que no exista un ticket parecido y lo crea con `ticket new`.
+Revisa que no exista un ticket parecido y lo crea con `ticket new`. En el panel, su sesión muestra después los tickets que creó: **Planificar** cierra la sesión y abre ese ticket con el selector de modelo, y **Terminar sesión** solo la cierra.
 
 **3. Publica, solo si se lo pides:** `ticket pending` → te confirma qué sale → `ticket publish` → espera el CI → merge → `ticket published`.
 

@@ -49,7 +49,7 @@ A session that **organizes instead of coding**. It runs on demand: you open a se
 - **Depends on #n**, if any;
 - **Sensitive**, if it touches delicate logic: then the coding session needs your approval of its plan, and a cross review before merging.
 
-It checks no similar ticket exists, then `ticket new`.
+It checks no similar ticket exists, then `ticket new`. In the panel, its session then shows the tickets it created: **Plan** closes the session and opens that ticket with the model picker, and **End session** just closes it.
 
 **3. It publishes, only if you ask:** `ticket pending` → confirms with you → `ticket publish` → waits for CI → merge → `ticket published`.
 

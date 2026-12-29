@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { AgentConnection, isObject, str, type Json, type JsonObject } from "./acp.ts";
+import { createdTickets, outputOf } from "./created.ts";
 import { driverFor, type AgentDriver } from "./agents/index.ts";
 import { gateWithGuard } from "./gate.ts";
 import { DEFAULT_WORKER_ALLOW, loadConfig } from "./config.ts";
@@ -130,8 +131,8 @@ function coordinatorNote(info: SessionInfo): string {
     `[agflow: you are the coordinator of project ${info.project}, in its main folder, talking to the user in the agflow panel.`,
     "Use the agflow-coordinate skill (coordinate in projects set up before kit 2.3). Keep the main folder up to date: when it has no local changes, run git pull --ff-only at the start and after a PR is merged.",
     "For each request the user brings, follow this flow and ask before every step:",
-    '1. If the request has several parts, show the user how you would split it, as the skill says, and wait for their yes. Create each ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user the numbers and ask whether to plan them. The next steps are for each ticket.',
-    `2. If yes, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session (the model agflow suggests for planning) and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
+    '1. If the request has several parts, show the user how you would split it, as the skill says, and wait for their yes. Create each ticket with .agflow/crew ticket new --number "<title>" "<body>" (What / Where / Done when), give the user the numbers. Do not ask whether to plan them: under your message the panel shows a button to plan each one, where the user picks the model, and one to end this session. The next steps are for each ticket, when the user asks for them here.',
+    `2. To plan one, run: ${AGFLOW} plan ${info.project} <n>. It starts a planner session (the model agflow suggests for planning) and returns at once; agflow tells you here when the plan is saved on the ticket. Then read it (.agflow/crew ticket show <n>), summarize it in a few lines and ask who should build it.`,
     `3. Run ${AGFLOW} suggest ${info.project} <n>: it says which agent and model should build it, from the plan's estimate and the quota left in each pool, and why. Offer that first, in plain words, then the alternatives: you yourself (${me}), or another model: ${others}. Then run: ${AGFLOW} run ${info.project} <n> --agent <${Object.keys(AGENTS).join("|")}> --model <id> (plus --effort <level> when the suggestion has one). A worker builds it in its own worktree and opens a PR; agflow tells you here when its turn ends, and you tell the user what happened (PR, question, failure, or a pause because the quota ran out).`,
     "Never plan or run without the user's yes, and do not write the code yourself: building always goes through a worker and a PR. The user may also skip steps (e.g. run without a plan).",
     "Write to the user in the project's language.]",
@@ -164,6 +165,8 @@ export class Session {
   private connection?: AgentConnection;
   private readonly waiting = new Map<string, Waiting>();
   private turn?: Promise<void>;
+  /** The commands still running, by tool call. */
+  private readonly commands = new Map<string, string>();
   private closing = false;
   /** While session/load replays the conversation: those updates are already in the history. */
   private replaying = false;
@@ -493,6 +496,7 @@ export class Session {
         const title = str(update.title) ?? "";
         const kind = str(update.kind);
         const status = str(update.status);
+        this.noteCreated(toolCallId, update, status);
         // Updates without a title or status carry only output; skip them to keep the history short.
         if (!title && !status) break;
         this.emit({ type: "tool", toolCallId, title, ...(kind ? { kind } : {}), ...(status ? { status } : {}) });
@@ -501,6 +505,18 @@ export class Session {
       default:
         break;
     }
+  }
+
+  /** Remembers each command until it ends (Claude Code does not repeat it then) and tells which tickets it created. */
+  private noteCreated(toolCallId: string, update: JsonObject, status: string | undefined): void {
+    const input = isObject(update.rawInput) ? update.rawInput : {};
+    const command = str(input.command) ?? str(input.CommandLine);
+    if (command) this.commands.set(toolCallId, command);
+    if (status !== "completed" && status !== "failed") return;
+    const ran = this.commands.get(toolCallId);
+    this.commands.delete(toolCallId);
+    if (!ran || status === "failed") return;
+    for (const created of createdTickets(ran, outputOf(update.rawOutput))) this.emit({ type: "ticket-created", ...created });
   }
 
   private onExit(code: number | null, signal: string | null, stderr: string): void {

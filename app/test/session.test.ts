@@ -173,6 +173,16 @@ test("the coordinator learns the flow on its first prompt and hears from the ses
   expect(readFileSync(log, "utf8").match(/you are the coordinator/g)?.length).toBe(1);
 });
 
+test("a ticket the session creates is told with its number and what it depends on, whichever the agent", async () => {
+  for (const agent of ["claude", "agy"]) {
+    const { manager, events } = setup();
+    const info = await manager.start({ project: "shop", role: "coordinator", cwd: dir, choice });
+    await manager.require(info.id).prompt(`new ticket like ${agent}`);
+    expect(events.flatMap((e) => (e.event.type === "ticket-created" ? [e.event] : []))).toEqual([{ type: "ticket-created", ticket: 85, after: [84] }]);
+    await manager.require(info.id).close();
+  }
+});
+
 test("a message from agflow waits until the agent's turn ends", async () => {
   const { manager } = setup();
   const info = await manager.start({ project: "shop", role: "coordinator", cwd: dir, choice });

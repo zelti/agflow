@@ -227,12 +227,13 @@ onMounted(async () => {
     if (kitPrs.value.updating && !updatingKit.value) void loadKitPrs().then(() => panel.refreshKit());
   }, 5000);
   await Promise.all([loadTickets(), loadFolder(), panel.refreshKit(), loadPilot(), loadKitPrs()]);
-  // ?run=<n> (from a planner whose plan is ready): open that ticket's Run confirmation.
-  const run = Number(route.query.run);
-  if (run && tickets.value.some((tk) => tk.number === run)) {
-    open(run, "worker");
+  // ?run=<n> (from a planner whose plan is ready) or ?plan=<n> (from a coordinator that created it): open that
+  // ticket's confirmation, where the user picks the model.
+  const next = Number(route.query.run ?? route.query.plan);
+  if (next && tickets.value.some((tk) => tk.number === next)) {
+    open(next, route.query.run ? "worker" : "planner");
     await nextTick();
-    document.getElementById(`ticket-${run}`)?.scrollIntoView({ block: "start" });
+    document.getElementById(`ticket-${next}`)?.scrollIntoView({ block: "start" });
   }
 });
 watch(() => props.name, () => {

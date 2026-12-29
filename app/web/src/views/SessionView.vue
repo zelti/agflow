@@ -19,7 +19,7 @@ import { MODEL_PRESETS, presetBody } from "../models.ts";
 import { usePanel } from "../stores/panel.ts";
 import { SIGN_OF, stateLabel, where, modelLabel } from "../state.ts";
 import { Timeline, toolTitle } from "../timeline.ts";
-import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState, type SiteInfo } from "../types.ts";
+import { AGENTS, policy, type AgentKind, type LiveSession, type SessionInfo, type SessionState, type SiteInfo, type Ticket } from "../types.ts";
 
 const props = defineProps<{ id: string }>();
 const panel = usePanel();
@@ -332,6 +332,37 @@ const planSaved = computed(() => {
 const needsDecision = computed(() => state.value === "idle" && timeline.items.some((item) => item.kind === "duet" && item.state === "decide"));
 /** A planner whose turn ended has saved its plan: the next step is to run the ticket. */
 const planReady = computed(() => planSaved.value && info.value?.role === "planner" && !!info.value.ticket && state.value === "idle" && open.value);
+/** A conversation about the project (not a ticket's session): ending it takes the user back to the project. */
+const talk = computed(() => !!info.value && policy(info.value.role).conversation);
+async function finish(query: Record<string, string> = {}) {
+  const session = info.value;
+  if (!session) return;
+  askRelease.value = false;
+  error.value = "";
+  try {
+    await api.post(`/sessions/${encodeURIComponent(props.id)}/release`);
+    await panel.refresh();
+    await router.push({ path: `/projects/${encodeURIComponent(session.project)}`, query });
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+/** A coordinator that created tickets and is done: the next step is to plan them, or to end the session. */
+const createdReady = computed(() => !!info.value && policy(info.value.role).launchesSessions && timeline.created.length > 0 && state.value === "idle" && open.value);
+/** The board's tickets nobody took, for the titles; undefined until they are read, or when the board does not answer. */
+const board = ref<Ticket[]>();
+watch(createdReady, async (ready) => {
+  if (ready) board.value = await api.get<Ticket[]>(`/projects/${encodeURIComponent(info.value!.project)}/tickets`).catch(() => undefined);
+});
+/** The ones still to plan or build: a ticket already taken or done is no longer on that list. */
+const created = computed(() =>
+  timeline.created.flatMap((c) => {
+    const ticket = board.value?.find((b) => b.number === c.ticket);
+    return board.value && !ticket ? [] : [{ ...c, title: ticket?.title, planned: !!ticket?.planned }];
+  }),
+);
+
 async function runPlanned() {
   const session = info.value;
   if (!session?.ticket) return;
@@ -357,7 +388,10 @@ function toolSign(status?: string) {
 
 <template>
   <TopBar :back="info ? `/projects/${encodeURIComponent(info.project)}` : '/'" :title="info ? where(info) : id" :sub="info ? `${info.id} · ${t(`role.${info.role}`)} · ${AGENTS[info.choice.agent].shortLabel} ${modelLabel(info.choice.model)}` : undefined">
-    <button v-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" :aria-expanded="askRelease" @click="askRelease = !askRelease">
+    <button v-if="open && live && talk" type="button" class="sign h-11 shrink-0 px-2 text-[1.05rem] underline underline-offset-4 hover:bg-black" :aria-expanded="working ? askRelease : undefined" @click="working ? (askRelease = !askRelease) : finish()">
+      {{ t("session.finish") }}
+    </button>
+    <button v-else-if="open && live" class="grid size-11 place-items-center hover:bg-black" :title="t('session.releaseHint')" :aria-label="t('session.release')" :aria-expanded="askRelease" @click="askRelease = !askRelease">
       <Icon name="release" />
     </button>
   </TopBar>
@@ -393,7 +427,7 @@ function toolSign(status?: string) {
         <p class="mt-1">{{ t(info?.autopilot ? "session.releasePilot" : working ? "session.releaseWorking" : "session.releaseIdle") }}</p>
         <div class="mt-3 flex flex-wrap gap-2">
           <button type="button" class="btn btn-line" @click="askRelease = false">{{ t("session.releaseKeep") }}</button>
-          <button type="button" class="btn border-stop bg-stop text-white" @click="release">{{ t("session.releaseGo") }}</button>
+          <button type="button" class="btn border-stop bg-stop text-white" @click="talk ? finish() : release()">{{ t("session.releaseGo") }}</button>
         </div>
       </div>
     </div>
@@ -566,6 +600,22 @@ function toolSign(status?: string) {
         <p class="mt-1 text-[0.92rem] text-ink-2">{{ t("session.planNext") }}</p>
         <button class="btn btn-ink mt-3" @click="runPlanned"><Icon name="run" /> {{ t("session.planRun", { n: info.ticket }) }}</button>
       </div>
+    </section>
+
+    <section v-if="createdReady" class="mt-4 border-[3px] border-ink bg-white p-3" aria-live="polite">
+      <h2 v-if="created.length" class="sign text-[1.3rem]">{{ t("created.title") }}</h2>
+      <ul v-if="created.length" class="mt-1 divide-y-2 divide-rule">
+        <li v-for="c in created" :key="c.ticket" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+          <div class="min-w-[12rem] flex-1">
+            <p class="font-bold leading-snug [overflow-wrap:anywhere]">#{{ c.ticket }} {{ c.title }}</p>
+            <p v-if="c.after" class="text-[0.86rem] text-ink-2">{{ t("created.after", { tickets: c.after.map((n) => `#${n}`).join(", ") }) }}</p>
+            <p v-if="c.planned" class="text-[0.86rem] text-ink-2">{{ t("ticket.planned") }}</p>
+          </div>
+          <button type="button" class="btn btn-ink" @click="finish({ plan: String(c.ticket) })"><Icon name="plan" /> {{ t(c.planned ? "project.replan" : "project.plan") }}</button>
+        </li>
+      </ul>
+      <p v-if="created.length" class="text-[0.9rem] text-ink-2">{{ t("created.hint") }}</p>
+      <button type="button" class="btn btn-line mt-3" @click="finish()">{{ t("session.finishThis") }}</button>
     </section>
 
     <p v-if="released" class="mt-4 border-2 border-ink bg-white p-3 text-[0.95rem]">{{ released }}</p>

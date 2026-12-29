@@ -37,6 +37,8 @@ export interface Duet {
 export class Timeline {
   items: Item[] = [];
   state: SessionState | undefined;
+  /** The tickets the session created, in order. */
+  created: { ticket: number; after?: number[] }[] = [];
   private duet: Duet | undefined;
   private tools = new Map<string, Extract<Item, { kind: "tool" }>>();
   private permissions = new Map<string, Extract<Item, { kind: "permission" }>>();
@@ -108,6 +110,9 @@ export class Timeline {
         break;
       case "paused":
         this.items.push({ kind: "paused", key, reason: event.reason, detail: event.detail, pool: event.pool, ...(event.resetsAt ? { resetsAt: event.resetsAt } : {}) });
+        break;
+      case "ticket-created":
+        if (!this.created.some((c) => c.ticket === event.ticket)) this.created.push({ ticket: event.ticket, ...(event.after ? { after: event.after } : {}) });
         break;
       case "quota":
         break;
