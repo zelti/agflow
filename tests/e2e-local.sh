@@ -77,7 +77,8 @@ expect "dockerignore leaves out the kit" yes "$(grep -qx '.agflow' .dockerignore
 expect "gitattributes export-ignore" yes "$(grep -qx '/.agflow export-ignore' .gitattributes && echo yes)"
 expect "git archive leaves out the kit" "" "$(git archive HEAD | tar -t | grep -E '^(\.agflow|\.claude|AGENTS\.md)' || true)"
 
-expect "new ticket" "Created ticket #1: Sum strings" "$($F ticket new "Sum strings" "What: sum('2','3') is 5")"
+expect "new ticket" "Created ticket #1: Sum" "$($F ticket new "Sum" "What: sum('2','3') is 5")"
+expect "edit ticket" "Ticket #1: title replaced." "$($F ticket edit 1 --title "Sum strings")"
 $F ticket take 1 'Bad name!' feat/1-x >/dev/null 2>&1
 expect "invalid session refused" 1 $?
 $F ticket take 1 claude feat/1-sum-strings >/dev/null

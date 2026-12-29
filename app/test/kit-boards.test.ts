@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { boardFor } from "../src/kit/boards/index.ts";
 import { loadConf } from "../src/kit/conf.ts";
 import { checkSession, KitError, sessionAuto } from "../src/kit/session.ts";
+import { runTicket } from "../src/kit/ticket.ts";
 
 const PATH = process.env.PATH;
 afterEach(() => {
@@ -63,6 +64,44 @@ describe("github-issues board", () => {
     const calls = readFileSync(log, "utf8");
     expect(calls).toContain("issue edit 3 --repo o/r --add-label bloqueado");
     expect(calls).toContain("issue comment 3 --repo o/r --body **Blocked, waiting for the user:** ¿Qué color?");
+  });
+});
+
+describe("ticket edit", () => {
+  const quiet = (args: string[], conf: ReturnType<typeof loadConf>) => {
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      return runTicket(args, conf);
+    } finally {
+      log.mockRestore();
+    }
+  };
+
+  test("replaces only what is given, on both boards", () => {
+    const conf = loadConf(project("BOARD=local\n"));
+    const board = boardFor(conf);
+    board.create("First", "old body");
+    const ticket = () => JSON.parse(readFileSync(join(conf.root, ".agflow", "board", "board.json"), "utf8")).tickets["1"];
+    expect(quiet(["edit", "1", "--title", "Phone field"], conf)).toBe(0);
+    expect(ticket()).toMatchObject({ title: "Phone field", body: "old body", state: "todo" });
+    quiet(["edit", "1", "--body", "Depends on #2\n\n--title is not an option here"], conf);
+    expect(ticket()).toMatchObject({ title: "Phone field", body: "Depends on #2\n\n--title is not an option here" });
+
+    const log = fakeGh([]);
+    const github = loadConf(project(SPANISH));
+    quiet(["edit", "84", "--title", "Phone field"], github);
+    quiet(["edit", "84", "--title", "T", "--body", "B"], github);
+    expect(readFileSync(log, "utf8")).toBe("issue edit 84 --repo o/r --title Phone field\nissue edit 84 --repo o/r --title T --body B\n");
+  });
+
+  test("an empty text, an unknown option or a missing ticket changes nothing", () => {
+    const conf = loadConf(project("BOARD=local\n"));
+    boardFor(conf).create("First", "body");
+    const before = readFileSync(join(conf.root, ".agflow", "board", "board.json"), "utf8");
+    for (const args of [["1"], ["1", "--body"], ["1", "--title", "New", "--body", " "], ["1", "New title"], ["9", "--title", "x"]]) {
+      expect(() => quiet(["edit", ...args], conf)).toThrow(KitError);
+    }
+    expect(readFileSync(join(conf.root, ".agflow", "board", "board.json"), "utf8")).toBe(before);
   });
 });
 

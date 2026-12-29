@@ -45,6 +45,8 @@ Each ticket (`.agflow/crew ticket new "<title>" "<body>"`) has:
 
 Before creating one, check that a similar ticket doesn't already exist.
 
+To correct a ticket or split one that exists, use `.agflow/crew ticket edit <n> --title "<title>" --body "<body>"` (either or both), never the board's own tool such as `gh`. The body is replaced whole: read it first with `.agflow/crew ticket show <n>` and keep what still holds.
+
 ## 3. Publish (only if the user asks)
 
 1. `.agflow/crew ticket pending`: confirm with the user what ships.

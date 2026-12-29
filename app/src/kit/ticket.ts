@@ -26,7 +26,8 @@ leave it out: flow then uses <agent>-<4 chars of the session id>-t<n>, e.g. clau
   crew ticket board                      summary: available, in progress, blocked, in-develop, open PRs
   crew ticket publish                    ONLY when the user asked to deploy: open the release PR
   crew ticket published                  after the release PR is merged: close the published tickets
-  crew ticket new [--number] "<title>" "<body>"  create a ticket; --number prints only its number`;
+  crew ticket new [--number] "<title>" "<body>"  create a ticket; --number prints only its number
+  crew ticket edit <n> [--title "<title>"] [--body "<body>"]  replace its title, its body or both`;
 
 const need = (value: string | undefined, what: string): string => {
   if (!value) throw new KitError(what);
@@ -154,6 +155,23 @@ export function runTicket(args: string[], conf: KitConf, env: NodeJS.ProcessEnv 
       const [title, body] = onlyNumber ? rest.slice(1) : rest;
       const n = board().create(need(title, "Missing the title"), body ?? "");
       console.log(onlyNumber ? n : `Created ticket #${n}: ${title}`);
+      return 0;
+    }
+    case "edit": {
+      const n = checkNumber(rest[0]);
+      const change: { title?: string; body?: string } = {};
+      for (let i = 1; i < rest.length; i += 2) {
+        const flag = rest[i];
+        if (flag !== "--title" && flag !== "--body") throw new KitError(`Unknown option: ${flag}. Use --title "<title>" and --body "<body>".`);
+        const what = flag === "--title" ? "title" : "body";
+        const text = rest[i + 1];
+        // Never emptied by mistake (an unset variable, a missing quote).
+        if (!text?.trim()) throw new KitError(`Missing the new ${what}`);
+        change[what] = text;
+      }
+      if (!change.title && !change.body) throw new KitError("Nothing to change: give --title, --body or both");
+      board().rewrite(n, change);
+      console.log(`Ticket #${n}: ${Object.keys(change).join(" and ")} replaced.`);
       return 0;
     }
     case "help":

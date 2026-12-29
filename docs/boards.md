@@ -38,6 +38,7 @@ The `Board` interface in `app/src/kit/boards/board.ts`. List methods return one 
 | `releaseRefs(ns)` | lines for the release PR body (GitHub: `Closes #n — title`; others: links) |
 | `released(ns)` | after the release merge: close / move to Done (GitHub: closes any issue left open) |
 | `create(title, body)` | create a ticket in Todo, return its number |
+| `rewrite(n, {title, body})` | replace the title, the body or both |
 | `comment(n, text)` | comment |
 | `block(n, text)` | comment + blocked |
 | `unblock(n)` | remove blocked |

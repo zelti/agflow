@@ -58,6 +58,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 | `ticket block 12 "¿Precios con o sin IVA?"` | escribe la pregunta en el ticket y le pone la etiqueta `blocked`. Después el agente te hace la misma pregunta. Las otras sesiones ven que ese ticket te espera |
 | `ticket unblock 12` | quita `blocked` cuando ya respondiste |
 | `ticket new "Título" "Descripción"` | crea un ticket en **Todo** y devuelve su número. Lo usa sobre todo el coordinador para convertir tus pedidos en tareas. Con `--number` (antes del título) imprime solo el número, para scripts |
+| `ticket edit <n> --title "Título" --body "Descripción"` | reemplaza el título de un ticket, su descripción o ambos; lo que no pongas queda como estaba. Por ejemplo, para separar un ticket en dos |
 
 ### Para publicar (solo cuando tú lo pides)
 

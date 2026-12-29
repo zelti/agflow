@@ -30,6 +30,8 @@ export interface Board {
   released(numbers: string[]): void;
   /** Creates a ticket and returns its number. */
   create(title: string, body: string): string;
+  /** Replaces a ticket's title, body or both; what is not given stays as it was. */
+  rewrite(n: string, change: { title?: string; body?: string }): void;
   comment(n: string, text: string): void;
   block(n: string, question: string): void;
   unblock(n: string): void;

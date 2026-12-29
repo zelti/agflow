@@ -58,6 +58,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 | `ticket block 12 "Prices with or without tax?"` | writes the question on the ticket and labels it `blocked`. Then the agent asks you the same thing. Other sessions see the ticket is waiting for you |
 | `ticket unblock 12` | removes `blocked` once you answered |
 | `ticket new "Title" "Description"` | creates a ticket in **Todo** and prints its number. Mostly used by the coordinator to turn your requests into tasks. With `--number` (before the title) it prints only the number, for scripts |
+| `ticket edit <n> --title "Title" --body "Description"` | replaces a ticket's title, its description or both; what you leave out stays as it was. For example, to split a ticket in two |
 
 ### To publish (only when you ask)
 

@@ -171,6 +171,10 @@ export class GitHubIssuesBoard implements Board {
     return n;
   }
 
+  rewrite(n: string, { title, body }: { title?: string; body?: string }): void {
+    this.edit(n, ...(title ? ["--title", title] : []), ...(body ? ["--body", body] : []));
+  }
+
   comment(n: string, text: string): void {
     gh(["issue", "comment", n, "--repo", this.repo, "--body", text]);
   }

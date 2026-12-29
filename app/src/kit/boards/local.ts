@@ -195,6 +195,16 @@ export class LocalBoard implements Board {
     });
   }
 
+  rewrite(n: string, { title, body }: { title?: string; body?: string }): void {
+    this.withBoard((b, save) => {
+      const t = LocalBoard.get(b, n);
+      if (title) t.title = title;
+      if (body) t.body = body;
+      LocalBoard.touch(t);
+      save();
+    });
+  }
+
   comment(n: string, text: string): void {
     this.withBoard((b, save) => {
       LocalBoard.touch(LocalBoard.get(b, n), text);
