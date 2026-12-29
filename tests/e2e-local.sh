@@ -251,6 +251,10 @@ OLDKIT="$WORK/old-kit" && mkdir -p "$OLDKIT" && cp -r "$AGFLOW_KIT/." "$OLDKIT/"
 msg="$(cd "$V" && AGFLOW_KIT="$OLDKIT" .agflow/crew version 2>&1)"
 expect "kit older than the project's minimum" yes "$(grep -q 'needs kit .* this machine has 2.0.9' <<< "$msg" && echo yes)"
 
+# The project's crew forwards every command to the binary.
+expect "crew pr reaches the binary" yes "$(cd "$V" && .agflow/crew pr help 2>&1 | grep -q 'crew pr merge <n>' && echo yes)"
+expect "crew sync reaches the binary" yes "$(cd "$V" && .agflow/crew sync --help 2>&1 | grep -q -- '--rebuild' && echo yes)"
+
 # Unknown boards and adapters, and confs still redefining their functions, fail clearly.
 printf 'ADAPTER=node\nBOARD=broken\n' > "$WORK/bad-board.conf"
 msg="$(cd "$V" && AF_CONF="$WORK/bad-board.conf" .agflow/crew ticket available 2>&1)"
