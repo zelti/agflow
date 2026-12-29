@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AfterSync } from "../src/shared/sync.ts";
+import type { AfterSync, Migrated } from "../src/shared/sync.ts";
 import type { KitConf } from "../src/kit/conf.ts";
 import type { Stack } from "../src/kit/stack.ts";
 import { sync } from "../src/kit/sync.ts";
@@ -89,6 +89,19 @@ describe("crew sync", () => {
     git(other, "push", "-q", "origin", "HEAD:develop");
     writeFileSync(join(main, "notes.txt"), "mine");
     expect(sync(conf(), { stack: fake().stack })).toMatchObject({ ok: true, pulled: 1 });
+  });
+
+  test("migrates every time, even with nothing new, and says what it could not run", () => {
+    const asked: boolean[] = [];
+    const withDb = (answer: Migrated, after: AfterSync = { ok: true }) =>
+      ({ name: "fake", afterSync: () => after, migrate: (_d: string, loss: boolean) => (asked.push(loss), answer) }) as unknown as Stack;
+    expect(sync(conf(), { stack: withDb({ ok: true, ran: 2 }) })).toEqual({ ok: true, pulled: 0, expected: "develop", migrated: 2 });
+    expect(sync(conf(), { stack: withDb({ ok: false, stop: "data", risky: ["x"] }) })).toEqual({ ok: false, stop: "data", pulled: 0, expected: "develop", files: ["x"] });
+    sync(conf(), { allowLoss: true, stack: withDb({ ok: true }) });
+    expect(asked).toEqual([false, false, true]);
+    // Code that does not build is not migrated.
+    expect(sync(conf(), { rebuild: true, stack: withDb({ ok: true }, { ok: false, stop: "build" }) }).stop).toBe("build");
+    expect(asked).toHaveLength(3);
   });
 
   test("reports the adapter's failure after pulling", () => {

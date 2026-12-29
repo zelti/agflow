@@ -25,7 +25,9 @@ import {
   formatDryRunDiff,
   formatJson,
   renderTemplateFile,
+  isBoostFile,
   updateAgentsMdBlock,
+  updateBoostSection,
   updateGitignore,
   updateHashBlock,
 } from "./files.ts";
@@ -381,9 +383,17 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     const before = changes;
     putGenerated(".ai/guidelines/agflow.md", rulesContent);
     remove(".ai/guidelines/agents-flow.md");
-    if (changes > before) {
+    // Boost copies the rules into the files the agents read: agflow's section there is updated with them, so the
+    // project does not need boost:update (and one more PR) after every kit update.
+    const generated = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"].flatMap((rel) => {
+      const path = join(projectPath, rel);
+      const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+      return isBoostFile(text) ? [{ rel, next: updateBoostSection(text, rulesContent) }] : [];
+    });
+    for (const { rel, next } of generated) if (next !== undefined) putGenerated(rel, next);
+    if (changes > before && (!generated.length || generated.some((f) => f.next === undefined))) {
       note(
-        "Laravel Boost project: regenerate AGENTS.md and CLAUDE.md with 'php artisan boost:update' (DevForge: forge run php artisan boost:update --no-interaction).",
+        "Laravel Boost project: agflow's rules are not in all its files yet. Regenerate AGENTS.md and CLAUDE.md with 'php artisan boost:update' (DevForge: forge run php artisan boost:update --no-interaction).",
       );
     }
   } else {

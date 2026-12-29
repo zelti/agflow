@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { updateBoostSection } from "../src/kit/install/files.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -193,6 +194,34 @@ describe("syncProject and in-process checkProjectUpdate", () => {
     const after = await checkProjectUpdate(repoDir, { kitSrc: REPO_ROOT });
     expect(after.status).toBe("up-to-date");
     expect(after.output).toBe("Up to date.");
+  });
+
+  test("updates agflow's section in the files Laravel Boost generated, without boost:update", () => {
+    writeFileSync(join(repoDir, "boost.json"), "{}\n", "utf8");
+    syncProject(repoDir, { kitSrc: REPO_ROOT });
+    const rules = readFileSync(join(repoDir, ".ai/guidelines/agflow.md"), "utf8").trim();
+    const file = (section: string) => `mine\n<laravel-boost-guidelines>\n=== .ai/agflow rules ===\n\n${section}\n\n=== php rules ===\n\n# PHP $& $1\n\n</laravel-boost-guidelines>\nafter\n`;
+    writeFileSync(join(repoDir, "CLAUDE.md"), file("old"));
+    writeFileSync(join(repoDir, "GEMINI.md"), "<laravel-boost-guidelines>\n=== .ai/agflow rules ===\n\nold\n\n</laravel-boost-guidelines>\n");
+    writeFileSync(join(repoDir, "AGENTS.md"), "by hand\n");
+    // Rules left behind by an older update count as an update to do.
+    expect(syncProject(repoDir, { kitSrc: REPO_ROOT, check: true }).exitCode).toBe(3);
+    const res = syncProject(repoDir, { kitSrc: REPO_ROOT });
+    expect(res.notes.some((n) => n.includes("boost:update"))).toBe(false);
+    expect(readFileSync(join(repoDir, "CLAUDE.md"), "utf8")).toBe(file(rules));
+    expect(readFileSync(join(repoDir, "GEMINI.md"), "utf8")).toBe(`<laravel-boost-guidelines>\n=== .ai/agflow rules ===\n\n${rules}\n\n</laravel-boost-guidelines>\n`);
+    expect(readFileSync(join(repoDir, "AGENTS.md"), "utf8")).toBe("by hand\n");
+    expect(syncProject(repoDir, { kitSrc: REPO_ROOT, check: true }).exitCode).toBe(0);
+    // A file without the section is Boost's to write.
+    writeFileSync(join(repoDir, "GEMINI.md"), "<laravel-boost-guidelines>\n=== php rules ===\n</laravel-boost-guidelines>\n");
+    writeFileSync(join(repoDir, ".ai/guidelines/agflow.md"), "old");
+    expect(syncProject(repoDir, { kitSrc: REPO_ROOT }).notes.some((n) => n.includes("boost:update"))).toBe(true);
+  });
+
+  test("Boost's own spacing is kept, and code blocks are left alone", () => {
+    const boost = (s: string) => `<laravel-boost-guidelines>\n=== .ai/agflow rules ===\n\n${s}\n\n</laravel-boost-guidelines>`;
+    expect(updateBoostSection(boost("old"), "a\n## B\nc\n\n\n\nd\n```sh\n# x\ny\n```\n")).toBe(boost("a\n\n## B\n\nc\n\nd\n```sh\n# x\ny\n```"));
+    expect(updateBoostSection("=== .ai/agflow rules ===\n", "x")).toBeUndefined();
   });
 
   test("handles boost.json projects and rejects invalid AGENT_SETUP", () => {

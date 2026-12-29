@@ -183,3 +183,37 @@ export function formatDryRunDiff(rel: string, oldContent: string | undefined, ne
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+const BOOST_OPEN = "<laravel-boost-guidelines>";
+const BOOST_CLOSE = "</laravel-boost-guidelines>";
+
+/** Whether Laravel Boost writes this file (AGENTS.md, CLAUDE.md, GEMINI.md…). */
+export const isBoostFile = (text: string): boolean => text.includes(BOOST_OPEN);
+
+/** Blank lines as Boost leaves them (its MarkdownFormatter), so its next boost:update changes nothing here. */
+function boostFormat(markdown: string): string {
+  const fences: string[] = [];
+  return markdown
+    .replace(/\r\n?/g, "\n")
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, (fence) => `\0${fences.push(fence) - 1}\0`)
+    .replace(/(?<!\n)\n(#{1,4} )/g, "\n\n$1")
+    .replace(/^(#{1,4} .+)\n(?!\n)/gm, "$1\n\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\0(\d+)\0/g, (_m, i: string) => fences[Number(i)]!);
+}
+
+/**
+ * Puts agflow's rules in their section of a file Laravel Boost generated, as `php artisan boost:update` would.
+ * Boost copies .ai/guidelines/agflow.md under "=== .ai/agflow rules ===". Undefined when that section is not
+ * there exactly once (a first install, another format): then only Boost can write it.
+ */
+export function updateBoostSection(text: string, rules: string): string | undefined {
+  const open = text.indexOf(BOOST_OPEN);
+  const close = text.indexOf(BOOST_CLOSE, open);
+  if (open < 0 || close < 0) return undefined;
+  const heads = [...text.slice(0, close).matchAll(/^=== \.ai\/agflow rules ===\n/gm)];
+  if (heads.length !== 1 || heads[0]!.index < open) return undefined;
+  const from = heads[0]!.index + heads[0]![0].length;
+  const next = /^=== .+ rules ===$/m.exec(text.slice(from, close));
+  return `${text.slice(0, from)}\n${boostFormat(rules).trim()}\n\n${text.slice(next ? from + next.index : close)}`;
+}

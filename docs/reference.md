@@ -36,7 +36,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `.claude/skills/agflow-{coordinate,plan,verify}`, `.agents/skills/agflow-…`, `.agents/hooks.json`, the Stop hook in `.claude/settings.json` | only with `AGENT_SETUP=project` (managed; `agflow-verify` only when the adapter has a site). By default (`global`) the skills and hooks live in your user config instead, installed by `install-kit.sh`, and `.claude/settings.json` holds only agflow's permission rules |
 | `AGENTS.md` | mixed: the block between `<!-- agflow:start -->` and `<!-- agflow:end -->` is managed, the rest is the project's |
 | `CLAUDE.md` | written as `@AGENTS.md` only if missing or already that; otherwise the project's (install warns if it doesn't import `AGENTS.md`) |
-| `.ai/guidelines/agflow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. Run `php artisan boost:update` afterwards |
+| `.ai/guidelines/agflow.md` | managed, **instead of** the AGENTS.md block when `boost.json` exists. The `=== .ai/agflow rules ===` section of the files Boost generated is updated with it; `php artisan boost:update` is needed only when a file does not have that section yet |
 | `.agflow.json` (before 2.8 `.agflow.conf`), `.agflow/extra-*.json` | the project's (created once) |
 | `.github/ISSUE_TEMPLATE/task.yml` | the project's: created once with a GitHub board, and only if the project has no issue templates of its own |
 | `.dockerignore`, `.gitattributes` | mixed, only when the project has the file: the block between `# agflow:start` and `# agflow:end` is managed (the agents' files, so they stay out of the Docker image and of `git archive`), the rest is the project's |

@@ -181,8 +181,8 @@ export function createApp(deps: ServerDeps): Hono {
   /** Brings the main folder up to date (crew sync): the panel's Sincronizar button, and Reintentar with rebuild. */
   app.post("/projects/:name/sync", async (c) => {
     const project = await requireProject(projects, c.req.param("name"));
-    const { rebuild } = z.object({ rebuild: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
-    return c.json(await syncFolder(project, manager, !!rebuild));
+    const { rebuild, allowLoss } = z.object({ rebuild: z.boolean().optional(), allowLoss: z.boolean().optional() }).parse(await c.req.json().catch(() => ({})));
+    return c.json(await syncFolder(project, manager, { rebuild, allowLoss }));
   });
 
   /** The board's available tickets, each marked when agflow already has its plan (and the plan's size). */
@@ -869,7 +869,7 @@ export function createApp(deps: ServerDeps): Hono {
     notify: (notice) => deps.notify?.(notice),
     sync: (name) => {
       void requireProject(projects, name)
-        .then((project) => syncFolder(project, manager, false))
+        .then((project) => syncFolder(project, manager))
         .catch(() => {});
     },
     save: (run) => manager.store.saveAutopilot(run),
@@ -1031,7 +1031,7 @@ const tailOf = (text: string, lines = 12) => text.replace(/\x1b\[[0-9;]*m/g, "")
  * Runs `crew sync --json` in the main folder, holding it so no session starts changing files there
  * meanwhile, and one sync per folder at a time. A session that may change files there already stops it.
  */
-async function syncFolder(project: Project, manager: SessionManager, rebuild: boolean): Promise<SyncResult> {
+async function syncFolder(project: Project, manager: SessionManager, opts: { rebuild?: boolean | undefined; allowLoss?: boolean | undefined } = {}): Promise<SyncResult> {
   const state = syncs.get(project.path) ?? { running: false };
   if (state.running) return { ok: false, stop: "busy", pulled: 0, detail: "a sync is already running" };
   let release: () => void;
@@ -1046,7 +1046,7 @@ async function syncFolder(project: Project, manager: SessionManager, rebuild: bo
     const result = await new Promise<SyncResult>((done) =>
       execFile(
         ".agflow/crew",
-        ["sync", "--json", ...(rebuild ? ["--rebuild"] : [])],
+        ["sync", "--json", ...(opts.rebuild ? ["--rebuild"] : []), ...(opts.allowLoss ? ["--allow-data-loss"] : [])],
         { cwd: project.path, encoding: "utf8", timeout: 20 * 60_000, maxBuffer: 16 * 1024 * 1024 },
         (_error, out, err) => {
           const lines = String(out ?? "").trim().split("\n");

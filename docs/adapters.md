@@ -40,7 +40,8 @@ The `Stack` interface in `app/src/kit/stack.ts`; `stacks/base.ts` (`BaseStack`) 
 | `teardown(n, dir)` | drop databases, unlink the site; `dir` may not exist any more |
 | `checkPlanOf(file)` | the checks one changed path triggers: `test`, `format`, `build`, `bash` |
 | `siteUrl(n)` | optional: the worktree's site; its presence installs the verify skill. Must accept the literal `<n>` and return a pattern |
-| `afterSync(dir, changed, rebuild)` | optional: after `crew sync` fast-forwarded the main folder (`changed` = the files the new commits touched), or on `--rebuild`. `BaseStack` installs when a dependency file (`depFiles`) changed, then builds; `go-phpdevforge` also restarts the develop site, `laravel-phpdevforge` counts new migrations and never runs them. Steps run with `n` = `"0"` |
+| `afterSync(dir, changed, rebuild)` | optional: after `crew sync` fast-forwarded the main folder (`changed` = the files the new commits touched), or on `--rebuild`. `BaseStack` installs when a dependency file (`depFiles`) changed, then builds; `go-phpdevforge` also restarts the develop site, Steps run with `n` = `"0"` |
+| `migrate(dir, allowLoss)` | optional: runs the main folder's pending migrations on its local database. `crew sync` calls it every time, even with nothing new. If one deletes data and `allowLoss` is false, it runs none and lists them. `laravel-phpdevforge` does it, and only when `.env` points at a local database |
 | `describe(n, dir)` | optional: extra lines after `crew wt create` (databases, port…) |
 | `publicUrl(n)`, `published(n)`, `publish(n)`, `unpublish(n)` | optional: the worktree's site on a public address, to look at it from a phone. `teardown` must unpublish it. `laravel-phpdevforge` does it with `forge tunnel add <site>-t<n> <host> --protect` (behind a password the user set in DevForge; agflow never handles it) when `tunnelHost` is set |
 

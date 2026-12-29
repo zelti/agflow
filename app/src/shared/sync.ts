@@ -20,6 +20,10 @@ export type SyncStop =
   | "install"
   /** The adapter's build failed. */
   | "build"
+  /** A migration failed. */
+  | "migrate"
+  /** A pending migration deletes data (files lists them): none ran, the user decides. */
+  | "data"
   /** The develop site did not start. */
   | "site"
   /** crew sync gave no result: a kit before 2.11 (update it), or the command broke. */
@@ -33,9 +37,11 @@ export interface SyncResult {
   /** The folder's branch and the one it should be on (stop "branch"). */
   branch?: string;
   expected?: string;
-  /** The first uncommitted files (stop "dirty"). */
+  /** The first uncommitted files (stop "dirty"), or the migrations that delete data (stop "data"). */
   files?: string[];
-  /** New migration files in the pull (Laravel: they are not run by themselves). */
+  /** Migrations it ran on the local database. */
+  migrated?: number;
+  /** Migrations left pending because the database is not a local one. */
   migrations?: number;
   /** The develop site, when the adapter keeps one. */
   site?: string;
@@ -47,6 +53,16 @@ export interface SyncResult {
 export interface AfterSync {
   ok: boolean;
   stop?: "install" | "build" | "site";
-  migrations?: number;
   site?: string;
+}
+
+/** What the adapter's migrate reports. */
+export interface Migrated {
+  ok: boolean;
+  /** "data": some pending ones delete data (risky) and none ran. */
+  stop?: "migrate" | "data";
+  ran?: number;
+  risky?: string[];
+  /** Pending ones it left alone: the database is not a local one. */
+  left?: number;
 }

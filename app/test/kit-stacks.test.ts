@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { loadConf } from "../src/kit/conf.ts";
 import { stackFor } from "../src/kit/stacks/index.ts";
 import type { GoDevForgeStack } from "../src/kit/stacks/go-phpdevforge.ts";
-import type { LaravelDevForgeStack } from "../src/kit/stacks/laravel-phpdevforge.ts";
+import { deletesData, type LaravelDevForgeStack } from "../src/kit/stacks/laravel-phpdevforge.ts";
 import type { NodeStack } from "../src/kit/stacks/node.ts";
 
 const PATH = process.env.PATH;
@@ -240,5 +240,70 @@ describe("laravel-phpdevforge", () => {
       ["deploy.sh", ["bash"]],
       ["README.md", []],
     ]);
+  });
+});
+
+describe("laravel migrations in crew sync", () => {
+  const ADD = "<?php return new class { public function up() { $table->string('a'); $table->dropIndex('i'); }\n public function down() { Schema::dropIfExists('t'); } };";
+  const DROP = "<?php return new class { public function up() { $table->dropColumn('a'); }\n public function down() {} };";
+
+  /** A project whose `forge run -C <dir> php artisan …` lists these as pending and logs what it runs. */
+  const app = (env: string, pending: Record<string, string>) => {
+    const root = project("ADAPTER=laravel-phpdevforge\nSITE_NAME=shop\n");
+    const dir = join(root, "shop");
+    mkdirSync(join(dir, "database/migrations"), { recursive: true });
+    writeFileSync(join(dir, "artisan"), "");
+    writeFileSync(join(root, ".env"), env);
+    for (const [name, code] of Object.entries(pending)) if (code) writeFileSync(join(dir, "database/migrations", `${name}.php`), code);
+    const list = Object.keys(pending).map((n) => `  ${n} ........ Pending  `).join("\n") || "   INFO  No pending migrations.  ";
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(root, "list"), `\n  Migration name ... Batch / Status  \n${list}\n`);
+    writeFileSync(
+      join(bin, "forge"),
+      `#!/bin/sh\n[ "$1" = status ] && echo '{"projects_dir":"${root}"}' && exit\necho "$*" >>"${root}/forge.log"\ncase "$*" in *migrate:status*) cat "${root}/list";; esac\n`,
+    );
+    chmodSync(join(bin, "forge"), 0o755);
+    process.env.PATH = `${bin}:${PATH}`;
+    const stack = stackFor(loadConf(root)) as LaravelDevForgeStack;
+    return { run: (loss = false) => stack.migrate(dir, loss), ran: () => /artisan migrate --no-interaction/.test(readFileSync(join(root, "forge.log"), "utf8")) };
+  };
+  const LOCAL = "APP_ENV=local\nDB_CONNECTION=pgsql\nDB_HOST=postgres18dev\n";
+
+  test("runs what is pending on a local database", () => {
+    const some = app(LOCAL, { "2026_01_01_000000_add_a": ADD, "2026_01_02_000000_add_b": ADD });
+    expect(some.run()).toEqual({ ok: true, ran: 2 });
+    expect(some.ran()).toBe(true);
+    const none = app(LOCAL, {});
+    expect(none.run()).toEqual({ ok: true });
+    expect(none.ran()).toBe(false);
+  });
+
+  test("runs none when one deletes data or cannot be read, until the user agrees", () => {
+    const it = app(LOCAL, { add_a: ADD, drop_a: DROP, from_a_package: "" });
+    expect(it.run()).toEqual({ ok: false, stop: "data", risky: ["drop_a", "from_a_package"] });
+    expect(it.ran()).toBe(false);
+    expect(it.run(true)).toEqual({ ok: true, ran: 3 });
+    expect(it.ran()).toBe(true);
+  });
+
+  test("never migrates a database that is not local, not even when told to", () => {
+    for (const env of [
+      "APP_ENV=production\nDB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\n",
+      "APP_ENV=local\nDB_CONNECTION=pgsql\nDB_HOST=db.example.com\n",
+      "APP_ENV=local\nDB_CONNECTION=sqlite\nDB_URL=pgsql://u:p@db.example.com/x\n",
+      "",
+    ]) {
+      const it = app(env, { add_a: ADD });
+      expect(it.run(true)).toEqual({ ok: true, left: 1 });
+      expect(it.ran()).toBe(false);
+    }
+  });
+
+  test("what deletes data", () => {
+    const up = (code: string) => deletesData(`<?php class A { public function up(): void { ${code} } public function down(): void { Schema::drop('t'); } }`);
+    for (const code of ["Schema::dropIfExists('a');", "$table->dropSoftDeletes();", "$table->dropConstrainedForeignId('a');", "DB::table('a')->where('b', 1)->delete();", "User::truncate();", "DB::statement('ALTER TABLE a DROP COLUMN b');", "DB::statement('alter table a drop b');"]) expect([code, up(code)]).toEqual([code, true]);
+    for (const code of ["Schema::create('a', fn () => 1);", "$table->dropForeign(['a']);", "$table->dropUnique('a');", "$table->foreignId('a')->cascadeOnDelete();", "$table->softDeletes();", "DB::statement('alter table a drop constraint b');", "\n// Schema::drop('a');\n"]) expect([code, up(code)]).toEqual([code, false]);
+    expect(deletesData("<?php class A { public function down() { } private function clean() { DB::table('a')->delete(); } }")).toBe(true);
   });
 });

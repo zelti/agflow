@@ -23,11 +23,32 @@
 // (t<n>), so two projects' t72 never meet.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { CheckKind } from "../stack.ts";
-import type { AfterSync } from "../../shared/sync.ts";
+import type { AfterSync, Migrated } from "../../shared/sync.ts";
 import { BaseStack, exec, type Io, type Step } from "./base.ts";
+
+/**
+ * Whether a migration deletes a table, a column or rows when it runs. Read from its code, without down():
+ * dropping an index or a key loses nothing.
+ */
+export function deletesData(php: string): boolean {
+  const code = php.replace(/\/\*[\s\S]*?\*\/|^\s*(?:\/\/|#(?!\[)).*$/gm, "");
+  const down = /\bfunction\s+down\s*\(/.exec(code);
+  let up = code;
+  if (down) {
+    // Up to the next method, if there is one: helpers may sit below down().
+    const rest = code.slice(down.index + down[0].length);
+    const next = /\bfunction\s+\w+\s*\(/.exec(rest);
+    up = code.slice(0, down.index) + (next ? rest.slice(next.index) : "");
+  }
+  return (
+    /(?:->|::)(?:drop|dropIfExists|dropAllTables|dropColumns?|dropColumnIfExists|removeColumn|dropConstrainedForeignId\w*|dropSoftDeletes\w*|dropTimestamps\w*|dropMorphs|dropRememberToken|dropDatabaseIfExists|delete|deleteQuietly|forceDelete|destroy|truncate)\s*\(/i.test(up) ||
+    /\bdrop\s+(?:table|column|schema|database)\b|\bdelete\s+from\b|\btruncate\b|\balter\s+table\b[^;]*\bdrop\s+(?!constraint|index|key|foreign|primary|default|not\b|identity|expression)/i.test(up)
+  );
+}
 
 export class LaravelDevForgeStack extends BaseStack {
   readonly name = "laravel-phpdevforge";
@@ -164,14 +185,60 @@ export class LaravelDevForgeStack extends BaseStack {
     return true;
   }
 
-  /**
-   * Install and build in the main folder. Migrations are never run here (they change the database):
-   * only counted, so the panel can say there are new ones.
-   */
   override afterSync(dir: string, changed: string[], rebuild: boolean): AfterSync {
-    const built = super.afterSync(dir, changed, rebuild);
-    const migrations = changed.filter((f) => /^database\/migrations\/.+\.php$/.test(f)).length;
-    return { ...built, ...(migrations ? { migrations } : {}), site: this.mainSiteUrl() };
+    return { ...super.afterSync(dir, changed, rebuild), site: this.mainSiteUrl() };
+  }
+
+  migrate(dir: string, allowLoss: boolean): Migrated {
+    if (!existsSync(join(dir, "artisan"))) return { ok: true };
+    const status = this.capture(dir, ["php", "artisan", "migrate:status", "--pending", "--no-interaction", "--no-ansi"]);
+    if (status.code !== 0) {
+      process.stderr.write(status.text);
+      return { ok: false, stop: "migrate" };
+    }
+    // "  2026_12_22_120000_add_country ........ Pending"
+    const pending = [...status.text.matchAll(/^\s*(\S+)[\s.]+Pending\s*$/gm)].map((m) => m[1]!);
+    if (!pending.length) return { ok: true };
+    if (!this.localDatabase()) return { ok: true, left: pending.length };
+    if (!allowLoss) {
+      const risky = pending.filter((name) => {
+        const file = join(dir, "database/migrations", `${name}.php`);
+        // A package's own migration is not in that folder: it cannot be read here, so the user decides.
+        return !existsSync(file) || deletesData(readFileSync(file, "utf8"));
+      });
+      if (risky.length) return { ok: false, stop: "data", risky };
+    }
+    // Without --force, Laravel itself refuses when the app is in production.
+    if (this.execIn(BaseStack.MAIN, dir, ["php", "artisan", "migrate", "--no-interaction"], "inherit") !== 0) return { ok: false, stop: "migrate" };
+    return { ok: true, ran: pending.length };
+  }
+
+  /** Whether the main .env points at a database of this machine: only that one is migrated. */
+  private localDatabase(): boolean {
+    if (!["local", "development", "dev"].includes(this.mainEnv("APP_ENV"))) return false;
+    const url = this.mainEnv("DB_URL") || this.mainEnv("DATABASE_URL");
+    if (this.mainEnv("DB_CONNECTION") === "sqlite" && !url) return true;
+    let host = this.mainEnv("DB_HOST");
+    if (url) {
+      try {
+        host = new URL(url).hostname;
+      } catch {
+        return false;
+      }
+    }
+    // A container's name has no dots.
+    return host === "" || host === "127.0.0.1" || host === "::1" || host === "host.docker.internal" || /^[\w-]+$/.test(host);
+  }
+
+  private capture(dir: string, argv: string[]): { code: number; text: string } {
+    const tmp = mkdtempSync(join(tmpdir(), "agflow-"));
+    try {
+      const log = join(tmp, "out");
+      const code = this.execIn(BaseStack.MAIN, dir, argv, { log });
+      return { code, text: readFileSync(log, "utf8") };
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
 
   mainSiteUrl(): string {

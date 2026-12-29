@@ -10,7 +10,7 @@ Two or more AI agents (several Claude Code and Antigravity sessions) work on the
 
 ### 1. Shared rules, single source
 - Project rules (what the business is, language and formats, business rules, hard-won technical details) are written once and end up in `AGENTS.md` (Antigravity, Codex, …) and `CLAUDE.md` (Claude Code).
-- In Laravel projects, Laravel Boost (`php artisan boost:update`) builds both files from `.ai/guidelines/*.md`.
+- In Laravel projects, Laravel Boost (`php artisan boost:update`) builds both files from `.ai/guidelines/*.md`. A kit update writes agflow's section in them itself, exactly as Boost would, so it takes one PR and no PHP.
 - Without Boost: `AGENTS.md` holds the text and `CLAUDE.md` is a single line `@AGENTS.md` (Claude Code imports it).
 - Pending idea: a CI check that fails if `AGENTS.md`/`CLAUDE.md` don't match what would be generated.
 

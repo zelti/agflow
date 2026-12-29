@@ -32,7 +32,9 @@ Several AI agents (Claude Code, Antigravity, one or more sessions of each) work 
 
 ### A ticket's flow
 
-All agents open in the main repo folder. It stays on `{{INTEGRATION_BRANCH}}`, up to date (`git pull --ff-only` when it has no local changes), so it always has every merged change, the kit's included. Nobody commits there: each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored), and pushing straight to `{{INTEGRATION_BRANCH}}` or `{{RELEASE_BRANCH}}` is blocked.
+All agents open in the main repo folder. It stays on `{{INTEGRATION_BRANCH}}`, up to date with `.agflow/crew sync`, so it always has every merged change, the kit's included. Nobody commits there: each ticket is worked in a disposable worktree in `.worktrees/` (git-ignored), and pushing straight to `{{INTEGRATION_BRANCH}}` or `{{RELEASE_BRANCH}}` is blocked.
+
+**To bring the main folder up to date** (the user asks for it, or you merged a PR they asked you to merge), run `.agflow/crew sync` there and nothing else: it pulls when that is safe, installs, builds and does what the stack needs. Don't do those steps by hand, and don't open a worktree or a PR for them. If it stops, tell the user why. An agflow kit PR needs nothing more after its merge.
 
 1. `.agflow/crew ticket available` and look at the open PRs. If you'd touch the same files as another agent's open PR, pick another ticket or tell the user.
 2. `.agflow/crew ticket take <n> [<session>] <branch>`, with branch `feat/<n>-short-description` (or `fix/`, `chore/`). It creates `.worktrees/t<n>` from `origin/{{INTEGRATION_BRANCH}}`, ready to work (see the stack notes below).

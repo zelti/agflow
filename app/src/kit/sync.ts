@@ -1,22 +1,27 @@
 // crew sync: brings the main folder up to date with <remote>/<integration branch> after merges, then
-// lets the stack adapter install, build and restart the develop site (Stack.afterSync).
+// lets the stack adapter install, build and restart the develop site (Stack.afterSync) and run the pending
+// migrations on the local database (Stack.migrate).
 //
 // The git part is the same for every stack and never risks the user's work: it refuses when the folder
 // is on another branch, has uncommitted changes or has commits the remote does not, and only ever
 // fast-forwards (no merge, rebase or stash).
 //
-//   crew sync [--rebuild] [--json]
+//   crew sync [--rebuild] [--allow-data-loss] [--json]
 //
 // --rebuild runs the adapter's part even when nothing new came in (e.g. after a failed build).
+// --allow-data-loss runs the pending migrations even when one of them deletes data (the user's call).
 // --json prints the result (SyncResult) as the last line of stdout, after the commands' own output.
 
-import type { SyncResult } from "../shared/sync.ts";
+import type { AfterSync, Migrated, SyncResult } from "../shared/sync.ts";
 import type { KitConf } from "./conf.ts";
 import { stackFor, type Stack } from "./stack.ts";
 import { git } from "./worktree.ts";
 
-export const SYNC_USAGE = `crew sync [--rebuild] [--json]   bring the main folder up to date with <remote>/<integration branch>
-                                 (fast-forward only), then install, build and restart the develop site`;
+export const SYNC_USAGE = `crew sync [--rebuild] [--allow-data-loss] [--json]
+                                 bring the main folder up to date with <remote>/<integration branch>
+                                 (fast-forward only), then install, build, restart the develop site and
+                                 run the pending migrations on the local database (none, if one deletes data
+                                 and --allow-data-loss is not given)`;
 
 /** What a stopped sync says, in the kit's English. */
 function sentence(r: SyncResult): string {
@@ -37,13 +42,17 @@ function sentence(r: SyncResult): string {
       return "The code was pulled, but the build failed (see above). Fix it and run: crew sync --rebuild";
     case "site":
       return "The code was pulled and built, but the develop site did not start (see above). Run again: crew sync --rebuild";
+    case "migrate":
+      return "The code is up to date, but a migration failed (see above). Fix it and run again: crew sync";
+    case "data":
+      return `The code is up to date, but no migration was run: these delete data (or could not be read).\n  ${(r.files ?? []).join("\n  ")}\nAsk the user. Only if they agree: crew sync --allow-data-loss`;
     default:
       return "";
   }
 }
 
 /** The sync itself (the stack can be given, for tests). */
-export function sync(conf: KitConf, opts: { rebuild?: boolean; stack?: Stack }, env: NodeJS.ProcessEnv = process.env): SyncResult {
+export function sync(conf: KitConf, opts: { rebuild?: boolean; allowLoss?: boolean; stack?: Stack }, env: NodeJS.ProcessEnv = process.env): SyncResult {
   const root = conf.root;
   const expected = conf.get("INTEGRATION_BRANCH") || "develop";
   const remote = conf.get("REMOTE") || "origin";
@@ -60,16 +69,18 @@ export function sync(conf: KitConf, opts: { rebuild?: boolean; stack?: Stack }, 
   const pulled = Number(git(root, ["rev-list", "--count", `HEAD..${upstream}`], true)?.trim() ?? "0");
   if (pulled > 0 && git(root, ["merge", "--ff-only", "--quiet", upstream]) === undefined) return { ok: false, stop: "pull", pulled: 0, expected };
   const changed = pulled > 0 ? (git(root, ["diff", "--name-only", before, "HEAD"], true) ?? "").split("\n").filter(Boolean) : [];
-  if (!pulled && !opts.rebuild) return { ok: true, pulled: 0, expected };
   const stack = opts.stack ?? stackFor(conf, env);
-  if (!stack.afterSync) return { ok: true, pulled, expected };
-  const after = stack.afterSync(root, changed, !!opts.rebuild);
+  const after: AfterSync = pulled || opts.rebuild ? (stack.afterSync?.(root, changed, !!opts.rebuild) ?? { ok: true }) : { ok: true };
+  // Always looked at: a git pull by hand, or a sync that stopped, may have left some pending.
+  const db: Migrated = (after.ok && stack.migrate?.(root, !!opts.allowLoss)) || { ok: true };
   return {
-    ok: after.ok,
-    ...(after.stop ? { stop: after.stop } : {}),
+    ok: after.ok && db.ok,
+    ...(after.stop || db.stop ? { stop: after.stop ?? db.stop } : {}),
     pulled,
     expected,
-    ...(after.migrations ? { migrations: after.migrations } : {}),
+    ...(db.risky ? { files: db.risky } : {}),
+    ...(db.ran ? { migrated: db.ran } : {}),
+    ...(db.left ? { migrations: db.left } : {}),
     ...(after.site ? { site: after.site } : {}),
   };
 }
@@ -81,11 +92,12 @@ export function runSync(args: string[], conf: KitConf, env: NodeJS.ProcessEnv = 
     return 0;
   }
   const json = args.includes("--json");
-  const result = sync(conf, { rebuild: args.includes("--rebuild") }, env);
+  const result = sync(conf, { rebuild: args.includes("--rebuild"), allowLoss: args.includes("--allow-data-loss") }, env);
   if (json) console.log(JSON.stringify(result));
   else if (result.ok) {
     console.log(result.pulled ? `Main folder up to date: ${result.pulled} new commit(s).` : "Main folder already up to date.");
-    if (result.migrations) console.log(`${result.migrations} new migration(s): run them when you choose (they are not run by themselves).`);
+    if (result.migrated) console.log(`${result.migrated} migration(s) run on the local database.`);
+    if (result.migrations) console.log(`${result.migrations} pending migration(s) not run: the database in .env is not a local one.`);
     if (result.site) console.log(`Develop site: ${result.site}`);
   } else process.stderr.write(`${sentence(result)}\n`);
   return result.ok ? 0 : 1;

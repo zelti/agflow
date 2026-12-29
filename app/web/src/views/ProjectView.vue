@@ -9,6 +9,7 @@ import SignIcon from "../components/SignIcon.vue";
 import SessionPlate from "../components/SessionPlate.vue";
 import AutopilotStart from "../components/AutopilotStart.vue";
 import AutopilotRunView from "../components/AutopilotRun.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import ImagePick from "../components/ImagePick.vue";
 import ImageTray from "../components/ImageTray.vue";
 import { api } from "../api.ts";
@@ -63,18 +64,22 @@ const syncRunning = computed(() => syncing.value || !!folder.value?.sync?.runnin
 const syncShown = computed(() => {
   if (syncRunning.value) return undefined;
   const last = synced.value ?? folder.value?.sync?.last;
-  return last && (synced.value || !last.ok || last.migrations) ? last : undefined;
+  return last && (synced.value || !last.ok || last.migrations || last.migrated) ? last : undefined;
 });
 /** After the code came in, a failed install, build or site is retried as a rebuild. */
 const syncRebuild = computed(() => ["install", "build", "site"].includes(syncShown.value?.stop ?? ""));
 const showFolder = computed(() => !!folder.value && (folderOff.value || !!folder.value.changed || !!folder.value.behind || syncRunning.value || !!syncShown.value));
 
-async function syncFolder(rebuild = false) {
+/** Asking before running migrations that delete data. */
+const confirmingLoss = ref(false);
+
+async function syncFolder(rebuild = false, allowLoss = false) {
+  confirmingLoss.value = false;
   syncing.value = true;
   synced.value = undefined;
   rebuilt.value = rebuild;
   try {
-    synced.value = await api.post<SyncResult>(`/projects/${encodeURIComponent(props.name)}/sync`, rebuild ? { rebuild } : {});
+    synced.value = await api.post<SyncResult>(`/projects/${encodeURIComponent(props.name)}/sync`, { ...(rebuild ? { rebuild } : {}), ...(allowLoss ? { allowLoss } : {}) });
   } catch (e) {
     synced.value = { ok: false, stop: "kit", pulled: 0, detail: e instanceof Error ? e.message : String(e) };
   } finally {
@@ -363,6 +368,10 @@ async function updateKit() {
                     files: (syncShown.files ?? []).join(", "),
                   })
                 }}</span>
+                <ul v-if="syncShown.stop === 'data'" class="mt-1 font-mono text-[0.78rem] [overflow-wrap:anywhere]">
+                  <li v-for="file in syncShown.files" :key="file">{{ file }}</li>
+                </ul>
+                <span v-if="syncShown.migrated" class="block">{{ t("project.syncMigrated", { n: syncShown.migrated }) }}</span>
                 <span v-if="syncShown.migrations" class="block">{{ t("project.syncMigrations", { n: syncShown.migrations }) }}</span>
                 <a v-if="syncShown.site" :href="syncShown.site" target="_blank" rel="noopener" class="block font-bold underline">{{ t("project.developSite") }}</a>
                 <details v-if="syncShown.detail" class="mt-1">
@@ -371,7 +380,8 @@ async function updateKit() {
                 </details>
               </template>
               <span v-if="(folder.behind || (syncShown && !syncShown.ok)) && !syncRunning" class="mt-2 flex flex-wrap gap-2">
-                <button type="button" class="btn btn-ink" @click="syncFolder(syncRebuild)">
+                <button v-if="syncShown?.stop === 'data'" type="button" class="btn btn-line" @click="confirmingLoss = true">{{ t("project.syncLoss") }}</button>
+                <button v-else type="button" class="btn btn-ink" @click="syncFolder(syncRebuild)">
                   <Icon name="sync" /> {{ syncShown && !syncShown.ok ? t("project.syncRetry") : t("project.sync") }}
                 </button>
               </span>
@@ -562,5 +572,6 @@ async function updateKit() {
         </section>
       </div>
     </template>
+    <ConfirmDialog v-if="confirmingLoss" :title="t('project.syncLossTitle')" :text="t('project.syncLossText')" :no="t('project.syncLossNo')" :yes="t('project.syncLossYes')" @no="confirmingLoss = false" @yes="syncFolder(false, true)" />
   </main>
 </template>

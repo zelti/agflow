@@ -108,7 +108,7 @@ Menos despliegues, ninguna sesión preguntando "¿despliego?", y nada llega a pr
 
 Antes de cada merge el agente corre `crew wt smoke <n>`: la app del ticket tiene que arrancar y su sitio tiene que responder.
 
-Los merges ocurren en GitHub, así que tu carpeta principal se queda atrás de `develop`. La página del proyecto lo avisa y tiene un botón **Sincronizar** (`crew sync`): trae lo nuevo cuando es seguro, compila y, en Go, reinicia el sitio de develop. El piloto automático lo hace solo al terminar.
+Los merges ocurren en GitHub, así que tu carpeta principal se queda atrás de `develop`. La página del proyecto lo avisa y tiene un botón **Sincronizar** (`crew sync`): trae lo nuevo cuando es seguro, instala, compila y, en Go, reinicia el sitio de develop. En Laravel también ejecuta las migraciones pendientes en tu base local, y te pregunta antes si alguna borra datos. El piloto automático lo hace solo al terminar.
 
 **La página de un ticket.** En el panel, el título de un ticket (y **Ver ticket** en su sesión y en la lista de revisión del piloto) abre lo que pide, su plan y sus comentarios, donde los agentes anotan qué cambió respecto al plan. En un ticket ya fusionado, **Pedir cambios** crea un ticket nuevo con lo que escribas.
 

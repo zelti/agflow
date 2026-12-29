@@ -65,7 +65,7 @@ Detalles importantes:
 
 - **`AGENTS.md`:** el instalador solo escribe dentro de un bloque marcado `<!-- agflow:start -->` … `<!-- agflow:end -->`. Lo que escribiste fuera de las marcas se queda.
 - **`CLAUDE.md`** pasa a ser la línea `@AGENTS.md` (Claude Code la importa) solo si no existe o si ya es esa línea.
-- **Proyectos con Laravel Boost** (`boost.json`): no toca `AGENTS.md`/`CLAUDE.md`. Escribe `.ai/guidelines/agflow.md` y te avisa que corras `php artisan boost:update`, porque Boost es quien genera esos archivos.
+- **Proyectos con Laravel Boost** (`boost.json`): Boost genera `AGENTS.md`, `CLAUDE.md` o `GEMINI.md` a partir de `.ai/guidelines/`. agflow escribe `.ai/guidelines/agflow.md` y la primera vez te avisa que corras `php artisan boost:update`. Desde ahí, cada actualización del kit también pone las reglas nuevas en la sección de agflow de esos archivos, así que basta un PR.
 - **Si ya tenías un `.claude/settings.json` propio**, no se pierde: queda en `.agflow/extra-claude-settings.json` y se combina con el administrado. Lo mismo con `.agents/hooks.json`.
 - **Producción:** ninguno de estos archivos hace falta para que la app funcione. Si el proyecto tiene `.dockerignore`, el instalador agrega un bloque (`# agflow:start` … `# agflow:end`) que los deja fuera de la imagen Docker; si tiene `.gitattributes`, pone la misma lista con `export-ignore`, para los despliegues con `git archive`. Tus líneas fuera del bloque se quedan. Un despliegue que hace `git pull` en el servidor no puede saltarse archivos versionados; están fuera de `public/`, así que la web nunca los sirve.
 - **Plantilla de issues:** con un tablero de GitHub agrega `.github/ISSUE_TEMPLATE/task.yml`, salvo que el proyecto ya tenga plantillas propias.

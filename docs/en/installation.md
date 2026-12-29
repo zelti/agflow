@@ -65,7 +65,7 @@ Things worth knowing:
 
 - **`AGENTS.md`:** the installer only writes inside a block marked `<!-- agflow:start -->` … `<!-- agflow:end -->`. Whatever you wrote outside it stays.
 - **`CLAUDE.md`** becomes the single line `@AGENTS.md` (Claude Code imports it) only if it doesn't exist or already is that line.
-- **Laravel Boost projects** (`boost.json`): it doesn't touch `AGENTS.md`/`CLAUDE.md`. It writes `.ai/guidelines/agflow.md` and tells you to run `php artisan boost:update`, because Boost generates those files.
+- **Laravel Boost projects** (`boost.json`): Boost generates `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` from `.ai/guidelines/`. agflow writes `.ai/guidelines/agflow.md`, and the first time it tells you to run `php artisan boost:update`. After that, every kit update also puts the new rules in agflow's section of those files, so one PR is enough.
 - **If you already had your own `.claude/settings.json`**, nothing is lost: it's kept in `.agflow/extra-claude-settings.json` and merged into the managed one. Same for `.agents/hooks.json`.
 - **Production:** none of these files are needed to run the app. If the project has a `.dockerignore`, the installer adds a block (`# agflow:start` … `# agflow:end`) that leaves them out of the Docker image; if it has a `.gitattributes`, the same list goes there with `export-ignore`, for deploys made with `git archive`. Your own lines outside the block stay. A deploy that does `git pull` on the server can't skip committed files; they are outside `public/`, so the web never serves them.
 - **Issue template:** with a GitHub board it adds `.github/ISSUE_TEMPLATE/task.yml`, unless the project already has templates of its own.
