@@ -148,6 +148,58 @@ describe("autopilot", () => {
     expect(f.calls.slice(4)).toEqual([`review #1 ${second}`, `close ${second}`, "build #1"]);
   });
 
+  test("a ticket that waited for the user and got merged from its session is done, and the run goes on", async () => {
+    const f = fake({ 1: { plan: true }, 2: { plan: true, body: "Depends on #1" } });
+    const pilot = new Autopilot(f.ops);
+    const run = await pilot.start("p", [1, 2], { screens: "end", reserve: RESERVE });
+    const first = item(run, 1).session!;
+    await pilot.sessionEvent(first, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    const since = structuredClone(item(run, 1));
+
+    // Reviewed again by hand: a turn that does not end in the merge changes nothing, and tells nobody again.
+    await pilot.sessionEvent(first, "turn-end");
+    expect(item(run, 1)).toEqual(since);
+    expect(f.notices).toEqual(["needs-you #1"]);
+
+    f.merge(1);
+    await pilot.sessionEvent(first, "turn-end");
+    expect(item(run, 1).state).toBe("merged");
+    expect(f.calls).toEqual(["build #1", `close ${first}`, "build #2"]);
+  });
+
+  test("retry on a ticket merged meanwhile takes it as done, without building it again", async () => {
+    const f = fake({ 1: { plan: true } });
+    const pilot = new Autopilot(f.ops);
+    const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
+    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    f.merge(1);
+    await pilot.act(run.id, 1, "retry");
+    expect(item(run, 1).state).toBe("merged");
+    expect(run.state).toBe("done");
+    expect(f.calls.filter((c) => c.startsWith("build"))).toEqual(["build #1"]);
+    expect(item(run, 1).session).toBeUndefined();
+  });
+
+  test("while the board answers, a second tap or an old end of turn does not undo what the first did", async () => {
+    const f = fake({ 1: { plan: true } });
+    const slow = f.ops.merged;
+    f.ops.merged = async (p) => (await Bun.sleep(5), slow(p));
+    const pilot = new Autopilot(f.ops);
+    const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
+    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    await Promise.all([pilot.act(run.id, 1, "retry"), pilot.act(run.id, 1, "retry")]);
+    expect(f.calls.filter((c) => c === "build #1")).toHaveLength(2); // the first one, and one retry
+    expect(item(run, 1).state).toBe("building");
+
+    const second = item(run, 1).session!;
+    f.setLook([second]);
+    await pilot.sessionEvent(second, "turn-end");
+    expect(item(run, 1).state).toBe("your-look");
+    f.setLook([]);
+    await Promise.all([pilot.sessionEvent(second, "turn-end"), pilot.act(run.id, 1, "later")]);
+    expect(item(run, 1).state).toBe("building");
+  });
+
   test("sensitive or high risk: planned, then waits for the user's OK to build", async () => {
     const f = fake({ 1: { plan: true, estimate: { size: "M", risk: "high", areas: [], files: 3, sensitive: false } as Estimate } });
     const pilot = new Autopilot(f.ops);

@@ -249,6 +249,17 @@ export class Autopilot {
       item.approved = true;
     } else if (action === "retry") {
       if (item.state !== "waiting") throw new Error(`#${ticket} is not waiting for you`);
+      // Merged by hand meanwhile: done, not to be built again.
+      const merged = (await this.ops.merged(run.project)).includes(ticket);
+      // Asking the board takes seconds: a second tap, or the session's own end, may have got here first.
+      if (item.state !== "waiting") return run;
+      if (merged) {
+        this.set(item, "merged");
+        await this.letGo(item);
+        this.save(run);
+        await this.advance(id);
+        return run;
+      }
       // Only the review failed, not the work: the same worker's PR is reviewed again. A review that asked for changes needs a worker.
       if (item.reason === "no-review" && item.session) item.reviewAgain = true;
       else await this.letGo(item);
@@ -289,11 +300,18 @@ export class Autopilot {
     const found = this.bySession(sessionId);
     if (!found) return;
     const { run, item } = found;
-    if (item.state !== "building" && item.state !== "your-look") return;
-    if ((await this.ops.merged(run.project)).includes(item.ticket)) {
+    // One that waits for the user can still be merged by its worker, when the user went on with it by hand.
+    if (item.state !== "building" && item.state !== "your-look" && item.state !== "waiting") return;
+    const before = item.state;
+    const merged = (await this.ops.merged(run.project)).includes(item.ticket);
+    // Asking the board takes seconds: the user may have moved the ticket on meanwhile, and this end is old news.
+    if (item.session !== sessionId) return;
+    if (merged) {
       this.set(item, "merged");
       delete item.session;
       void this.ops.close(sessionId).catch(() => {});
+    } else if (before === "waiting" || item.state !== before) {
+      return;
     } else if (what === "turn-end" && this.ops.waitsForLook(sessionId)) {
       this.set(item, "your-look");
       this.tell(run, "look", item);
