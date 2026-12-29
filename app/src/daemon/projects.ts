@@ -1,4 +1,4 @@
-import { confValuesFromJson } from "../shared/conf-json.ts";
+import { confValuesFromJson, withCurrentKeys } from "../shared/conf-json.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
@@ -29,7 +29,7 @@ function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
 
 /** The conf's KEY=value pairs, from .agflow.json or from a bash-style .agflow.conf (never executed). */
 export function readConfText(path: string, content: string): Record<string, string> {
-  return path.endsWith(".json") ? confValuesFromJson(content) : parseAgentsFlowConf(content);
+  return path.endsWith(".json") ? confValuesFromJson(content) : withCurrentKeys(parseAgentsFlowConf(content));
 }
 
 /**
@@ -185,8 +185,8 @@ export class FileProjectRegistry implements ProjectRegistry {
 
     const conf = readConfText(confPath, confText);
     const board = conf["BOARD"]?.trim() || "local";
-    // install.sh writes ADAPTER=...; accept STACK=... as fallback if present.
-    const stack = conf["ADAPTER"]?.trim() || conf["STACK"]?.trim() || undefined;
+    // install.sh writes STACK_ADAPTER (ADAPTER before 2.14); accept STACK=... as fallback if present.
+    const stack = conf["STACK_ADAPTER"]?.trim() || conf["STACK"]?.trim() || undefined;
 
     const projectName = (name ?? basename(mainCheckout)).trim();
     if (!projectName || projectName.includes("/") || projectName.includes("\\")) {

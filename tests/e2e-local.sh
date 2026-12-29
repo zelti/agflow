@@ -262,7 +262,7 @@ expect "a conf redefining board functions is refused" yes "$(grep -q "redefines 
 printf 'ADAPTER=broken\nBOARD=local\n' > "$WORK/bad-adapter.conf"
 msg="$(cd "$V" && AF_CONF="$WORK/bad-adapter.conf" .agflow/crew wt url 1 2>&1)"
 expect "unknown adapter fails" 1 $?
-expect "unknown adapter: clear message" yes "$(grep -q "agflow: adapter 'broken' not found (adapters: laravel-phpdevforge, node)" <<< "$msg" && echo yes)"
+expect "unknown adapter: clear message" yes "$(grep -q "agflow: adapter 'broken' not found (adapters: laravel-phpdevforge, node, go-phpdevforge)" <<< "$msg" && echo yes)"
 printf 'ADAPTER=node\nBOARD=local\naf_test() { make test; }\n' > "$WORK/af-override.conf"
 msg="$(cd "$V" && AF_CONF="$WORK/af-override.conf" .agflow/crew wt url 1 2>&1)"
 expect "a conf redefining adapter functions is told to use TEST_CMD…" yes "$(grep -q "redefines adapter functions (af_test).*TEST_CMD" <<< "$msg" && echo yes)"

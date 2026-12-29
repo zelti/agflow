@@ -2,7 +2,7 @@
 
 A board adapter tells agflow where tickets live. Since kit 2.4 boards are TypeScript classes in the agflow binary (`app/src/kit/boards/`): `crew ticket …` forwards to `agflow crew ticket …`, which loads the project's `.agflow.json` and picks the board named by `BOARD` from the registry in `boards/index.ts`. A conf that still redefines `bd_*` functions is refused with a clear message.
 
-The board is independent of the stack, and of the **code host** (PRs, CI, merges), which is GitHub through `gh` (`app/src/kit/host.ts` for tickets; `host_pr_*` in `core/lib.sh` for the scripts still in bash).
+The board is independent of the stack, and of the **code host** (PRs, CI, merges), which has its own **repository adapter**: `app/src/kit/host.ts`, today GitHub through `gh` (see [reference.md](reference.md)).
 
 Shipped boards:
 
@@ -59,4 +59,4 @@ Rules:
 
 **Jira.** Same shape with the REST API (`jira` CLI or `curl` with a token from the user's environment, never from the repo): transitions instead of status updates (discover transition IDs per project and cache them), labels for owner/blocked/in-develop, numeric part of the key as `n`. `released` must transition to Done: Jira doesn't read `Closes #n`.
 
-**GitLab issues.** Nearly `github-issues` with `glab issue …`; scoped labels (`state::in-progress`) make the state mutually exclusive. A GitLab board pairs naturally with a GitLab code host: replace the `host_pr_*` functions in `core/lib.sh` with `glab mr …` equivalents (that host swap is the part v1 doesn't abstract further).
+**GitLab issues.** Nearly `github-issues` with `glab issue …`; scoped labels (`state::in-progress`) make the state mutually exclusive. A GitLab board pairs naturally with a GitLab code host: a second file with the functions of `app/src/kit/host.ts` on `glab mr …`, and a conf key to pick it.

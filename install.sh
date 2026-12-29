@@ -8,7 +8,7 @@
 # exactly like update.sh. If the conf already exists, it is reused and nothing is asked.
 #
 # Answers can come from the environment instead of the prompts: REPO, BOARD, BOARD_PROJECT,
-# ADAPTER, SITE_NAME, INTEGRATION_BRANCH, RELEASE_BRANCH. With --yes, missing answers take their
+# STACK_ADAPTER, SITE_NAME, INTEGRATION_BRANCH, RELEASE_BRANCH. With --yes, missing answers take their
 # default. --dry-run prints what would be written and writes nothing.
 set -euo pipefail
 

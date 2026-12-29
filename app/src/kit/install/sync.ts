@@ -1,6 +1,6 @@
 // Syncs agflow's managed files into a project. Replaces installer/sync.sh (zero python3).
 
-import { CONF_JSON, renderConfJson } from "../../shared/conf-json.ts";
+import { CONF_JSON, renameAdapterKey, renderConfJson } from "../../shared/conf-json.ts";
 import { STACKS, stackFor } from "../stacks/index.ts";
 import { boardFor, BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
@@ -224,7 +224,13 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     if (!dryRun) confPath = join(projectPath, CONF_JSON);
     note(`agflow 2.8 keeps the project's conf as JSON: .agflow.conf is now ${CONF_JSON}, with the same values. Edit that file from now on.`);
   }
-  const adapter = conf.get("ADAPTER");
+  // 2.14: "adapter" is now "stackAdapter" (there are board and repository adapters too).
+  if (confPath === join(projectPath, CONF_JSON) && existsSync(confPath)) {
+    const text = readFileSync(confPath, "utf8");
+    const renamed = renameAdapterKey(text);
+    if (renamed !== text) put(CONF_JSON, renamed);
+  }
+  const adapter = conf.get("STACK_ADAPTER");
   const board = conf.get("BOARD");
   const agentSetup = conf.get("AGENT_SETUP");
   const agentNames = conf
@@ -234,7 +240,7 @@ export function syncProject(projectInput: string, options: SyncOptions = {}): Sy
     .filter(Boolean);
 
   if (!(adapter in STACKS)) {
-    throw new Error(`Unknown adapter '${adapter}' (adapters: ${Object.keys(STACKS).join(", ")}).`);
+    throw new Error(`Unknown stack adapter '${adapter}' (stack adapters: ${Object.keys(STACKS).join(", ")}).`);
   }
   if (!(board in BOARDS)) {
     throw new Error(`Unknown board '${board}' (boards: ${Object.keys(BOARDS).join(", ")}).`);

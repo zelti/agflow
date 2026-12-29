@@ -1,7 +1,7 @@
 // Installs agflow in a project (creates .agflow.json if missing, installs the global kit, and syncs).
 // Replaces install.sh's logic (zero python3).
 
-import { CONF_JSON, renderConfJson } from "../../shared/conf-json.ts";
+import { CONF_JSON, renderConfJson, withCurrentKeys } from "../../shared/conf-json.ts";
 import { STACKS } from "../stacks/index.ts";
 import { BOARDS } from "../boards/index.ts";
 import { spawnSync } from "node:child_process";
@@ -28,7 +28,7 @@ writes .agflow.json (owned by the project afterwards). Then it writes every mana
 exactly like update.sh. If the conf already exists, it is reused and nothing is asked.
 
 Answers can come from the environment instead of the prompts: REPO, BOARD, BOARD_PROJECT,
-ADAPTER, SITE_NAME, INTEGRATION_BRANCH, RELEASE_BRANCH. With --yes, missing answers take their
+STACK_ADAPTER, SITE_NAME, INTEGRATION_BRANCH, RELEASE_BRANCH. With --yes, missing answers take their
 default. --dry-run prints what would be written and writes nothing.`;
 
 function gitOutput(cwd: string, args: string[]): string | undefined {
@@ -126,7 +126,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
 
   const interactive = !yes && canReadTty();
   const ask = (key: string, question: string, defaultVal: string, choices?: string[]): string => {
-    const fromEnv = env[key];
+    const fromEnv = withCurrentKeys({ ...env } as Record<string, string>)[key];
     let answer: string;
     if (fromEnv !== undefined && fromEnv !== "") {
       answer = fromEnv;
@@ -166,7 +166,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
     throw new Error(`The ${board} board needs REPO.`);
   }
   const adapters = Object.keys(STACKS);
-  const adapter = ask("ADAPTER", "Stack adapter", defaultAdapter, adapters);
+  const adapter = ask("STACK_ADAPTER", "Stack adapter", defaultAdapter, adapters);
   const siteName = ask("SITE_NAME", "Site name (worktree sites are <name>-t<n>)", basename(mainFolder));
   const integrationBranch = ask("INTEGRATION_BRANCH", "Integration branch", "develop");
   const releaseBranch = ask("RELEASE_BRANCH", "Release branch", "main");
@@ -176,7 +176,7 @@ export function initProject(projectInput: string, options: InitOptions = {}): nu
     REPO: repo,
     BOARD: board,
     ...(boardProject ? { BOARD_PROJECT: boardProject } : {}),
-    ADAPTER: adapter,
+    STACK_ADAPTER: adapter,
     SITE_NAME: siteName,
     INTEGRATION_BRANCH: integrationBranch,
     RELEASE_BRANCH: releaseBranch,

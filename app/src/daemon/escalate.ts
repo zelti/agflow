@@ -4,6 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { findPr } from "../kit/host.ts";
 import { suggest, sameVendorPools, type Estimate, type Suggestion } from "../shared/balancer.ts";
 import type { QuotaSnapshot, SessionInfo } from "../shared/types.ts";
 
@@ -41,14 +42,13 @@ export function parseBoardSummary(stdout: string): { blocked: number[]; ready: n
   return out;
 }
 
-/** The open PR of the worktree's branch, through gh; undefined without a GitHub repo or gh. */
+/** The open PR of the worktree's branch; undefined without a repo, or when the host does not answer. */
 export async function openPrOf(cwd: string, repo: string): Promise<string | undefined> {
   if (!repo) return undefined;
   try {
     const branch = (await run("git", ["-C", cwd, "branch", "--show-current"])).stdout.trim();
     if (!branch) return undefined;
-    const { stdout } = await run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"]);
-    return stdout.trim() || undefined;
+    return await findPr({ cwd, repo }, branch);
   } catch {
     return undefined;
   }

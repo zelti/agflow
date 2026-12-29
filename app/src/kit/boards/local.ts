@@ -163,6 +163,11 @@ export class LocalBoard implements Board {
     return this.lines((t) => t.state === "in-develop");
   }
 
+  /** Not "#n": on the host that would point at an issue or PR of its own. */
+  prRef(n: string): string {
+    return `Ticket ${n} (local board)`;
+  }
+
   releaseRefs(numbers: string[]): string[] {
     return this.withBoard((b) => numbers.map((n) => `- #${n} ${LocalBoard.get(b, n).title} (local board)`));
   }

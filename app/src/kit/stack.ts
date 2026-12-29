@@ -1,5 +1,5 @@
 // The stack adapter: how to set up, test, build and serve one worktree. The adapters are classes
-// in stacks/ (kit 2.7; before, adapters/<ADAPTER>.sh); worktree.ts and check.ts only see Stack.
+// in stacks/ (kit 2.7; before, adapters/<name>.sh); worktree.ts and check.ts only see Stack.
 
 import type { AfterSync, Migrated } from "../shared/sync.ts";
 

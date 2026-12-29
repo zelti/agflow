@@ -16,7 +16,6 @@ import { installedKit, kitConf, kitVersion, projectKit } from "../shared/kit.ts"
 import { readConfText } from "./projects.ts";
 import { chooseModel, loadConfig, updateConfig } from "./config.ts";
 import {
-  commentOnPr,
   describe as describeChoice,
   fixPrompt,
   mergePrompt,
@@ -36,6 +35,7 @@ import type { Session } from "./session.ts";
 import { DONE_STATES, Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
 import type { AutopilotNotice } from "../shared/autopilot.ts";
 import type { SyncResult } from "../shared/sync.ts";
+import { commentPr } from "../kit/host.ts";
 import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
 
 z.config({ jitless: true });
@@ -290,7 +290,7 @@ export function createApp(deps: ServerDeps): Hono {
       tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review by ${by} gave no answer. Tell the user.`);
       return;
     }
-    await commentOnPr(info.cwd, pr, `**Review by ${by}** (agflow, round ${round} of ${max})\n\n${reply}`).catch((error: unknown) =>
+    await commentPr({ cwd: info.cwd, repo: "" }, pr, `**Review by ${by}** (agflow, round ${round} of ${max})\n\n${reply}`).catch((error: unknown) =>
       session.emit({ type: "agent-text", text: `\n\n[agflow: could not post the review on the PR: ${error instanceof Error ? error.message : String(error)}]\n\n` }),
     );
     const verdict = parseVerdict(reply);

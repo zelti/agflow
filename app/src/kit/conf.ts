@@ -5,7 +5,7 @@
 // by bash in a clean environment and every variable it sets is listed, with the functions it
 // defines. That costs one bash start (a few ms) and reads the conf exactly as bash does.
 
-import { CONF_JSON, confValuesFromJson } from "../shared/conf-json.ts";
+import { CONF_JSON, confValuesFromJson, withCurrentKeys } from "../shared/conf-json.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 export const CONF_DEFAULTS: Readonly<Record<string, string>> = {
   REPO: "",
   BOARD: "local",
-  ADAPTER: "node",
+  STACK_ADAPTER: "node",
   AGENTS: "claude antigravity",
   AGENT_SETUP: "global",
   INTEGRATION_BRANCH: "develop",
@@ -71,7 +71,7 @@ export function loadConf(root: string = projectRoot(), env: NodeJS.ProcessEnv = 
   const path =
     env.AF_CONF ?? [join(root, CONF_JSON), join(root, ".agflow.conf"), join(root, ".agents-flow.conf")].find((p) => existsSync(p));
   const values: Record<string, string> = { ...CONF_DEFAULTS, SITE_NAME: root.split("/").pop() ?? "" };
-  const own: Record<string, string> = {};
+  let own: Record<string, string> = {};
   let functions: string[] = [];
   if (path?.endsWith(".json") && existsSync(path)) {
     try {
@@ -93,6 +93,7 @@ export function loadConf(root: string = projectRoot(), env: NodeJS.ProcessEnv = 
     }
     if (end >= 0) functions = res.stdout.slice(end + 2).split("\n").map((s) => s.trim()).filter(Boolean);
   }
+  own = withCurrentKeys(own);
   Object.assign(values, own);
   return { root, ...(path ? { path } : {}), values, own, functions, get: (key) => values[key] ?? "" };
 }

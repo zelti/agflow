@@ -103,6 +103,9 @@ Normally **nobody calls it by hand**: the stop hook runs it every time the agent
 
 | Command | What it does |
 |---|---|
+| `crew pr open 12 --title '…' --body '…'` | pushes the ticket's branch and opens its PR against `develop`, with the line that ties it to the ticket (`Closes #12` on a GitHub board). If the PR is already open, it only pushes and prints its address |
+| `crew pr checks 12 [--wait]` | how the PR's CI is going: `pass`, `fail`, `pending` or `none`. `--wait` waits for the end. Exits 0, 1 on fail, 8 while pending |
+| `crew pr merge 12` | merges the PR into `develop` as one commit and deletes its branch on the host. It refuses while the CI runs or failed, when the PR goes into another branch, or when the worktree has commits the PR lacks |
 | `crew sync [--rebuild] [--allow-data-loss]` | brings the main folder up to date with `origin/develop` after merges (fast-forward only: it refuses on another branch, with uncommitted changes or with local commits), then lets the adapter install and build. **Go:** restarts the develop site, `https://<site>.phpforge.dev`. **Laravel:** runs the pending migrations, only on a local database. If one deletes a table, a column or rows, or cannot be read, it runs none and lists them: `--allow-data-loss` runs them, and the panel asks you first. `--rebuild` does the adapter's part even with nothing new. The panel's **Sync** button runs it, and so does the autopilot when a run ends |
 | `crew version` | installed version |
 | `crew help`, `crew ticket help`, `crew wt help` | help |
@@ -123,7 +126,7 @@ ticket comment 12 "**Plan** …"           plan on the ticket (sensitive: block 
 cd .worktrees/t12                        into the room
   …code, wt test 12, commits…
   (when finishing, the hook runs check 12 by itself)
-gh pr create --base develop              open the PR
+pr open 12 --title '…' --body '…'   open the PR
   …green CI, merge into develop…
 ticket done 12                           marked "in develop"
 ticket finish 12                         room removed

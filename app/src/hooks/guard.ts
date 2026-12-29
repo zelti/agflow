@@ -55,6 +55,7 @@ const READ_ONLY_COMMANDS = new Set([
 const READ_ONLY_CREW: Record<string, ReadonlySet<string>> = {
   ticket: new Set(["board", "available", "mine", "show", "pending", "whoami", "help"]),
   wt: new Set(["list", "url", "help"]),
+  pr: new Set(["checks", "help"]),
 };
 
 // Redirections that only drop or merge output; anything else (> file, <, here-docs) may write.

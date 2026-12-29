@@ -12,6 +12,7 @@ import {
   updateGitignore,
   updateHashBlock,
 } from "../src/kit/install/files.ts";
+import { loadConf } from "../src/kit/conf.ts";
 import { runGlobalKit } from "../src/kit/install/global.ts";
 import { syncProject } from "../src/kit/install/sync.ts";
 
@@ -194,6 +195,18 @@ describe("syncProject and in-process checkProjectUpdate", () => {
     const after = await checkProjectUpdate(repoDir, { kitSrc: REPO_ROOT });
     expect(after.status).toBe("up-to-date");
     expect(after.output).toBe("Up to date.");
+  });
+
+  test("2.14: the stack adapter's key gets its new name, the rest of the conf as it was", () => {
+    rmSync(join(repoDir, ".agflow.conf"));
+    const conf = (key: string) => `{\n    "board": "local",\n  "${key}" : "go-phpdevforge", "siteName": "adapter"\n}\n`;
+    writeFileSync(join(repoDir, ".agflow.json"), conf("adapter"));
+    expect(syncProject(repoDir, { kitSrc: REPO_ROOT, check: true }).lines.join("\n")).toContain("would update  .agflow.json");
+    expect(loadConf(repoDir).get("STACK_ADAPTER")).toBe("go-phpdevforge"); // read under either name
+    expect(syncProject(repoDir, { kitSrc: REPO_ROOT }).exitCode).toBe(0);
+    expect(readFileSync(join(repoDir, ".agflow.json"), "utf8")).toBe(conf("stackAdapter"));
+    expect(loadConf(repoDir).get("STACK_ADAPTER")).toBe("go-phpdevforge");
+    expect(syncProject(repoDir, { kitSrc: REPO_ROOT, check: true }).exitCode).toBe(0);
   });
 
   test("updates agflow's section in the files Laravel Boost generated, without boost:update", () => {

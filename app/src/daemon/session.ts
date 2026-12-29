@@ -70,13 +70,31 @@ export function agflowLaunch(command: string): boolean {
 }
 
 /**
+ * The words of one shell command where every character stands for itself: plain ones, and quoted text ('…', or "…"
+ * without $, `, \\ or !). Undefined for anything else, a line break outside quotes included: that is another command.
+ */
+export function plainWords(command: string): string[] | undefined {
+  const words: string[] = [];
+  let rest = command;
+  while (rest) {
+    const word = /^(?:[\w./=:,@+-]|'[^']*'|"[^"$`\\!]*")+/.exec(rest)?.[0];
+    if (!word) return undefined;
+    words.push(word.replace(/'([^']*)'|"([^"]*)"/g, (_, a?: string, b?: string) => a ?? b ?? ""));
+    const gap = /^(?:[ \t]+|$)/.exec(rest.slice(word.length));
+    if (!gap) return undefined;
+    rest = rest.slice(word.length + gap[0].length);
+  }
+  return words;
+}
+
+/**
  * Whether a worker's command matches one of the allow rules (config.json "allow.worker"; see
  * DEFAULT_WORKER_ALLOW). `root` is the project's main folder, `ticket` the worker's ticket. Shell
- * operators, quotes, globs and options that run another program never pass.
+ * operators, a second line, globs, text the shell would expand and options that run another program never pass.
  */
 export function kitStep(command: string, root: string, ticket: number, rules: readonly string[] = DEFAULT_WORKER_ALLOW): boolean {
-  const words = command.trim().split(/\s+/);
-  if (!words.every((w) => /^[\w./=:,@+-]+$/.test(w))) return false;
+  const words = plainWords(command.trim());
+  if (!words) return false;
   if (words.some((w) => /^--?(exec|toolexec)\b/.test(w))) return false;
   const fits = (rule: string, word: string | undefined): boolean => {
     if (word === undefined) return false;

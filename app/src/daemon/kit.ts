@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { kitRoot } from "../cli/kit.ts";
+import { autoMergePr, openPr } from "../kit/host.ts";
 import { syncProject } from "../kit/install/sync.ts";
 import {
   compareVersions,
@@ -63,7 +64,7 @@ export function pendingChanges(output: string): string[] {
 export interface KitOpOptions {
   /** Override the agflow checkout directory (also reads AGFLOW_KIT_SRC / AGFLOW_SRC). */
   kitSrc?: string;
-  /** Skip `gh pr merge --auto --squash` after opening the PR. */
+  /** Do not ask for the automatic merge after opening the PR. */
   noMerge?: boolean;
   /** Override environment variables for child processes (used in tests). */
   env?: NodeJS.ProcessEnv;
@@ -239,16 +240,6 @@ async function pickUniqueBranchAndWorktree(
   throw new Error(`Could not find a free branch/worktree name for ${baseBranch}`);
 }
 
-function extractPrUrl(stdout: string): string | undefined {
-  const match = /https?:\/\/\S+/.exec(stdout);
-  if (match?.[0]) return match[0];
-  const lines = stdout
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return lines.at(-1);
-}
-
 /**
  * Updates a project's kit via a disposable worktree and opens a PR targeting its integration branch.
  * Leaves the main checkout untouched and always cleans up the worktree before returning.
@@ -390,41 +381,23 @@ export async function updateProjectKit(
     }
 
     const prBody = updateNotes || `Update agflow kit to ${version}.`;
-    const prArgs = [
-      "pr",
-      "create",
-      "--base",
-      integration,
-      "--head",
-      branch,
-      "--title",
-      `agflow kit ${version}`,
-      "--body",
-      prBody,
-      ...(repo ? ["--repo", repo] : []),
-    ];
-    const pr = await runCmd("gh", prArgs, { cwd: worktreePath, env, timeout: 60_000 });
-    if (pr.exitCode !== 0) {
+    const at = { cwd: worktreePath, repo, env };
+    let url: string;
+    try {
+      url = await openPr(at, { base: integration, head: branch, title: `agflow kit ${version}`, body: prBody });
+    } catch (err) {
       return {
         project: project.name,
         status: "error",
-        message: `gh pr create failed: ${pr.stderr.trim() || pr.stdout.trim()}`,
+        message: `could not open the PR: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
-
-    const url = extractPrUrl(pr.stdout);
-    let merge: "auto" | "manual" = "manual";
-
-    if (!options.noMerge && url) {
-      const mergeArgs = ["pr", "merge", "--auto", "--squash", url, ...(repo ? ["--repo", repo] : [])];
-      const res = await runCmd("gh", mergeArgs, { cwd: worktreePath, env, timeout: 30_000 });
-      if (res.exitCode === 0) merge = "auto";
-    }
+    const merge = !options.noMerge && (await autoMergePr(at, url)) ? "auto" : "manual";
 
     return {
       project: project.name,
       status: "pr",
-      ...(url ? { url } : {}),
+      url,
       ...(files.length ? { files } : {}),
       merge,
     };

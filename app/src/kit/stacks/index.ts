@@ -11,9 +11,9 @@ export const STACKS: Record<string, (conf: KitConf, env: NodeJS.ProcessEnv) => S
   "go-phpdevforge": (conf, env) => new GoDevForgeStack(conf, env),
 };
 
-/** The project's stack adapter (ADAPTER in .agflow.conf). */
+/** The project's stack adapter (stackAdapter in .agflow.json). */
 export function stackFor(conf: KitConf, env: NodeJS.ProcessEnv = process.env): Stack {
-  const name = conf.get("ADAPTER");
+  const name = conf.get("STACK_ADAPTER");
   const make = STACKS[name];
   if (!make) throw new KitError(`agflow: adapter '${name}' not found (adapters: ${Object.keys(STACKS).join(", ")}).`);
   const overrides = conf.functions.filter((f) => f.startsWith("af_"));

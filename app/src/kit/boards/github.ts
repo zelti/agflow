@@ -143,6 +143,10 @@ export class GitHubIssuesBoard implements Board {
     return this.listLabel(this.ready);
   }
 
+  prRef(n: string): string {
+    return `Closes #${n}`;
+  }
+
   releaseRefs(numbers: string[]): string[] {
     return numbers.map((n) => {
       const { title } = JSON.parse(gh(["issue", "view", n, "--repo", this.repo, "--json", "title"])) as { title: string };

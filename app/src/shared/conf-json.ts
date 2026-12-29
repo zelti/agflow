@@ -1,7 +1,7 @@
 // The project's conf as JSON (.agflow.json, kit 2.8), and its mapping to the kit's KEY=value names.
 // Pure (no Node imports): the daemon, the hooks and the kit all read it.
 //
-//   { "repo": "owner/name", "board": "github-projects", "boardProject": 4, "adapter": "node",
+//   { "repo": "owner/name", "board": "github-projects", "boardProject": 4, "stackAdapter": "node",
 //     "agents": ["claude", "antigravity"],
 //     "labels": { "agentPrefix": "agent:", "blocked": "blocked", "ready": "in-develop", "inProgress": "in-progress" },
 //     "commands": { "install": "…", "build": "…", "test": "…", "formatCheck": "…", "formatFix": "…" } }
@@ -20,9 +20,21 @@ const NUMBERS = new Set(["BOARD_PROJECT", "NODE_BASE_PORT", "GO_BASE_PORT", "TAK
 
 /** How a written conf is ordered: these first, then the rest as they come. */
 const ORDER = [
-  "REPO", "BOARD", "BOARD_PROJECT", "BOARD_OWNER", "ADAPTER", "SITE_NAME",
+  "REPO", "BOARD", "BOARD_PROJECT", "BOARD_OWNER", "STACK_ADAPTER", "SITE_NAME",
   "INTEGRATION_BRANCH", "RELEASE_BRANCH", "REMOTE", "AGENTS", "AGENT_SETUP",
 ];
+
+/** Before 2.14 the stack adapter's key was plain ADAPTER ("adapter"): still read, under its name of today. */
+export function withCurrentKeys(values: Record<string, string>): Record<string, string> {
+  const { ADAPTER, ...rest } = values;
+  return ADAPTER === undefined ? values : { STACK_ADAPTER: ADAPTER, ...rest };
+}
+
+/** The JSON conf's text with that key renamed and the rest as the user wrote it. */
+export function renameAdapterKey(text: string): string {
+  const data = JSON.parse(text) as Record<string, unknown>;
+  return "adapter" in data && !("stackAdapter" in data) ? text.replace(/"adapter"(?=\s*:)/, '"stackAdapter"') : text;
+}
 
 const scalar = (value: unknown): string => (value === null || value === undefined ? "" : String(value));
 
@@ -44,7 +56,7 @@ export function confValuesFromJson(text: string): Record<string, string> {
       values[camelToKey(name)] = scalar(value);
     }
   }
-  return values;
+  return withCurrentKeys(values);
 }
 
 /** The JSON conf for KEY=value pairs (what a .agflow.conf set), keys in a stable order. */

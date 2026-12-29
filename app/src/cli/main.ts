@@ -74,7 +74,7 @@ async function main(argv: string[]): Promise<void> {
   // The kit's TypeScript commands (crew ticket …), forwarded by the project's .agflow/crew.
   if (argv[0] === "crew") {
     const { runCrew } = await import("../kit/crew.ts");
-    process.exit(runCrew(argv.slice(1)));
+    process.exit(await runCrew(argv.slice(1)));
   }
   // Kit installer commands (sync, init, global): run directly without the daemon.
   if (argv[0] === "kit" && (argv[1] === "sync" || argv[1] === "init" || argv[1] === "global")) {

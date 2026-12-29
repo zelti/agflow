@@ -51,7 +51,7 @@ If neither is known, commands that need a session ask for it explicitly.
   "repo": "owner/name",
   "board": "github-projects",
   "boardProject": 4,
-  "adapter": "laravel-phpdevforge",
+  "stackAdapter": "laravel-phpdevforge",
   "siteName": "shop",
   "integrationBranch": "develop",
   "releaseBranch": "main",
@@ -68,7 +68,7 @@ If neither is known, commands that need a session ask for it explicitly.
 | `boardProject` | `BOARD_PROJECT` | — | Project number (`github-projects`) |
 | `boardOwner` | `BOARD_OWNER` | owner of `repo` | Project owner (`github-projects`) |
 | `boardStatusField`, `boardStatusTodo`, `boardStatusInProgress` | `BOARD_STATUS_*` | `Status`, `Todo`, `In Progress` | Project field and option names (`github-projects`) |
-| `adapter` | `ADAPTER` | `node` (`laravel-phpdevforge` with `artisan`, `go-phpdevforge` with `go.mod`) | `laravel-phpdevforge`, `node`, `go-phpdevforge` |
+| `stackAdapter` (`adapter` before 2.14, still read) | `STACK_ADAPTER` | `node` (`laravel-phpdevforge` with `artisan`, `go-phpdevforge` with `go.mod`) | `laravel-phpdevforge`, `node`, `go-phpdevforge` |
 | `agents` | `AGENTS` | `["claude", "antigravity"]` | the agents the project uses (see [agents.md](agents.md)) |
 | `agentSetup` | `AGENT_SETUP` | `global` | `global`: agflow's skills and hooks come from your user config (`install-kit.sh` puts them in `~/.claude/` and `~/.gemini/config/`), so kit updates need no pull request in the project, and someone who clones the repository without agflow is not affected. `project`: they are written into the project, so they run wherever it is cloned (who works on it then needs agflow installed) |
 | `siteName` | `SITE_NAME` | folder name | worktree sites are `<siteName>-t<n>` |
@@ -89,6 +89,7 @@ If neither is known, commands that need a session ask for it explicitly.
 ## Contracts
 
 - Stack adapters (the `Stack` interface, and the step commands a project can replace: `INSTALL_CMD`, `BUILD_CMD`, `TEST_CMD`, `FORMAT_CHECK_CMD`, `FORMAT_FIX_CMD`): [adapters.md](adapters.md).
+- Repository adapter (where the code and its PRs live): `app/src/kit/host.ts`, the only file that calls `gh` for pull requests. `openPr`, `findPr`, `prBase`, `prState`, `commentPr`, `mergePr`, `autoMergePr` and the list of open PRs; a PR is known by its URL and its CI is `none`, `pending`, `pass` or `fail`. Today GitHub is the only one, so there is no key to pick it: the second host brings its own file with the same functions, and the key.
 - Board adapters (the `Board` interface: `available`, `take`, `done`, `summary`…), and how Linear, Jira or GitLab would plug in: [boards.md](boards.md).
 
 ## Hooks

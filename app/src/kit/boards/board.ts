@@ -22,6 +22,8 @@ export interface Board {
   done(n: string, session: string): void;
   /** Tickets in the integration branch, not yet published. */
   pending(): TicketLines;
+  /** The line of a ticket's PR that ties it to the ticket. */
+  prRef(n: string): string;
   /** Lines for the release PR's body, one per ticket. */
   releaseRefs(numbers: string[]): string[];
   /** After the release PR is merged: close them. */

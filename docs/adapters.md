@@ -1,6 +1,6 @@
 # Writing a stack adapter
 
-A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. Since kit 2.7 it is a TypeScript class in the agflow binary (`app/src/kit/stacks/`), picked by `ADAPTER` in the project's `.agflow.conf` from the registry in `stacks/index.ts`.
+A stack adapter tells agflow how to set up, test, format, build and serve **one worktree** of a project built with a given stack. Since kit 2.7 it is a TypeScript class in the agflow binary (`app/src/kit/stacks/`), picked by `stackAdapter` in the project's `.agflow.json` (plain `adapter` before 2.14) from the registry in `stacks/index.ts`.
 
 Shipped adapters:
 

@@ -3,6 +3,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { prBase } from "../kit/host.ts";
 import { suggest, sameVendorPools, type Estimate, type Suggestion } from "../shared/balancer.ts";
 import { AGENTS, modelLabel } from "../shared/agents.ts";
 import type { AgentKind, ModelChoice, QuotaSnapshot, SessionInfo } from "../shared/types.ts";
@@ -45,17 +46,13 @@ export function describe(choice: Pick<ModelChoice, "agent" | "model" | "effort">
 /** The commit the PR's diff starts from, so the reviewer can run `git diff <base> HEAD` (read-only sessions may). */
 export async function prDiffBase(cwd: string, pr: string): Promise<string | undefined> {
   try {
-    const baseRef = (await run("gh", ["pr", "view", pr, "--json", "baseRefName", "--jq", ".baseRefName"], { cwd })).stdout.trim();
+    const baseRef = await prBase({ cwd, repo: "" }, pr);
     if (!baseRef) return undefined;
     await run("git", ["-C", cwd, "fetch", "-q", "origin", baseRef]).catch(() => {});
     return (await run("git", ["-C", cwd, "merge-base", "HEAD", `origin/${baseRef}`])).stdout.trim() || undefined;
   } catch {
     return undefined;
   }
-}
-
-export async function commentOnPr(cwd: string, pr: string, body: string): Promise<void> {
-  await run("gh", ["pr", "comment", pr, "--body", body], { cwd });
 }
 
 export function reviewPrompt(worker: SessionInfo, pr: string, base: string | undefined, round: number, max: number): string {

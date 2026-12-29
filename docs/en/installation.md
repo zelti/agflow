@@ -39,7 +39,7 @@ The first time it asks a few questions, most with a guessed answer:
 
 The answers are saved in **`.agflow.json`**. From then on that file belongs to the project: the installer never touches it again (one exception: the 2.8 update converts an older `.agflow.conf` into this JSON, with the same values). To change an answer, edit it by hand.
 
-The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PROJECT`, `ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). With `--yes`, it takes the default for everything else and asks nothing.
+The answers can also come from environment variables (`REPO`, `BOARD`, `BOARD_PROJECT`, `STACK_ADAPTER`, `SITE_NAME`, `INTEGRATION_BRANCH`, `RELEASE_BRANCH`). With `--yes`, it takes the default for everything else and asks nothing.
 
 ### 4. What it writes into the project
 

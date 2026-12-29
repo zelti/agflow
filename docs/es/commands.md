@@ -103,6 +103,9 @@ Normalmente **nadie lo llama a mano**: el hook al terminar lo ejecuta cada vez q
 
 | Comando | Qué hace |
 |---|---|
+| `crew pr open 12 --title '…' --body '…'` | sube la rama del ticket y abre su PR hacia `develop`, con la línea que lo une al ticket (`Closes #12` en un tablero de GitHub). Si el PR ya está abierto, solo sube los commits y muestra su dirección |
+| `crew pr checks 12 [--wait]` | cómo va el CI del PR: `pass`, `fail`, `pending` o `none`. `--wait` espera a que termine. Sale con 0, con 1 si falló y con 8 si sigue corriendo |
+| `crew pr merge 12` | junta el PR en `develop` como un solo commit y borra su rama en el host. Se niega si el CI sigue corriendo o falló, si el PR va a otra rama, o si el worktree tiene commits que el PR no tiene |
 | `crew sync [--rebuild] [--allow-data-loss]` | pone la carpeta principal al día con `origin/develop` después de los merges. Solo avanza, nunca mezcla: se niega si la carpeta está en otra rama, tiene cambios sin commitear o tiene commits locales. Después el adaptador instala y compila. **Go:** reinicia el sitio de develop, `https://<sitio>.phpforge.dev`. **Laravel:** ejecuta las migraciones pendientes, solo en una base local. Si alguna borra una tabla, una columna o filas, o no se puede leer, no ejecuta ninguna y las lista: `--allow-data-loss` las ejecuta, y el panel te pregunta antes. `--rebuild` hace la parte del adaptador aunque no haya nada nuevo. Lo corre el botón **Sincronizar** del panel, y el piloto automático al terminar |
 | `crew version` | versión instalada |
 | `crew help`, `crew ticket help`, `crew wt help` | ayuda |
@@ -123,7 +126,7 @@ ticket comment 12 "**Plan** …"           plan en el ticket (delicado: bloquear
 cd .worktrees/t12                        entro al cuarto
   …programo, wt test 12, commits…
   (al terminar, el hook corre check 12 solo)
-gh pr create --base develop              abro el PR
+pr open 12 --title '…' --body '…'   abro el PR
   …CI en verde, merge a develop…
 ticket done 12                           queda "en develop"
 ticket finish 12                         se borra el cuarto

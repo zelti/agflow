@@ -46,7 +46,7 @@ const Config = z.object({
   /**
    * Commands agflow allows without a permission card. worker: for a ticket's worker, one rule per line,
    * word by word: {crew} is the project's .agflow/crew, {n} the worker's own ticket, {num} any number, and a
-   * last * any further words. Unset, DEFAULT_WORKER_ALLOW applies; set, it replaces it. Shell operators and
+   * last * any further words. Unset, DEFAULT_WORKER_ALLOW applies; set, it replaces it. Shell operators, a second line and
    * options that run another program (-exec, -toolexec) always ask, whatever the rules say.
    */
   allow: z.object({ worker: z.array(z.string().min(1)).optional() }).optional(),
@@ -57,13 +57,15 @@ const Config = z.object({
   web: z.object({ hosts: z.array(z.string().regex(/^[a-z0-9.-]+$/)).optional() }).optional(),
 });
 
-/** The kit steps a worker runs on its own ticket and worktree, and Go commands that only build, test or format. */
+/** The kit steps a worker runs on its own ticket and worktree, opening its PR (never merging it), and Go commands that only build, test or format. */
 export const DEFAULT_WORKER_ALLOW = [
   "{crew} wt test {n} *",
   "{crew} wt setup {n}",
   "{crew} wt smoke {n}",
   "{crew} wt url {n} *",
   "{crew} check {n}",
+  "{crew} pr open {n} *",
+  "{crew} pr checks {n} *",
   "{crew} ticket show {num}",
   "{crew} wt run {n} go version",
   "{crew} wt run {n} go build *",

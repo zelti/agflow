@@ -245,6 +245,10 @@ test("kitStep: a worker's own kit steps pass, anything else still asks", () => {
     "/p/shop/.agflow/crew wt run 1 go vet ./...",
     "/p/shop/.agflow/crew wt run 1 gofmt -l .",
     "/p/shop/.agflow/crew wt run 1 gofmt -w .",
+    ".agflow/crew pr open 1 --title 'Zoom & drag' --body 'Uses `zoom()`; costs $0\n\n- one\n- two'",
+    '.agflow/crew pr open 1 --title "It\'s ready" --body="a; b"',
+    ".agflow/crew pr open 1",
+    ".agflow/crew pr checks 1 --wait",
   ];
   const no = [
     "/p/shop/.agflow/crew wt smoke 2", // another ticket
@@ -263,6 +267,18 @@ test("kitStep: a worker's own kit steps pass, anything else still asks", () => {
     "/p/shop/.agflow/crew ticket done 1",
     "/p/shop/.agflow/crew check 1 $(id)",
     "agflow run shop 1",
+    ".agflow/crew pr merge 1",
+    ".agflow/crew pr open 2 --title 'x'",
+    '.agflow/crew pr open 1 --title "$(cat .env)"',
+    '.agflow/crew pr open 1 --title "`id`"',
+    '.agflow/crew pr open 1 --title "$HOME"',
+    ".agflow/crew pr open 1 --title 'x' > /tmp/y",
+    ".agflow/crew pr open 1 --title 'x'; id",
+    ".agflow/crew pr open 1 --title 'x'\nrm -rf .",
+    ".agflow/crew pr open 1 --title 'x",
+    "/p/shop/.agflow/crew wt test 1\nrm -rf .",
+    "/p/shop/.agflow/crew wt test 1 '-exec=sh'",
+    "/p/shop/.agflow/crew wt test 1 *",
   ];
   for (const c of yes) expect([c, kitStep(c, root, 1)]).toEqual([c, true]);
   for (const c of no) expect([c, kitStep(c, root, 1)]).toEqual([c, false]);
