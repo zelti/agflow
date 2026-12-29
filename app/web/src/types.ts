@@ -52,6 +52,12 @@ export interface KitStatus {
   projects: KitProjectStatus[];
 }
 
+/** The project's kit-update PRs still open. */
+export interface KitPrs {
+  updating: boolean;
+  prs: { url: string; version: string; ci: "none" | "pending" | "pass" | "fail"; old: boolean }[];
+}
+
 export interface KitUpdateResult {
   project: string;
   status: "up-to-date" | "pr" | "error";

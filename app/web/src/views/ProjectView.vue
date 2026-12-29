@@ -17,7 +17,7 @@ import { clearDraft, draftOf, type Draft } from "../drafts.ts";
 import { ago, t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { presetBody } from "../models.ts";
-import { AGENTS, modelLabel, policy, type AutopilotRun, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type SyncResult, type Suggestion, type Ticket } from "../types.ts";
+import { AGENTS, modelLabel, policy, type AutopilotRun, type Estimate, type FolderState, type KitPrs, type KitUpdateResult, type SessionInfo, type SyncResult, type Suggestion, type Ticket } from "../types.ts";
 
 const props = defineProps<{ name: string }>();
 const panel = usePanel();
@@ -102,6 +102,39 @@ const userReview = ref(false);
 const armingKit = ref(false);
 const updatingKit = ref(false);
 const kitResult = ref<KitUpdateResult>();
+/** The kit PRs still open on the host, so they stay in sight after a reload. */
+const kitPrs = ref<KitPrs>({ updating: false, prs: [] });
+/** The one just opened from here has its own card. */
+const kitPrsShown = computed(() => kitPrs.value.prs.filter((p) => p.url !== kitResult.value?.url));
+const kitBusy = computed(() => updatingKit.value || kitPrs.value.updating);
+/** The latest kit's PR is already open: updating again would add nothing. */
+const kitPrWaits = computed(() => kitPrs.value.prs.some((p) => p.version === panel.status.kitLatest));
+/** The PR the user is asked about before closing it. */
+const closingPr = ref<KitPrs["prs"][number]>();
+const closeBusy = ref(false);
+async function loadKitPrs() {
+  const name = props.name;
+  try {
+    const got = await api.get<KitPrs>(`/projects/${encodeURIComponent(name)}/kit-prs`);
+    if (name === props.name) kitPrs.value = got;
+  } catch {
+    // The host did not answer: what was shown stays.
+  }
+}
+async function closeKitPr() {
+  if (!closingPr.value) return;
+  const name = props.name;
+  closeBusy.value = true;
+  try {
+    const got = await api.post<KitPrs>(`/projects/${encodeURIComponent(name)}/kit-prs/close`, { url: closingPr.value.url });
+    if (name === props.name) kitPrs.value = got;
+  } catch (e) {
+    error.value = t("error.generic", { message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    closeBusy.value = false;
+    closingPr.value = undefined;
+  }
+}
 const projectKitInfo = computed(() => panel.kitProject(props.name));
 
 async function loadTickets() {
@@ -130,6 +163,7 @@ async function checkFolder() {
   checking.value = true;
   // What the last sync said is old news once the user asks again.
   synced.value = undefined;
+  void loadKitPrs();
   try {
     const state = await api.get<FolderState>(`/projects/${encodeURIComponent(name)}/folder?check=1`);
     if (name === props.name) folder.value = state;
@@ -189,8 +223,10 @@ onMounted(async () => {
     if (pilotLive.value || picking.value || pilot.value) void loadPilot();
     // A sync the autopilot started: follow it until it ends.
     if (folder.value?.sync?.running && !syncing.value) void loadFolder();
+    // The same for a kit update that was running when the page was opened.
+    if (kitPrs.value.updating && !updatingKit.value) void loadKitPrs().then(() => panel.refreshKit());
   }, 5000);
-  await Promise.all([loadTickets(), loadFolder(), panel.refreshKit(), loadPilot()]);
+  await Promise.all([loadTickets(), loadFolder(), panel.refreshKit(), loadPilot(), loadKitPrs()]);
   // ?run=<n> (from a planner whose plan is ready): open that ticket's Run confirmation.
   const run = Number(route.query.run);
   if (run && tickets.value.some((tk) => tk.number === run)) {
@@ -203,7 +239,9 @@ watch(() => props.name, () => {
   armingKit.value = false;
   kitResult.value = undefined;
   synced.value = undefined;
-  void Promise.all([loadTickets(), loadFolder(), panel.refreshKit()]);
+  kitPrs.value = { updating: false, prs: [] };
+  closingPr.value = undefined;
+  void Promise.all([loadTickets(), loadFolder(), panel.refreshKit(), loadKitPrs()]);
 });
 
 async function start(role: Mode | "planner" | "worker", ticket?: number) {
@@ -299,7 +337,7 @@ async function updateKit() {
   kitResult.value = undefined;
   try {
     kitResult.value = await api.post<KitUpdateResult>(`/projects/${encodeURIComponent(props.name)}/kit-update`);
-    await Promise.all([panel.refresh(), panel.refreshKit()]);
+    await Promise.all([panel.refresh(), panel.refreshKit(), loadKitPrs()]);
   } catch (e) {
     kitResult.value = { project: props.name, status: "error", message: e instanceof Error ? e.message : String(e) };
   } finally {
@@ -336,18 +374,36 @@ async function updateKit() {
           </div>
           <RouterLink :to="`/projects/${encodeURIComponent(name)}/files`" class="btn btn-line grow sm:grow-0"><Icon name="folder" /> {{ t("files.title") }}</RouterLink>
           <button
-            v-if="projectKitInfo?.needsUpdate || armingKit || updatingKit"
+            v-if="(projectKitInfo?.needsUpdate && !kitPrWaits) || armingKit || kitBusy"
             type="button"
             class="btn grow sm:grow-0"
             :class="armingKit ? 'bg-safe-ink text-white border-safe-ink' : 'btn-line'"
-            :disabled="updatingKit"
+            :disabled="kitBusy"
             @click="updateKit"
             @blur="armingKit = false"
           >
-            {{ updatingKit ? t("kit.updating") : armingKit ? t("kit.updateConfirm") : t("kit.update") }}
+            {{ kitBusy ? t("kit.updating") : armingKit ? t("kit.updateConfirm") : t("kit.update") }}
           </button>
         </div>
-        <p v-if="updatingKit" role="status" class="mt-2 border-2 border-ink bg-white px-3 py-2 text-[0.88rem]">{{ t("kit.updatingHow") }}</p>
+        <p v-if="kitBusy" role="status" class="mt-2 border-2 border-ink bg-white px-3 py-2 text-[0.88rem]">{{ t("kit.updatingHow") }}</p>
+        <div v-for="pr in kitPrsShown" :key="pr.url" class="mt-2 flex items-start gap-2 border-2 border-ink bg-white px-3 py-2 text-[0.88rem]">
+          <SignIcon :sign="!pr.old && pr.ci === 'fail' ? 'stop' : 'warn'" :size="20" class="mt-0.5 shrink-0" />
+          <div class="min-w-0 flex-1">
+            <a :href="pr.url" target="_blank" rel="noopener" class="font-bold underline">{{ t("kit.prOf", { n: prNumber(pr.url), v: pr.version }) }}</a>
+            <p class="mt-0.5">{{ pr.old ? t("kit.prOld") : `${t(`kit.prCi.${pr.ci}`)} ${t("kit.afterMerge")}` }}</p>
+            <button type="button" class="btn btn-line mt-2" @click="closingPr = pr">{{ t("kit.prClose") }}</button>
+          </div>
+        </div>
+        <ConfirmDialog
+          v-if="closingPr"
+          :title="t('kit.prCloseTitle', { n: prNumber(closingPr.url) })"
+          :text="t(closingPr.old ? 'kit.prCloseOld' : 'kit.prCloseText', { v: closingPr.version })"
+          :no="t('project.syncLossNo')"
+          :yes="t('kit.prCloseYes')"
+          :busy="closeBusy"
+          @no="closingPr = undefined"
+          @yes="closeKitPr"
+        />
         <div v-if="kitResult" role="status" class="mt-2 flex items-start gap-2 border-2 bg-white px-3 py-2 text-[0.88rem] [overflow-wrap:anywhere]" :class="kitResult.status === 'error' ? 'border-stop' : 'border-ink'">
           <SignIcon :sign="kitResult.status === 'error' ? 'stop' : 'ok'" :size="20" class="mt-0.5 shrink-0" />
           <span v-if="kitResult.status === 'up-to-date'">{{ t("kit.updatedUpToDate") }}</span>

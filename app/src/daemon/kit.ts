@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { kitRoot } from "../cli/kit.ts";
-import { autoMergePr, openPr } from "../kit/host.ts";
+import { autoMergePr, closePr, openPr, openPrs, type At, type CiState } from "../kit/host.ts";
 import { syncProject } from "../kit/install/sync.ts";
 import {
   compareVersions,
@@ -240,13 +240,66 @@ async function pickUniqueBranchAndWorktree(
   throw new Error(`Could not find a free branch/worktree name for ${baseBranch}`);
 }
 
+/** An open kit-update PR: the panel shows it until it is merged or closed. */
+export interface KitPr {
+  url: string;
+  version: string;
+  ci: CiState;
+  /** agflow has a newer kit, so updating brings that one: this PR is no longer needed. */
+  old: boolean;
+}
+
+function prPlace(project: Project, env?: NodeJS.ProcessEnv): At {
+  let repo = "";
+  try {
+    const confPath = kitConf(project.path);
+    repo = readConfText(confPath, readFileSync(confPath, "utf8"))["REPO"]?.trim() ?? "";
+  } catch {
+    // No readable conf: no repository to ask.
+  }
+  return { cwd: project.path, repo, ...(env ? { env } : {}) };
+}
+
+/** The project's open kit PRs, newest kit first; none without a repository. Known by their branch's name. */
+export async function openKitPrs(project: Project, { env, kitSrc }: KitOpOptions = {}): Promise<KitPr[]> {
+  const at = prPlace(project, env);
+  if (!at.repo) return [];
+  const latest = latestKitVersion(resolveKitSrc(kitSrc));
+  const prs = (await openPrs(at)).flatMap(({ url, branch, ci }) => {
+    const version = /^chore\/agflow-kit-(\d+\.\d+\.\d+)(?:-\d+)?$/.exec(branch)?.[1];
+    return version ? [{ url, version, ci, old: !!latest && compareVersions(version, latest) < 0 }] : [];
+  });
+  return prs.sort((a, b) => compareVersions(b.version, a.version));
+}
+
+/** Closes one of those PRs, without merging it. Any other PR is refused. */
+export async function closeKitPr(project: Project, url: string, options: KitOpOptions = {}): Promise<void> {
+  if (!(await openKitPrs(project, options)).some((p) => p.url === url)) throw new Error("that is not an open kit PR of this project");
+  await closePr(prPlace(project, options.env), url);
+}
+
+/** Projects whose kit is being updated now: a second tap, or a reloaded page, does not open a second PR. */
+const updating = new Set<string>();
+export const kitUpdating = (project: Project): boolean => updating.has(project.path);
+
+/** Updates a project's kit by a PR (see openKitUpdate), one at a time. */
+export async function updateProjectKit(project: Project, options: KitOpOptions = {}): Promise<KitUpdateResult> {
+  if (kitUpdating(project)) return { project: project.name, status: "error", message: "its kit is already being updated" };
+  updating.add(project.path);
+  try {
+    return await openKitUpdate(project, options);
+  } finally {
+    updating.delete(project.path);
+  }
+}
+
 /**
  * Updates a project's kit via a disposable worktree and opens a PR targeting its integration branch.
  * Leaves the main checkout untouched and always cleans up the worktree before returning.
  */
-export async function updateProjectKit(
+async function openKitUpdate(
   project: Project,
-  options: KitOpOptions = {},
+  options: KitOpOptions,
 ): Promise<KitUpdateResult> {
   const env = options.env;
   let kitSrc: string;
@@ -268,6 +321,11 @@ export async function updateProjectKit(
   if (check.status === "error") {
     return { project: project.name, status: "error", message: check.output };
   }
+
+  // That kit's PR is already open: that one, not a second.
+  const latest = latestKitVersion(kitSrc);
+  const open = (await openKitPrs(project, { env, kitSrc }).catch(() => [])).find((p) => p.version === latest);
+  if (open) return { project: project.name, status: "pr", url: open.url, merge: "manual" };
 
   // 2. Read REMOTE, INTEGRATION_BRANCH and optional REPO from project conf, then fetch.
   let remote = "origin";

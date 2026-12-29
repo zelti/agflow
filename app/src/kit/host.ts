@@ -69,6 +69,21 @@ export async function findPr(at: At, branch: string): Promise<string | undefined
   return (await pr(at, ["list", "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"])).trim() || undefined;
 }
 
+/** Every open PR: its address, its branch and how its CI goes. */
+export async function openPrs(at: At): Promise<{ url: string; branch: string; ci: CiState }[]> {
+  const rows = JSON.parse(await pr(at, ["list", "--state", "open", "--limit", "200", "--json", "url,headRefName,statusCheckRollup"])) as {
+    url: string;
+    headRefName: string;
+    statusCheckRollup?: CheckRow[] | null;
+  }[];
+  return rows.map((r) => ({ url: r.url, branch: r.headRefName, ci: ciOf((r.statusCheckRollup ?? []).map((c) => ({ state: checkState(c) }))) }));
+}
+
+/** Closes a PR without merging it and deletes its branch on the host. */
+export async function closePr(at: At, url: string): Promise<void> {
+  await pr(at, ["close", url, "--delete-branch"]);
+}
+
 /** The branch a PR goes into. */
 export async function prBase(at: At, url: string): Promise<string> {
   return (await pr(at, ["view", url, "--json", "baseRefName", "--jq", ".baseRefName"])).trim();
@@ -98,6 +113,9 @@ interface CheckRow {
   state?: string;
 }
 
+/** The CI of a PR from its checks: one failed is a fail, else one running is pending. */
+const ciOf = (checks: { state: CiState }[]): CiState => (["fail", "pending", "pass"] as const).find((s) => checks.some((c) => c.state === s)) ?? "none";
+
 const checkState = (c: CheckRow): Exclude<CiState, "none"> => {
   if (c.state ? ["PENDING", "EXPECTED"].includes(c.state) : c.status !== "COMPLETED") return "pending";
   return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.state ?? c.conclusion ?? "") ? "pass" : "fail";
@@ -110,7 +128,7 @@ export async function prState(at: At, url: string): Promise<PrState> {
     statusCheckRollup?: CheckRow[] | null;
   };
   const checks = (row.statusCheckRollup ?? []).map((c) => ({ name: c.name ?? c.context ?? "check", state: checkState(c) }));
-  const ci = (["fail", "pending", "pass"] as const).find((s) => checks.some((c) => c.state === s)) ?? "none";
+  const ci = ciOf(checks);
   return {
     base: row.baseRefName,
     head: row.headRefOid,

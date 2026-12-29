@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getKitStatus, installGlobalKit, updateProjectKit } from "../src/daemon/kit.ts";
+import { closeKitPr, getKitStatus, installGlobalKit, openKitPrs, updateProjectKit } from "../src/daemon/kit.ts";
 import { installedKit, kitHome, projectKit } from "../src/shared/kit.ts";
 import type { Project } from "../src/shared/types.ts";
 
@@ -254,6 +254,34 @@ exit 0
     const remoteHeads2 = git(join(workDir, "demo-remote.git"), "branch", "--list");
     expect(remoteHeads2).toContain("chore/agflow-kit-2.1.0-2");
     expect(existsSync(join(project.path, ".worktrees", "kit-2.1.0-2"))).toBe(false);
+  });
+
+  test("open kit PRs stay known, old ones are told apart, and only they can be closed", async () => {
+    writeFakeUpdate("change");
+    const project = createTempRepoWithRemote(workDir, "demo");
+    const pull = (n: number, headRefName: string, statusCheckRollup: unknown[] = []) => ({ url: `https://github.com/owner/demo/pull/${n}`, headRefName, statusCheckRollup });
+    const rows = [
+      pull(1, "chore/agflow-kit-2.0.1"),
+      pull(2, "feat/3-chore"),
+      pull(3, "chore/agflow-kit-2.1.0-2", [{ status: "COMPLETED", conclusion: "SUCCESS" }, { status: "QUEUED" }]),
+      pull(4, "chore/agflow-kit-2.0.9"),
+    ];
+    writeFileSync(join(workDir, "prs.json"), JSON.stringify(rows));
+    writeFileSync(join(fakeBin, "gh"), `#!/bin/sh\necho "$*" >> "${ghLog}"\ncase "$2" in list) cat "${workDir}/prs.json" ;; esac\n`);
+    const env = { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` };
+
+    expect((await openKitPrs(project, { kitSrc, env })).map((p) => [p.url.at(-1), p.version, p.ci, p.old])).toEqual([
+      ["3", "2.1.0", "pending", false],
+      ["4", "2.0.9", "none", true],
+      ["1", "2.0.1", "none", true],
+    ]);
+    // Updating again gives the PR that is already open.
+    expect(await updateProjectKit(project, { kitSrc, env })).toMatchObject({ status: "pr", url: rows[2]!.url });
+    expect(readFileSync(ghLog, "utf8")).not.toContain("pr create");
+
+    await expect(closeKitPr(project, rows[1]!.url, { kitSrc, env })).rejects.toThrow("not an open kit PR");
+    await closeKitPr(project, rows[0]!.url, { kitSrc, env });
+    expect(readFileSync(ghLog, "utf8").match(/^pr close .*$/gm)).toEqual([`pr close ${rows[0]!.url} --delete-branch --repo owner/demo`]);
   });
 
   test("updateProjectKit cleans up worktree and branch when update.sh produces no diff", async () => {

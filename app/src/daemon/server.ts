@@ -29,7 +29,7 @@ import {
 } from "./review.ts";
 import { answered, Duets } from "./duet.ts";
 import { ImagesBody, readImage, saveImages } from "./images.ts";
-import { getKitStatus, installGlobalKit, latestKitVersion, updateProjectKit } from "./kit.ts";
+import { closeKitPr, getKitStatus, installGlobalKit, kitUpdating, latestKitVersion, openKitPrs, updateProjectKit } from "./kit.ts";
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
 import { DONE_STATES, Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
@@ -169,6 +169,18 @@ export function createApp(deps: ServerDeps): Hono {
     const raw: unknown = await c.req.json().catch(() => ({}));
     const body = z.object({ noMerge: z.boolean().optional() }).parse(raw);
     return c.json(await updateProjectKit(project, { ...(body.noMerge ? { noMerge: true } : {}) }));
+  });
+
+  /** The kit PRs still open, and whether one is being made: the panel keeps showing them after a reload. */
+  app.get("/projects/:name/kit-prs", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    return c.json({ updating: kitUpdating(project), prs: await openKitPrs(project) });
+  });
+  app.post("/projects/:name/kit-prs/close", async (c) => {
+    const project = await requireProject(projects, c.req.param("name"));
+    const { url } = z.object({ url: z.string() }).parse(await c.req.json());
+    await closeKitPr(project, url);
+    return c.json({ updating: kitUpdating(project), prs: await openKitPrs(project) });
   });
 
   /**
