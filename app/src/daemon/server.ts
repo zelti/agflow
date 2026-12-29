@@ -171,10 +171,13 @@ export function createApp(deps: ServerDeps): Hono {
     return c.json(await updateProjectKit(project, { ...(body.noMerge ? { noMerge: true } : {}) }));
   });
 
-  /** The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it. */
+  /**
+   * The main folder's branch and uncommitted changes: a free session works there, and worktrees start from it.
+   * ?check=1 (the panel's button) asks GitHub for new commits now instead of waiting for the next check.
+   */
   app.get("/projects/:name/folder", async (c) => {
     const project = await requireProject(projects, c.req.param("name"));
-    const [state, site] = await Promise.all([mainFolderState(project.path), siteUrl(project, "main")]);
+    const [state, site] = await Promise.all([mainFolderState(project.path, c.req.query("check") === "1"), siteUrl(project, "main")]);
     return c.json({ ...state, ...(site ? { site } : {}), sync: syncs.get(project.path) ?? { running: false } });
   });
 
@@ -1015,6 +1018,10 @@ export interface FolderState {
   changed: number;
   /** Commits on the remote branch the folder does not have yet (after a quick fetch); 0 when unknown. */
   behind: number;
+  /** When GitHub was last asked for new commits and answered; absent when it has not since the service started. */
+  checkedAt?: string;
+  /** The last time it was asked it did not answer: `behind` may be old. */
+  checkFailed?: boolean;
 }
 
 /** Each main folder's crew sync: whether one runs now, and how the last one ended (until the next). */
@@ -1062,6 +1069,9 @@ async function syncFolder(project: Project, manager: SessionManager, opts: { reb
       ),
     );
     state.last = { ...result, at: new Date().toISOString() };
+    // A sync that ended well has just fetched.
+    const now = Date.now();
+    if (result.ok) fetches.set(project.path, { tried: now, answered: now });
     return result;
   } finally {
     state.running = false;
@@ -1069,12 +1079,12 @@ async function syncFolder(project: Project, manager: SessionManager, opts: { reb
   }
 }
 
-/** When each main folder last fetched its integration branch: once every few minutes is enough. */
-const lastFetch = new Map<string, number>();
+/** When each main folder last tried to fetch its integration branch, and when that last worked. By itself, once every few minutes is enough. */
+const fetches = new Map<string, { tried: number; answered?: number }>();
 const FETCH_EVERY = 5 * 60_000;
 
 /** The main folder's branch, changes and how far behind it is. Async: git must not stop the service meanwhile. */
-async function mainFolderState(path: string): Promise<FolderState> {
+export async function mainFolderState(path: string, check = false): Promise<FolderState> {
   const git = (args: string[], timeout = 5000) =>
     new Promise<string>((done) => execFile("git", ["-C", path, ...args], { encoding: "utf8", timeout }, (_e, out) => done(String(out ?? "").trim())));
   let expected = "develop";
@@ -1091,13 +1101,23 @@ async function mainFolderState(path: string): Promise<FolderState> {
   const branch = current || (await git(["rev-parse", "--short", "HEAD"]));
   let behind = 0;
   if (branch === expected) {
-    if (Date.now() - (lastFetch.get(path) ?? 0) > FETCH_EVERY) {
-      await git(["fetch", "--quiet", remote, expected], 10000);
-      lastFetch.set(path, Date.now());
+    if (check || Date.now() - (fetches.get(path)?.tried ?? 0) > FETCH_EVERY) {
+      const worked = await new Promise<boolean>((done) => execFile("git", ["-C", path, "fetch", "--quiet", remote, expected], { timeout: 10000 }, (e) => done(!e)));
+      const tried = Date.now();
+      const answered = worked ? tried : fetches.get(path)?.answered;
+      fetches.set(path, { tried, ...(answered ? { answered } : {}) });
     }
     behind = Number.parseInt(await git(["rev-list", "--count", `HEAD..${remote}/${expected}`]), 10) || 0;
   }
-  return { branch, expected, changed: status ? status.split("\n").length : 0, behind };
+  const last = branch === expected ? fetches.get(path) : undefined;
+  return {
+    branch,
+    expected,
+    changed: status ? status.split("\n").length : 0,
+    behind,
+    ...(last?.answered ? { checkedAt: new Date(last.answered).toISOString() } : {}),
+    ...(last && last.answered !== last.tried ? { checkFailed: true } : {}),
+  };
 }
 
 async function requireProject(projects: ProjectRegistry, name: string): Promise<Project> {

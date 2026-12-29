@@ -75,6 +75,10 @@ export interface FolderState {
   expected: string;
   changed: number;
   behind: number;
+  /** When GitHub last answered whether there are new commits. */
+  checkedAt?: string;
+  /** The last time it was asked it did not answer. */
+  checkFailed?: boolean;
   /** The main folder's site, when the project keeps one. */
   site?: string;
   /** crew sync: running now, and how the last one ended. */

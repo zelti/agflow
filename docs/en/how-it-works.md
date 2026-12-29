@@ -108,7 +108,7 @@ Fewer deploys, no repeated "should I deploy?" questions from every session, and 
 
 Before each merge the agent runs `crew wt smoke <n>`: the ticket's app has to start and its site has to answer.
 
-Merges happen on GitHub, so your main folder falls behind `develop`. The project page says so and has a **Sync** button (`crew sync`): it brings the new commits in when that is safe, then installs, builds and, for Go, restarts the develop site. In Laravel it also runs the pending migrations on your local database, and asks you first if one deletes data. The autopilot does it by itself when a run ends.
+Merges happen on GitHub, so your main folder falls behind `develop`. The project page says when it last asked GitHub, and **Check for changes** asks right then. If something is missing, it says so and shows the **Sync** button (`crew sync`): it brings the new commits in when that is safe, then installs, builds and, for Go, restarts the develop site. In Laravel it also runs the pending migrations on your local database, and asks you first if one deletes data. The autopilot does it by itself when a run ends.
 
 **A ticket's page.** In the panel, a ticket's title (and **See ticket** in its session and in the autopilot's review list) opens what it asks for, its plan and its comments, where agents write down what changed from the plan. On a merged ticket, **Ask for changes** creates a new ticket with your words.
 

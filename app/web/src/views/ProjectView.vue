@@ -14,7 +14,7 @@ import ImagePick from "../components/ImagePick.vue";
 import ImageTray from "../components/ImageTray.vue";
 import { api } from "../api.ts";
 import { clearDraft, draftOf, type Draft } from "../drafts.ts";
-import { t, type Key } from "../i18n.ts";
+import { ago, t, type Key } from "../i18n.ts";
 import { usePanel } from "../stores/panel.ts";
 import { presetBody } from "../models.ts";
 import { AGENTS, modelLabel, policy, type AutopilotRun, type Estimate, type FolderState, type KitUpdateResult, type SessionInfo, type SyncResult, type Suggestion, type Ticket } from "../types.ts";
@@ -114,6 +114,31 @@ async function loadTickets() {
     ticketsLoaded.value = true;
   }
 }
+/** Asking GitHub now whether there is something to sync (the button next to when it was last asked). */
+const checking = ref(false);
+/** Moves on with the page's timer, so "hace 3 min" does not stay still. */
+const tick = ref(0);
+const checkText = computed(() => {
+  void tick.value;
+  const state = folder.value;
+  if (!state) return "";
+  if (state.checkFailed) return state.checkedAt ? t("project.checkFailed", { when: ago(state.checkedAt) }) : t("project.checkFailedNever");
+  return state.checkedAt ? t(state.behind ? "project.checked" : "project.checkedNone", { when: ago(state.checkedAt) }) : "";
+});
+async function checkFolder() {
+  const name = props.name;
+  checking.value = true;
+  // What the last sync said is old news once the user asks again.
+  synced.value = undefined;
+  try {
+    const state = await api.get<FolderState>(`/projects/${encodeURIComponent(name)}/folder?check=1`);
+    if (name === props.name) folder.value = state;
+  } catch {
+    if (name === props.name && folder.value) folder.value = { ...folder.value, checkFailed: true };
+  } finally {
+    checking.value = false;
+  }
+}
 async function loadFolder() {
   try {
     folder.value = await api.get<FolderState>(`/projects/${encodeURIComponent(props.name)}/folder`);
@@ -160,6 +185,7 @@ onUnmounted(() => clearInterval(pilotTimer));
 
 onMounted(async () => {
   pilotTimer = setInterval(() => {
+    tick.value++;
     if (pilotLive.value || picking.value || pilot.value) void loadPilot();
     // A sync the autopilot started: follow it until it ends.
     if (folder.value?.sync?.running && !syncing.value) void loadFolder();
@@ -386,6 +412,10 @@ async function updateKit() {
                 </button>
               </span>
             </span>
+          </div>
+          <div v-if="folder && !folderOff && !syncRunning" class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[0.88rem] text-ink-2">
+            <span role="status" class="min-w-0 flex-1 basis-40">{{ checking ? t("project.checking") : checkText }}</span>
+            <button type="button" class="btn btn-line" :disabled="checking" @click="checkFolder"><Icon name="sync" /> {{ t("project.check") }}</button>
           </div>
           <form class="mb-6 border-2 border-ink bg-white" @submit.prevent="canAsk && start(mode)">
             <label for="question" class="sign block px-3 pt-3 text-[1.35rem]">{{ t(current.action) }}</label>
