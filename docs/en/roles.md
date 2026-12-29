@@ -41,7 +41,7 @@ A session that **organizes instead of coding**. It runs on demand: you open a se
 - two tickets in progress touching the same files;
 - a PR with red CI.
 
-**2. It turns your requests into tickets.** "I want to duplicate quotes and a new logo on the PDF" becomes tickets one session can finish alone in one PR, each with:
+**2. It turns your requests into tickets.** "I want to duplicate quotes and a new logo on the PDF" becomes two tickets: each one is a result you can check and publish by itself, and one session can finish it alone in one PR. Two tickets that touch the same files stay apart and are built in order. When a request has several parts, it shows you the split before creating anything. Each ticket has:
 
 - **What:** the result you'll see;
 - **Where:** likely files or screens, from a quick search;

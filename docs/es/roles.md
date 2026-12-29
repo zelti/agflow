@@ -41,7 +41,7 @@ Una sesión que **organiza en vez de programar**. Se usa a pedido: abres una ses
 - dos tickets en curso que tocan los mismos archivos;
 - un PR con el CI en rojo.
 
-**2. Convierte tus pedidos en tickets.** "Quiero duplicar presupuestos y el logo nuevo en el PDF" se vuelve tickets que una sesión puede terminar sola en un PR, cada uno con:
+**2. Convierte tus pedidos en tickets.** "Quiero duplicar presupuestos y el logo nuevo en el PDF" se vuelve dos tickets: cada uno es un resultado que puedes comprobar y publicar por separado, y que una sesión puede terminar sola en un PR. Dos tickets que tocan los mismos archivos quedan separados y se hacen en orden. Si el pedido tiene varias partes, te muestra cómo lo separaría antes de crear nada. Cada ticket tiene:
 
 - **Qué:** el resultado que vas a ver;
 - **Dónde:** archivos o pantallas probables, con una búsqueda rápida;

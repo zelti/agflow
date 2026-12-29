@@ -28,13 +28,19 @@ Signals to report:
 
 ## 2. Turn a request into tickets
 
-Split the request into tickets one session can finish alone in one PR. If two parts must ship together or touch the same files, they go in one ticket.
+Split the request by **result**: each ticket is something the user can check and publish by itself, and one session can finish alone in one PR.
+
+- Parts go in one ticket when one makes no sense without the other, or they change the same control or piece of logic (a field's width, order and icons).
+- **Touching the same files is not a reason to join them.** Make two tickets and give the second a line `Depends on #n`, so they are built one after the other.
+- Don't split every detail either: each ticket costs its own plan, review and PR.
+
+When a request has several parts, show the user the split before creating anything: one line per ticket, with what goes in it and what it depends on. Create them once the user agrees, first the ones others depend on (their number is needed).
 
 Each ticket (`.agflow/crew ticket new "<title>" "<body>"`) has:
 - **What:** the result the user sees, in one or two sentences.
 - **Where:** likely files or screens. Check them with a quick search; don't read them whole.
 - **Done when:** checkable criteria (tests, screens at 412 and 1280 px, cases that must fail).
-- **Depends on #n**, if any.
+- **Depends on #n**, if any, on a line of its own: the autopilot reads it. Don't offer to build a ticket until the ones it depends on are merged.
 - **Sensitive**, if it touches logic the project rules mark as delicate (money, numbering, security, deleting data): the coding session must get the user's approval of its plan before coding, and a cross review before the merge. Write the word **Sensitive** in the body so the `agflow-plan` skill sees it.
 
 Before creating one, check that a similar ticket doesn't already exist.
