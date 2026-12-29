@@ -48,7 +48,7 @@ Some commands need to know **who you are**, so the board can mark the ticket as 
 
 **`ticket done 12 [session]`** is for **after** the PR is merged into `develop`. It adds the `in-develop` label and a comment. The ticket stays open until it's published to `main`.
 
-**`ticket finish 12`** deletes the room, its site, its databases and the local branch (the branch on GitHub stays). **It refuses if there are uncommitted changes**, so no work is lost.
+**`ticket finish 12`** deletes the room, its site, its databases and the local branch (the branch on GitHub stays). **It refuses if there are uncommitted changes, or commits that are neither on GitHub nor merged**, so no work is lost.
 
 ### To communicate
 

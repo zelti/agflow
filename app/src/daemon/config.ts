@@ -57,7 +57,7 @@ const Config = z.object({
   web: z.object({ hosts: z.array(z.string().regex(/^[a-z0-9.-]+$/)).optional() }).optional(),
 });
 
-/** The kit steps a worker runs on its own ticket and worktree, opening its PR (never merging it), and Go commands that only build, test or format. */
+/** The kit steps a worker runs on its own ticket and worktree, opening its PR (never merging it) and closing the ticket after the merge (finish refuses to delete unsaved work), and Go commands that only build, test or format. */
 export const DEFAULT_WORKER_ALLOW = [
   "{crew} wt test {n} *",
   "{crew} wt setup {n}",
@@ -67,6 +67,8 @@ export const DEFAULT_WORKER_ALLOW = [
   "{crew} pr open {n} *",
   "{crew} pr checks {n} *",
   "{crew} ticket show {num}",
+  "{crew} ticket done {n} *",
+  "{crew} ticket finish {n}",
   "{crew} wt run {n} go version",
   "{crew} wt run {n} go build *",
   "{crew} wt run {n} go vet *",

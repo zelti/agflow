@@ -153,11 +153,25 @@ export function create(conf: KitConf, n: string, branch: string | undefined, env
   return 0;
 }
 
+/** Whether a worktree's commits are only here: on no remote branch, and not merged into the integration branch either. */
+function onlyHere(conf: KitConf, dir: string): boolean {
+  if (git(dir, ["log", "-1", "--format=%h", "HEAD", "--not", "--remotes"], true)?.trim() === "") return false;
+  // Its remote branch may be gone after a squash merge: then merging it again would change nothing.
+  const remote = conf.get("REMOTE");
+  if (git(conf.root, ["remote", "get-url", remote], true) !== undefined) git(conf.root, ["fetch", "-q", remote], true);
+  const base = baseRef(conf);
+  const merged = git(dir, ["merge-tree", "--write-tree", base, "HEAD"], true)?.trim();
+  return !merged || merged !== git(dir, ["rev-parse", `${base}^{tree}`], true)?.trim();
+}
+
 export function remove(conf: KitConf, n: string, env: NodeJS.ProcessEnv = process.env): number {
   const dir = wtPath(conf, n);
   let branch = "";
   if (existsSync(dir)) {
     if ((git(dir, ["status", "--porcelain"]) ?? "x").trim()) throw new KitError(`${dir} has uncommitted changes; not deleting it.`);
+    if (onlyHere(conf, dir)) {
+      throw new KitError(`${dir} has commits that are not on the remote nor in ${conf.get("INTEGRATION_BRANCH")}; not deleting it. Push its branch to keep them. If they are not needed, ask the user.`);
+    }
     branch = (git(dir, ["branch", "--show-current"]) ?? "").trim();
   }
   if (!stackFor(conf, env).teardown(n, dir)) return 1;

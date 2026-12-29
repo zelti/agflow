@@ -140,6 +140,9 @@ expect "antigravity hook stops" stop "$got"
 (cd "$W" && git add -A && git commit -qm "feat: sum strings")
 $F ticket done 1 claude >/dev/null
 expect "done → pending" "#1	Sum strings" "$($F ticket pending)"
+$F ticket finish 1 >/dev/null 2>&1
+expect "finish keeps commits that are only here" yes "$([[ -d .worktrees/t1 ]] && echo yes || echo no)"
+(cd "$W" && git push -q origin HEAD)
 $F ticket finish 1 >/dev/null
 expect "finish removes the worktree" no "$([[ -d .worktrees/t1 ]] && echo yes || echo no)"
 $F ticket published >/dev/null

@@ -48,7 +48,7 @@ Algunos comandos necesitan saber **quién eres**, para marcar el ticket como tuy
 
 **`ticket done 12 [sesión]`** se usa **después** de juntar el PR en `develop`. Pone la etiqueta `in-develop` y un comentario. El ticket sigue abierto hasta que se publique en `main`.
 
-**`ticket finish 12`** borra el cuarto, su sitio, sus bases de datos y la rama local (la rama en GitHub se mantiene). **Se niega si hay cambios sin commitear**, para no perder trabajo.
+**`ticket finish 12`** borra el cuarto, su sitio, sus bases de datos y la rama local (la rama en GitHub se mantiene). **Se niega si hay cambios sin commitear, o commits que no están en GitHub ni fusionados**, para no perder trabajo.
 
 ### Para comunicarse
 

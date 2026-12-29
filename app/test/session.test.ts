@@ -259,9 +259,15 @@ test("kitStep: a worker's own kit steps pass, anything else still asks", () => {
     '.agflow/crew pr open 1 --title "It\'s ready" --body="a; b"',
     ".agflow/crew pr open 1",
     ".agflow/crew pr checks 1 --wait",
+    ".agflow/crew ticket done 1",
+    "/p/shop/.agflow/crew ticket done 1 antigravity-f058-t1",
+    ".agflow/crew ticket finish 1",
   ];
   const no = [
     "/p/shop/.agflow/crew wt smoke 2", // another ticket
+    ".agflow/crew ticket done 2",
+    ".agflow/crew ticket finish 2",
+    ".agflow/crew ticket finish 1 && rm -rf x",
     "/p/other/.agflow/crew wt smoke 1", // another project
     "/p/shop/.agflow/crew wt run 1 go get example.com/x",
     "/p/shop/.agflow/crew wt run 1 go mod tidy",
@@ -274,7 +280,7 @@ test("kitStep: a worker's own kit steps pass, anything else still asks", () => {
     "/p/shop/.agflow/crew wt test 1 --toolexec x",
     "/p/shop/.agflow/crew wt delete 1",
     "/p/shop/.agflow/crew wt publish 1",
-    "/p/shop/.agflow/crew ticket done 1",
+    "/p/shop/.agflow/crew ticket release 1",
     "/p/shop/.agflow/crew check 1 $(id)",
     "agflow run shop 1",
     ".agflow/crew pr merge 1",
