@@ -33,7 +33,7 @@ import { closeKitPr, getKitStatus, installGlobalKit, kitUpdating, latestKitVersi
 import type { SessionManager } from "./manager.ts";
 import type { Session } from "./session.ts";
 import { DONE_STATES, Autopilot, AUTOPILOT_POOLS, type AutopilotRun } from "./autopilot.ts";
-import type { AutopilotNotice } from "../shared/autopilot.ts";
+import type { AutopilotNotice, WaitReason } from "../shared/autopilot.ts";
 import type { SyncResult } from "../shared/sync.ts";
 import { commentPr } from "../kit/host.ts";
 import { escalationPlanner, escalationPrompt, needsUser, openPrOf, resumePrompt, workerOutcome } from "./escalate.ts";
@@ -106,8 +106,9 @@ export function createApp(deps: ServerDeps): Hono {
   app.onError((error, c) => c.json({ error: error.message }, 400));
 
   /** Tells the session that started `child` what happened to it, as a message to its agent. */
-  const tellParent = (child: SessionInfo, what: "plan-saved" | "turn-end" | "closed" | "failed", extra = "") => {
-    if (child.autopilot && what !== "plan-saved") void autopilot.sessionEvent(child.id, what, extra).catch(() => {});
+  // `reason` is for the autopilot: why the ticket waits now, or "goes-on" when the worker is still on it.
+  const tellParent = (child: SessionInfo, what: "plan-saved" | "turn-end" | "closed" | "failed", extra = "", reason: WaitReason | "goes-on" = "stopped") => {
+    if (child.autopilot && what !== "plan-saved" && reason !== "goes-on") void autopilot.sessionEvent(child.id, what, extra, reason).catch(() => {});
     const parent = child.parent ? manager.get(child.parent) : undefined;
     if (!parent) return;
     const name = `${child.role} session ${child.id}${child.ticket ? ` for ticket #${child.ticket}` : ""}`;
@@ -274,7 +275,7 @@ export function createApp(deps: ServerDeps): Hono {
     } else {
       const suggested = reviewerFor(info.choice, await ticketEstimate(project, ticket), deps.quota(), config.excluded ?? []);
       if (!suggested) {
-        tellParent(info, "turn-end", ` Its PR is open (${pr}), but no model can review it: every pool is in reserve. Tell the user.`);
+        tellParent(info, "turn-end", ` Its PR is open (${pr}), but no model can review it: every pool is in reserve. Tell the user.`, "no-review");
         return;
       }
       choice = suggested.choice;
@@ -299,7 +300,7 @@ export function createApp(deps: ServerDeps): Hono {
   const afterReview = async (session: Session, project: Project, ticket: number, pr: string, by: string, round: number, max: number, reply: string | undefined) => {
     const info = session.info;
     if (!reply) {
-      tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review by ${by} gave no answer. Tell the user.`);
+      tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review by ${by} gave no answer. Tell the user.`, "no-review");
       return;
     }
     await commentPr({ cwd: info.cwd, repo: "" }, pr, `**Review by ${by}** (agflow, round ${round} of ${max})\n\n${reply}`).catch((error: unknown) =>
@@ -325,6 +326,7 @@ export function createApp(deps: ServerDeps): Hono {
         verdict === "changes"
           ? ` Its PR (${pr}) still has review findings after ${max} review round(s) (see the PR): tell the user.`
           : ` Its PR (${pr}) was reviewed by ${by}, but the review has no verdict (see the PR). Tell the user.`,
+        verdict === "changes" ? "review" : "no-review",
       );
     }
   };
@@ -355,7 +357,7 @@ export function createApp(deps: ServerDeps): Hono {
       if ((review?.auto ?? true) && !state.approved && state.rounds < (review?.rounds ?? 2)) {
         autoTurns.delete(info.id);
         await startReview(session, project, ticket, pr).catch((error: unknown) =>
-          tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review could not start (${error instanceof Error ? error.message : String(error)}). Tell the user.`),
+          tellParent(info, "turn-end", ` Its PR is open (${pr}), but the review could not start (${error instanceof Error ? error.message : String(error)}). Tell the user.`, "no-review"),
         );
         return;
       }
@@ -376,7 +378,7 @@ export function createApp(deps: ServerDeps): Hono {
           : outcome === "blocked"
             ? " It is blocked on a question for the user (see the ticket)."
             : "";
-      tellParent(info, "turn-end", why);
+      tellParent(info, "turn-end", why, outcome === "stuck" ? "stuck" : outcome === "blocked" ? "question" : "stopped");
       return;
     }
     escalations.set(info.id, round);
@@ -384,7 +386,7 @@ export function createApp(deps: ServerDeps): Hono {
     const planner = escalationPlanner(info, await ticketEstimate(project, ticket), deps.quota(), config.excluded ?? []);
     if (!planner) {
       autoTurns.delete(info.id);
-      tellParent(info, "turn-end", " It did not finish, and no planner can help: every pool is in reserve. Tell the user.");
+      tellParent(info, "turn-end", " It did not finish, and no planner can help: every pool is in reserve. Tell the user.", "quota");
       return;
     }
     session.emit({
@@ -411,10 +413,10 @@ export function createApp(deps: ServerDeps): Hono {
         if (needsUser(plan)) {
           autoTurns.delete(info.id);
           session.emit({ type: "agent-text", text: `\n\n[agflow: the planner says only you can unblock this ticket; its answer is on the ticket. The worker waits.]\n\n` });
-          tellParent(info, "turn-end", " It did not finish, and the planner called in says only the user can unblock it (see its answer on the ticket): tell the user what it asks.");
+          tellParent(info, "turn-end", " It did not finish, and the planner called in says only the user can unblock it (see its answer on the ticket): tell the user what it asks.", "question");
           return;
         }
-        tellParent(info, "turn-end", ` It did not finish, so a ${planner.choice.agent} ${planner.choice.model} planner revised the plan (escalation ${round} of ${max}) and the worker goes on with it; no need to tell the user yet.`);
+        tellParent(info, "turn-end", ` It did not finish, so a ${planner.choice.agent} ${planner.choice.model} planner revised the plan (escalation ${round} of ${max}) and the worker goes on with it; no need to tell the user yet.`, "goes-on");
         driveWorker(session, project, ticket, resumePrompt(plan));
       },
     }).catch((error: unknown) => {

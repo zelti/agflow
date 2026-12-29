@@ -91,6 +91,45 @@ test("picked tickets are built in order, and a ticket in the run is not for a ha
   expect(states()).toEqual(["closed", "closed"]);
 }, 30000);
 
+test("a worker that a planner helps is still on its ticket: the run waits for it, and says why once it is stuck", async () => {
+  /** How many planners #1 had when #2 was taken. */
+  let plannersBefore: number | undefined;
+  const own = new SessionManager(new Store(":memory:"));
+  own.store.savePlan("proj", 1, "plan 1");
+  own.store.savePlan("proj", 2, "plan 2");
+  const board: Board = {
+    available: async () => [],
+    show: async (_p, n): Promise<Ticket> => ({ number: n, title: `Ticket ${n}`, state: "todo", body: "" }) as Ticket,
+    take: async (_p, n) => {
+      if (n === 2) plannersBefore = own.list().filter((x) => x.role === "planner" && x.ticket === 1).length;
+      const wt = join(projectPath, ".worktrees", `s${n}`);
+      mkdirSync(wt, { recursive: true });
+      return wt;
+    },
+    release: async () => {},
+    comment: async () => {},
+    summary: async () => ({ blocked: [], ready: [] }),
+  };
+  const projects = { list: async () => [project], get: async () => project } as unknown as ProjectRegistry;
+  const full = (pool: QuotaSnapshot["pool"]) =>
+    ({ pool, fiveHourRemaining: 0.9, weeklyRemaining: 0.9, source: "agy-usage", readAt: new Date().toISOString() }) as QuotaSnapshot;
+  const app = createApp({ manager: own, projects, board, quota: () => [full("agy:gemini"), full("agy:claude"), full("claude-code")] });
+  try {
+    const res = await app.request("/projects/proj/autopilot", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tickets: [1, 2], screens: "end", reserve: { "agy:gemini": 0.15, "agy:claude": 0.15, "claude-code": 0.15 } }),
+    });
+    expect(res.status).toBe(200);
+    await until(() => plannersBefore !== undefined);
+    expect(plannersBefore).toBe(2);
+    const run = (await (await app.request("/projects/proj/autopilot")).json()) as { items: { ticket: number; state: string; reason?: string }[] };
+    expect(run.items.find((i) => i.ticket === 1)).toMatchObject({ state: "waiting", reason: "stuck" });
+  } finally {
+    await own.closeAll();
+  }
+}, 30000);
+
 test("asking for changes on a merged ticket's page creates a ticket; one not merged is refused", async () => {
   const crew = join(projectPath, ".agflow", "crew");
   const log = join(dir, "crew.log");

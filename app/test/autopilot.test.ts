@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Autopilot, dependencyOrder, parseDeps, type AutopilotOps, type AutopilotRun, waitReason } from "../src/daemon/autopilot.ts";
+import { Autopilot, dependencyOrder, parseDeps, type AutopilotOps, type AutopilotRun } from "../src/daemon/autopilot.ts";
 import type { Estimate } from "../src/shared/balancer.ts";
 import type { QuotaSnapshot } from "../src/shared/types.ts";
 
@@ -110,7 +110,7 @@ describe("autopilot", () => {
     const f = fake({ 1: { plan: true }, 2: { body: "Depende de #1", plan: true }, 3: { plan: true } });
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1, 2, 3], { screens: "end", reserve: RESERVE });
-    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " It still has not finished after 2 escalation(s) to a planner: tell the user it needs them.");
+    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " It still has not finished after 2 escalation(s) to a planner: tell the user it needs them.", "stuck");
     expect(item(run, 1).state).toBe("waiting");
     expect(item(run, 1).reason).toBe("stuck");
     expect(item(run, 1).note).toBe("It still has not finished after 2 escalation(s) to a planner");
@@ -129,13 +129,13 @@ describe("autopilot", () => {
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
     const first = item(run, 1).session!;
-    await pilot.sessionEvent(first, "turn-end", " Its PR (x) was reviewed by y, but the review has no verdict (see the PR). Tell the user.");
+    await pilot.sessionEvent(first, "turn-end", " Its PR (x) was reviewed by y, but the review has no verdict (see the PR). Tell the user.", "no-review");
     expect(item(run, 1).reason).toBe("no-review");
     await pilot.act(run.id, 1, "retry");
     expect(f.calls).toEqual(["build #1", `review #1 ${first}`]);
     expect(item(run, 1)).toMatchObject({ state: "building", session: first });
 
-    await pilot.sessionEvent(first, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    await pilot.sessionEvent(first, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.", "review");
     expect(item(run, 1).reason).toBe("review");
     await pilot.act(run.id, 1, "retry");
     expect(f.calls.slice(2)).toEqual([`close ${first}`, "build #1"]);
@@ -143,7 +143,7 @@ describe("autopilot", () => {
     // The PR cannot be reviewed again (none is open): a worker goes on with the ticket.
     f.noReview();
     const second = item(run, 1).session!;
-    await pilot.sessionEvent(second, "turn-end", " Its PR is open (x), but the review by y gave no answer. Tell the user.");
+    await pilot.sessionEvent(second, "turn-end", " Its PR is open (x), but the review by y gave no answer. Tell the user.", "no-review");
     await pilot.act(run.id, 1, "retry");
     expect(f.calls.slice(4)).toEqual([`review #1 ${second}`, `close ${second}`, "build #1"]);
   });
@@ -153,7 +153,7 @@ describe("autopilot", () => {
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1, 2], { screens: "end", reserve: RESERVE });
     const first = item(run, 1).session!;
-    await pilot.sessionEvent(first, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    await pilot.sessionEvent(first, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.", "review");
     const since = structuredClone(item(run, 1));
 
     // Reviewed again by hand: a turn that does not end in the merge changes nothing, and tells nobody again.
@@ -171,7 +171,7 @@ describe("autopilot", () => {
     const f = fake({ 1: { plan: true } });
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
-    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.", "review");
     f.merge(1);
     await pilot.act(run.id, 1, "retry");
     expect(item(run, 1).state).toBe("merged");
@@ -186,7 +186,7 @@ describe("autopilot", () => {
     f.ops.merged = async (p) => (await Bun.sleep(5), slow(p));
     const pilot = new Autopilot(f.ops);
     const run = await pilot.start("p", [1], { screens: "end", reserve: RESERVE });
-    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.");
+    await pilot.sessionEvent(item(run, 1).session!, "turn-end", " Its PR (x) still has review findings after 2 review round(s) (see the PR): tell the user.", "review");
     await Promise.all([pilot.act(run.id, 1, "retry"), pilot.act(run.id, 1, "retry")]);
     expect(f.calls.filter((c) => c === "build #1")).toHaveLength(2); // the first one, and one retry
     expect(item(run, 1).state).toBe("building");
@@ -294,10 +294,4 @@ describe("autopilot", () => {
     expect(item(loaded, 2).state).toBe("merged");
     expect(f.calls.at(-1)).toBe("build #3");
   });
-});
-
-test("a review without a verdict is not told as a refusal", () => {
-  expect(waitReason("Its PR (x) still has review findings after 2 review round(s) (see the PR)")).toBe("review");
-  expect(waitReason("Its PR (x) was reviewed by y, but the review has no verdict (see the PR)")).toBe("no-review");
-  expect(waitReason("Its PR is open (x), but the review by y gave no answer")).toBe("no-review");
 });

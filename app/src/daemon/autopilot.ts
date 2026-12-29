@@ -296,7 +296,7 @@ export class Autopilot {
   }
 
   /** A session the autopilot started ended its turn, closed or failed (from the daemon's parent notices). */
-  async sessionEvent(sessionId: string, what: "turn-end" | "closed" | "failed", why = ""): Promise<void> {
+  async sessionEvent(sessionId: string, what: "turn-end" | "closed" | "failed", why = "", reason: WaitReason = "stopped"): Promise<void> {
     const found = this.bySession(sessionId);
     if (!found) return;
     const { run, item } = found;
@@ -317,7 +317,7 @@ export class Autopilot {
       this.tell(run, "look", item);
     } else {
       const note = (why.trim() || `its worker ${what === "turn-end" ? "stopped before the merge" : what}`).replace(/[:.]? *tell the user\b.*$/i, "");
-      this.set(item, "waiting", waitReason(note), note);
+      this.set(item, "waiting", reason, note);
       this.tell(run, "needs-you", item);
     }
     this.save(run);
@@ -458,16 +458,6 @@ export class Autopilot {
   private tell(run: AutopilotRun, kind: "needs-you" | "look" | "approve", item: AutopilotItem): void {
     this.ops.notify({ kind, project: run.project, run: run.id, ticket: item.ticket, title: item.title });
   }
-}
-
-/** Why a worker's ticket waits, from what agflow told about its turn (the daemon's notices, in English). */
-export function waitReason(note: string): WaitReason {
-  if (/escalation/i.test(note)) return "stuck";
-  if (/question for the user|only the user/i.test(note)) return "question";
-  if (/still has review findings/i.test(note)) return "review";
-  if (/review/i.test(note)) return "no-review";
-  if (/in reserve/i.test(note)) return "quota";
-  return "stopped";
 }
 
 /** Whether a ticket's estimate says it touches screens (its look can wait for the end of the run). */
